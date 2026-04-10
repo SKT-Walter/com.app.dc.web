@@ -1,0 +1,13 @@
+export type ServerName = "INDSvr" | "SIMSvr" | "QuantSvr";
+
+export interface GatewayRequest<TContent = unknown> {
+  serverName: ServerName;
+  method: string;
+  content: TContent;
+}
+
+export interface GatewayResponse<TData = unknown> {
+  code: number;
+  msg: string;
+  data: TData;
+}
