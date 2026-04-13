@@ -178,6 +178,22 @@ body {
   align-items: center;
 }
 
+.top-nav-logout {
+  width: auto;
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 104, 135, 0.45);
+  background: rgba(255, 77, 109, 0.14);
+  color: #ffd6df;
+  font-size: 12px;
+}
+
+.top-nav-logout:hover {
+  border-color: rgba(255, 104, 135, 0.75);
+  background: rgba(255, 77, 109, 0.24);
+}
+
 .lang-select {
   width: auto;
   min-height: 30px;
@@ -323,6 +339,138 @@ input:focus, select:focus, textarea:focus {
   box-shadow: 0 0 0 3px rgba(45, 226, 230, 0.15);
 }
 
+.review-date-input {
+  color-scheme: dark;
+  border: 1px solid rgba(80, 224, 255, 0.5);
+  margin-top: 0;
+  padding-right: 42px;
+  background: linear-gradient(155deg, rgba(8, 14, 22, 0.98), rgba(10, 18, 28, 0.9));
+  box-shadow:
+    inset 0 0 0 1px rgba(45, 226, 230, 0.12),
+    0 0 0 0 rgba(45, 226, 230, 0);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+}
+
+.review-date-wrap {
+  position: relative;
+  margin-top: 6px;
+}
+
+.review-date-trigger {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 24px;
+  min-height: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  padding: 0;
+  background: transparent;
+  color: #dff6ff;
+}
+
+.review-date-trigger-icon {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: #bdfcff;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.review-date-trigger:hover .review-date-trigger-icon {
+  stroke: #e8ffff;
+}
+
+.review-date-trigger:focus-visible {
+  outline: 1px solid rgba(112, 255, 205, 0.9);
+  box-shadow: 0 0 0 2px rgba(45, 226, 230, 0.22);
+}
+
+.review-date-input:hover {
+  border-color: rgba(95, 242, 255, 0.78);
+  box-shadow:
+    inset 0 0 0 1px rgba(45, 226, 230, 0.2),
+    0 0 12px rgba(45, 226, 230, 0.18);
+}
+
+.review-date-input:focus {
+  border-color: rgba(112, 255, 205, 0.95);
+  box-shadow:
+    inset 0 0 0 1px rgba(112, 255, 205, 0.28),
+    0 0 0 3px rgba(45, 226, 230, 0.2),
+    0 0 18px rgba(45, 226, 230, 0.28);
+}
+
+.review-date-input::-webkit-datetime-edit {
+  color: #dff6ff;
+  letter-spacing: 0.02em;
+}
+
+.review-date-input::-webkit-calendar-picker-indicator {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+.review-date-input:hover::-webkit-calendar-picker-indicator {
+  opacity: 0 !important;
+}
+
+.review-date-input:focus::-webkit-calendar-picker-indicator {
+  opacity: 0 !important;
+}
+
+.search-select {
+  position: relative;
+  margin-top: 6px;
+}
+
+.search-select > input {
+  margin-top: 0;
+}
+
+.search-select-menu {
+  position: absolute;
+  z-index: 40;
+  left: 0;
+  right: 0;
+  margin-top: 6px;
+  max-height: 220px;
+  overflow: auto;
+  border: 1px solid rgba(124, 199, 255, 0.28);
+  border-radius: 10px;
+  background: rgba(7, 12, 18, 0.98);
+  box-shadow: 0 18px 32px rgba(0, 0, 0, 0.42);
+}
+
+.search-select-option {
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  min-height: 34px;
+  border: 0;
+  border-bottom: 1px solid rgba(124, 199, 255, 0.12);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+}
+
+.search-select-option:hover,
+.search-select-option.selected {
+  background: rgba(45, 226, 230, 0.14);
+}
+
+.search-select-empty {
+  padding: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 button {
   border: 1px solid rgba(124, 199, 255, 0.25);
   border-radius: 10px;
@@ -372,6 +520,261 @@ button:hover {
   margin-top: 8px;
 }
 
+.login-shell {
+  position: relative;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  overflow: hidden;
+}
+
+.login-bg-grid,
+.login-bg-scan {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.login-bg-grid {
+  opacity: 0.32;
+  background:
+    linear-gradient(rgba(45, 226, 230, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(45, 226, 230, 0.08) 1px, transparent 1px);
+  background-size: 28px 28px;
+  mask-image: radial-gradient(circle at 50% 35%, black 45%, transparent 85%);
+}
+
+.login-bg-scan {
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(45, 226, 230, 0.06) 45%,
+    transparent 100%
+  );
+  animation: loginScan 4.8s linear infinite;
+}
+
+.login-card {
+  position: relative;
+  z-index: 1;
+  width: min(540px, 96vw);
+  border-radius: 18px;
+  border: 1px solid rgba(45, 226, 230, 0.34);
+  background: linear-gradient(180deg, rgba(11, 16, 24, 0.95), rgba(8, 12, 19, 0.82));
+  box-shadow:
+    0 18px 50px rgba(0, 0, 0, 0.52),
+    inset 0 0 0 1px rgba(45, 226, 230, 0.11);
+  padding: 18px 18px 16px;
+  animation: fadeIn 0.28s ease;
+}
+
+.login-card.shake {
+  animation: loginShake 0.42s ease;
+}
+
+.login-layout {
+  display: grid;
+  grid-template-columns: 170px 1fr;
+  gap: 12px;
+  align-items: center;
+}
+
+.login-main {
+  min-width: 0;
+}
+
+.login-header {
+  text-align: center;
+  margin-bottom: 12px;
+}
+
+.login-header h1 {
+  margin: 0;
+  font-size: 22px;
+  font-family: "Orbitron", sans-serif;
+}
+
+.login-header p {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.login-form {
+  margin-top: 8px;
+}
+
+.login-btn {
+  margin-top: 8px;
+  width: 100%;
+}
+
+.login-hint {
+  margin: 10px 0 0;
+  color: #91a9c4;
+  font-size: 12px;
+  text-align: center;
+}
+
+.login-warn {
+  margin: 4px 0 0;
+  color: #ffd37a;
+  font-size: 12px;
+}
+
+.pwd-wrap {
+  position: relative;
+}
+
+.pwd-wrap input {
+  padding-right: 78px;
+}
+
+.pwd-toggle {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  width: auto;
+  min-height: 30px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+}
+
+.login-mascot {
+  width: 160px;
+  height: 190px;
+  margin: 0 auto;
+  transition: transform 0.22s ease, filter 0.22s ease;
+}
+
+.mascot-svg {
+  width: 100%;
+  height: 100%;
+}
+
+.stick-root {
+  transform-origin: 106px 140px;
+  transition: transform 0.22s ease;
+}
+
+.mascot-shadow {
+  fill: rgba(45, 226, 230, 0.12);
+  transition: transform 0.22s ease, opacity 0.22s ease;
+}
+
+.stick-head,
+.stick-body,
+.stick-arm-l,
+.stick-arm-r,
+.stick-leg-l,
+.stick-leg-r,
+.stick-eye-open,
+.stick-eye-closed,
+.stick-mouth {
+  fill: none;
+  stroke: #7ee8ff;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 4px rgba(96, 233, 255, 0.26));
+  transition: transform 0.22s ease, opacity 0.2s ease, d 0.2s ease;
+}
+
+.stick-head {
+  stroke-width: 2.6;
+}
+
+.stick-body,
+.stick-arm-l,
+.stick-arm-r,
+.stick-leg-l,
+.stick-leg-r {
+  stroke-width: 2.8;
+}
+
+.stick-eye-open,
+.stick-eye-closed {
+  stroke-width: 2.2;
+}
+
+.stick-eye-closed {
+  opacity: 0;
+}
+
+.stick-mouth {
+  stroke-width: 2.2;
+}
+
+.login-mascot.peek {
+  transform: translateX(-12px) translateY(-10px) scale(1.05);
+}
+
+.login-mascot.peek {
+  transform: translateX(10px) translateY(-10px) scale(1.05);
+}
+
+.login-mascot.peek .stick-root {
+  transform: rotate(8deg);
+}
+
+.login-mascot.peek .mascot-shadow {
+  transform: scaleX(0.72);
+  opacity: 0.72;
+}
+
+.login-mascot.peek .stick-head {
+  transform: translate(3px, -3px);
+}
+
+.login-mascot.peek .stick-body {
+  transform: translateY(-5px);
+}
+
+.login-mascot.peek .stick-leg-l,
+.login-mascot.peek .stick-leg-r {
+  transform: translateY(-6px) scaleY(1.12);
+}
+
+.login-mascot.peek .stick-eye-open-l,
+.login-mascot.peek .stick-eye-open-r {
+  transform: translate(2px, 2px);
+}
+
+.login-mascot.peek .stick-mouth {
+  transform: translate(2px, 2px) scaleX(1.08);
+}
+
+.login-mascot.avoid {
+  transform: translateX(-12px) scale(1.06);
+  filter: brightness(0.88);
+}
+
+.login-mascot.avoid .stick-root {
+  transform: rotate(-12deg);
+}
+
+.login-mascot.avoid .stick-arm-l {
+  transform: rotate(-56deg) translate(14px, -8px);
+}
+
+.login-mascot.avoid .stick-arm-r {
+  transform: rotate(56deg) translate(-14px, -8px);
+}
+
+.login-mascot.avoid .stick-eye-open {
+  opacity: 0;
+}
+
+.login-mascot.avoid .stick-eye-closed {
+  opacity: 1;
+}
+
+.login-mascot.avoid .stick-mouth {
+  opacity: 0.65;
+  transform: translateY(3px) scaleX(0.88);
+}
 
 
 .table-wrap {
@@ -451,6 +854,26 @@ button:hover {
   color: #b7dbff;
   font-size: 14px;
   font-weight: 600;
+}
+
+.review-html-title {
+  margin: 0 0 4px;
+}
+
+.review-html-frame {
+  margin-top: 0;
+}
+
+.review-html-open-btn {
+  width: fit-content;
+  min-height: 26px;
+  margin-left: 10px;
+  padding: 4px 10px;
+  font-size: 11px;
+  line-height: 1;
+  vertical-align: middle;
+  min-width: 0;
+  white-space: nowrap;
 }
 
 .params-preview {
@@ -587,6 +1010,16 @@ button:hover {
   user-select: none;
 }
 
+.json-copy-mini-btn {
+  width: auto;
+  min-height: 22px;
+  margin-left: 10px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 1;
+}
+
 .raw-panel pre {
   margin: 10px 0 0;
   overflow: auto;
@@ -638,6 +1071,38 @@ button:hover {
   }
 }
 
+@keyframes loginScan {
+  0% { transform: translateY(-60%); opacity: 0.2; }
+  50% { opacity: 0.38; }
+  100% { transform: translateY(60%); opacity: 0.12; }
+}
+
+@keyframes loginShake {
+  0% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(6px); }
+  60% { transform: translateX(-5px); }
+  80% { transform: translateX(4px); }
+  100% { transform: translateX(0); }
+}
+
+@keyframes browPop {
+  0% { transform: translate(0, 0) rotate(0deg) scaleX(1); }
+  55% { transform: translate(0, -1px) rotate(2deg) scaleX(1.04); }
+  100% { }
+}
+
+@keyframes robotScan {
+  0% {
+    transform: translateY(3px) scaleX(0.92);
+    opacity: 0.82;
+  }
+  100% {
+    transform: translateY(7px) scaleX(1);
+    opacity: 1;
+  }
+}
+
 
 @media (max-width: 1080px) {
   .top-nav {
@@ -648,8 +1113,28 @@ button:hover {
   .top-nav-right { flex-wrap: wrap; }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .panel-progress,
+  .btn-spinner,
+  .task-dot.warn,
+  .task-dot.warn::after,
+  .login-bg-scan,
+  .login-card.shake {
+    animation: none !important;
+  }
+}
+
 @media (max-width: 920px) {
   .main-content { padding: 12px; }
+  .login-layout {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .login-mascot {
+    width: 130px;
+    height: 154px;
+    margin-bottom: 6px;
+  }
 }
 .neon-select {
   position: relative;

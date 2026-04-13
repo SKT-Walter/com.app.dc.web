@@ -1,5 +1,6 @@
 import { NavLink, Outlet } from "react-router-dom";
 import { useI18n, type Locale } from "../lib/i18n";
+import { logout } from "../lib/auth";
 
 const menuDefs = [
   ["/dashboard", "app.menu.dashboard"],
@@ -11,6 +12,7 @@ const menuDefs = [
 
 export function AppLayout() {
   const { t, locale, setLocale } = useI18n();
+  const logoutText = locale === "en-US" ? "Logout" : "退出登录";
 
   return (
     <div className="app-shell top-nav-layout">
@@ -32,6 +34,16 @@ export function AppLayout() {
         <div className="top-nav-right">
           <span className="badge">{t("app.badge.gateway")}</span>
           <span className="badge muted">{t("app.badge.servers")}</span>
+          <button
+            type="button"
+            className="top-nav-logout"
+            onClick={() => {
+              logout();
+              window.location.href = `${import.meta.env.VITE_APP_BASE || "/web"}/login`;
+            }}
+          >
+            {logoutText}
+          </button>
           <select
             className="lang-select"
             value={locale}

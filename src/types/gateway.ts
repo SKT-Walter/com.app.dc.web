@@ -1,4 +1,4 @@
-export type ServerName = "INDSvr" | "SIMSvr" | "QuantSvr";
+export type ServerName = "INDSvr" | "SIMSvr" | "QuantSvr" | "BatchSvr";
 
 export interface GatewayRequest<TContent = unknown> {
   serverName: ServerName;
