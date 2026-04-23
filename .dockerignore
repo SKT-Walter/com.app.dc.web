@@ -1,11 +1,8 @@
 .git
 .github
 node_modules
-src
-com.app.dc.web.iml
-index.html
-package-lock.json
-package.json
+dist
+npm-debug.log*
+Dockerfile
 README.md
-tsconfig.json
-vite.config.ts
+com.app.dc.web.iml
