@@ -9,7 +9,7 @@ export async function postGateway<TReq, TResp>(
 ): Promise<GatewayResponse<TResp>> {
   const response = await fetch(gatewayUrl, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", apikey: "1" },
     body: JSON.stringify(req),
   });
   if (!response.ok) {
