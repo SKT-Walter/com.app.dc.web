@@ -1,6 +1,6 @@
-const AUTH_FLAG_KEY = "dc.web.auth.ok.v1";
-const AUTH_USER = "dc";
-const AUTH_PASS = "dc123456";
+const AUTH_FLAG_KEY = "dc.web.auth.ok.v2";
+const AUTH_USER = "admin";
+const AUTH_PASS = "123456";
 
 export function isAuthed(): boolean {
   return sessionStorage.getItem(AUTH_FLAG_KEY) === "1";
@@ -17,4 +17,3 @@ export function loginByPassword(username: string, password: string): boolean {
 export function logout(): void {
   sessionStorage.removeItem(AUTH_FLAG_KEY);
 }
-
