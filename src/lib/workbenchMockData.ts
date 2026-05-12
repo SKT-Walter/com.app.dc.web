@@ -1,44 +1,30 @@
-export const generateMetrics = [
-  { label: "今日生成并回测", value: "18" },
-  { label: "生成成功", value: "12" },
-  { label: "生成失败", value: "2" },
-  { label: "处理中", value: "4" },
-];
-
 export const generationTasks = [
   {
     submitTime: "10:21",
     taskId: "GEN-001",
     strategyName: "ema_pullback_v1",
-    scene: "趋势",
+    scene: "trend",
     text: "15m",
     symbol: "BTCUSDT",
-    provider: "DeepSeek 正常",
+    provider: "DeepSeek",
     duration: "8.2s",
     tokens: "4830",
-    status: "成功",
+    status: "SUCCESS",
     backtestTaskId: "BT-001",
   },
   {
     submitTime: "10:05",
     taskId: "GEN-002",
     strategyName: "range_reversal_v1",
-    scene: "震荡",
+    scene: "range",
     text: "15m",
     symbol: "ETHUSDT",
-    provider: "余额不足",
+    provider: "DeepSeek",
     duration: "1.1s",
     tokens: "0",
-    status: "失败",
+    status: "FAILED",
     backtestTaskId: "-",
   },
-];
-
-export const backtestMetrics = [
-  { label: "今日回测任务", value: "9", hint: "最新优先" },
-  { label: "回测成功", value: "6", hint: "可查看报告" },
-  { label: "达到实盘条件", value: "2", hint: "可发布" },
-  { label: "运行中", value: "2", hint: "等待完成" },
 ];
 
 export const backtestTasks = [
@@ -48,10 +34,10 @@ export const backtestTasks = [
     strategyName: "ema_pullback_v1",
     symbol: "BTCUSDT",
     text: "15m",
-    status: "成功",
-    returnPct: "12.8%",
-    drawdown: "4.1%",
-    winRate: "58%",
+    status: "SUCCESS",
+    returnPct: "12.8",
+    drawdown: "1.14",
+    winRate: "4",
   },
   {
     time: "10:19",
@@ -59,10 +45,10 @@ export const backtestTasks = [
     strategyName: "range_box_v2",
     symbol: "ETHUSDT",
     text: "15m",
-    status: "成功",
-    returnPct: "6.4%",
-    drawdown: "3.7%",
-    winRate: "55%",
+    status: "SUCCESS",
+    returnPct: "6.4",
+    drawdown: "0.87",
+    winRate: "3",
   },
 ];
 
@@ -74,7 +60,7 @@ export const publishRecords = [
     version: "v1",
     symbol: "BTCUSDT",
     text: "15m",
-    operator: "admin",
+    operator: "simulation_auto_publish",
   },
 ];
 
@@ -148,16 +134,16 @@ export const reviewCards = [
 
 export const systemMetrics = [
   { label: "ACTIVE 策略", value: "8", hint: "当前 QuantSvr 运行中" },
-  { label: "今日信号", value: "42", hint: "含实盘与订阅信号" },
-  { label: "今日订单", value: "17", hint: "order latest 聚合" },
-  { label: "今日成交", value: "9", hint: "trade latest 聚合" },
+  { label: "今日信号", value: "42", hint: "signal 统计" },
+  { label: "今日订单", value: "17", hint: "order 统计" },
+  { label: "今日成交", value: "9", hint: "trade 统计" },
 ];
 
 export const moduleStatus = [
   { service: "INDSvr", status: "正常", detail: "生成/选择链路可用" },
   { service: "SIMSvr", status: "正常", detail: "回测队列运行中" },
   { service: "QuantSvr", status: "正常", detail: "实盘运行稳定" },
-  { service: "BatchSvr", status: "正常", detail: "报告和日志扫描正常" },
+  { service: "BatchSvr", status: "正常", detail: "报表和日志扫描正常" },
 ];
 
 export const errorLogs = [
@@ -167,6 +153,7 @@ export const errorLogs = [
     service: "INDSvr",
     summary: "java source validation failed",
     file: "INDSvr.errors.json",
+    index: 0,
   },
   {
     time: "2026-05-13 08:41:03",
@@ -174,5 +161,6 @@ export const errorLogs = [
     service: "SIMSvr",
     summary: "kline backfill queue busy",
     file: "SIMSvr.errors.json",
+    index: 1,
   },
 ];

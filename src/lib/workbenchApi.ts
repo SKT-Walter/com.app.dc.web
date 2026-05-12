@@ -38,3 +38,95 @@ export async function postWorkbench<TReq extends object, TResp>(key: keyof typeo
     content,
   });
 }
+
+function unwrap<T>(value: any): T {
+  return (value?.data ?? value) as T;
+}
+
+export async function fetchGenerationList(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("generationList", content));
+}
+
+export async function fetchGenerationDetail(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("generationDetail", content));
+}
+
+export async function fetchGenerationPrompt(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("generationPrompt", content));
+}
+
+export async function fetchGenerationResponse(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("generationResponse", content));
+}
+
+export async function createGeneration(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("generationCreate", content));
+}
+
+export async function fetchBacktestList(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("backtestList", content));
+}
+
+export async function fetchBacktestDetail(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("backtestDetail", content));
+}
+
+export async function fetchBacktestReport(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("backtestReport", content));
+}
+
+export async function fetchPublishRecordList(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("publishRecordList", content));
+}
+
+export async function createBacktest(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("backtestCreate", content));
+}
+
+export async function fetchLiveSelectionList(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("liveSelectionList", content));
+}
+
+export async function fetchLiveSelectionDetail(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("liveSelectionDetail", content));
+}
+
+export async function fetchRunningStrategyList(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("runningStrategyList", content));
+}
+
+export async function onlineLiveStrategy(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("liveStrategyOnline", content));
+}
+
+export async function offlineLiveStrategy(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("liveStrategyOffline", content));
+}
+
+export async function fetchReviewDailyList(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("reviewDailyList", content));
+}
+
+export async function fetchReviewDailyDetail(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("reviewDailyDetail", content));
+}
+
+export async function fetchReviewYesterday(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("reviewYesterday", content));
+}
+
+export async function fetchReviewRuntime(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("reviewRuntime", content));
+}
+
+export async function fetchSystemOverview(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("systemOverview", content));
+}
+
+export async function fetchSystemErrorList(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("systemErrorList", content));
+}
+
+export async function fetchSystemErrorDetail(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("systemErrorDetail", content));
+}

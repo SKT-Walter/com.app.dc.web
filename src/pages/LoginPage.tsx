@@ -30,6 +30,7 @@ export function LoginPage() {
       <div className="login-box">
         <div className="login-logo">Q</div>
         <h1>量化策略工作台</h1>
+        <p className="desc">当前版本先使用前端固定账号，后续再接统一 LoginSvr。</p>
         <form onSubmit={onSubmit}>
           <div className="field">
             <label>账号</label>
