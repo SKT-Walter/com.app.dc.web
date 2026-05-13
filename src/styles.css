@@ -86,6 +86,10 @@ textarea {
   text-align: center;
 }
 
+.login .field {
+  text-align: left;
+}
+
 .login-logo {
   width: 54px;
   height: 54px;
@@ -373,6 +377,10 @@ textarea {
   font-size: 13px;
   white-space: nowrap;
   border-radius: 12px 12px 0 0;
+  cursor: pointer;
+  user-select: none;
+  border: 0;
+  background: transparent;
 }
 
 .tab.active {
@@ -465,6 +473,29 @@ th {
   border-radius: 13px;
   padding: 10px;
   margin-top: 10px;
+}
+
+.report-frame-wrap {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  padding: 16px;
+  margin-top: 16px;
+}
+
+.report-frame {
+  width: 100%;
+  min-height: 960px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+}
+
+.report-actions-inline {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
 .live-list {

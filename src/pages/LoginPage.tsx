@@ -14,8 +14,8 @@ export function LoginPage() {
     return <Navigate to={from} replace />;
   }
 
-  const onSubmit = (e: FormEvent) => {
-    e.preventDefault();
+  const onSubmit = (event: FormEvent) => {
+    event.preventDefault();
     const ok = loginByPassword(username, password);
     if (!ok) {
       setError("账号或密码错误");
@@ -30,7 +30,7 @@ export function LoginPage() {
       <div className="login-box">
         <div className="login-logo">Q</div>
         <h1>量化策略工作台</h1>
-        <p className="desc">当前版本先使用前端固定账号，后续再接统一 LoginSvr。</p>
+        <p className="desc">当前版本登录先写死在前端，后续会切换到统一 LoginSvr。</p>
         <form onSubmit={onSubmit}>
           <div className="field">
             <label>账号</label>

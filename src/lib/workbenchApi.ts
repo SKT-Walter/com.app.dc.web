@@ -130,3 +130,16 @@ export async function fetchSystemErrorList(content: Record<string, unknown>) {
 export async function fetchSystemErrorDetail(content: Record<string, unknown>) {
   return unwrap<any>(await postWorkbench("systemErrorDetail", content));
 }
+
+export async function fetchSystemErrorFile(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("systemErrorFile", content));
+}
+
+export async function fetchSubscribedSymbols(text = "15m", limit = 200): Promise<string[]> {
+  const data = await fetchLiveSelectionList({ text, limit });
+  const items = Array.isArray(data?.items) ? data.items : [];
+  const symbols = items
+    .map((item: any) => String(item?.symbol ?? "").trim().toUpperCase())
+    .filter(Boolean);
+  return Array.from(new Set(symbols));
+}

@@ -1,105 +1,167 @@
 import { useEffect, useMemo, useState } from "react";
-import { createBacktest, fetchBacktestDetail, fetchBacktestList, fetchBacktestReport, fetchPublishRecordList } from "../../lib/workbenchApi";
-import { backtestTasks, publishRecords } from "../../lib/workbenchMockData";
+import { createBacktest, fetchBacktestList, fetchBacktestReport, fetchPublishRecordList, fetchSubscribedSymbols } from "../../lib/workbenchApi";
+
+type BacktestTaskRow = {
+  time: string;
+  taskId: string;
+  strategyName: string;
+  symbol: string;
+  text: string;
+  status: string;
+  totalPnl: string;
+  forwardScore: string;
+  resultCount: string;
+};
+
+type PublishRecordRow = {
+  publishTime: string;
+  publishId: string;
+  strategyName: string;
+  version: string;
+  symbol: string;
+  text: string;
+  sourceTask: string;
+  status: string;
+};
 
 const today = new Date().toISOString().slice(0, 10);
 
+function downloadHtml(filename: string, html: string) {
+  const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  URL.revokeObjectURL(url);
+}
+
 export function WorkbenchBacktestPage() {
-  const [tasks, setTasks] = useState<any[]>(backtestTasks as any[]);
-  const [records, setRecords] = useState<any[]>(publishRecords as any[]);
-  const [message, setMessage] = useState("回测页优先对接 SIMSvr 工作台方法，失败时回落到 mock。");
-  const [detailTitle, setDetailTitle] = useState("");
-  const [detailContent, setDetailContent] = useState("");
+  const [tab, setTab] = useState<"tasks" | "publish">("tasks");
+  const [tasks, setTasks] = useState<BacktestTaskRow[]>([]);
+  const [records, setRecords] = useState<PublishRecordRow[]>([]);
+  const [symbols, setSymbols] = useState<string[]>([]);
+  const [message, setMessage] = useState("页面对接 SIMSvr 工作台方法，下面查看区直接展示 HTML 回测报告。");
+  const [reportTitle, setReportTitle] = useState("");
+  const [reportHtml, setReportHtml] = useState("");
   const [beginDate, setBeginDate] = useState("2026-04-01");
   const [endDate, setEndDate] = useState("2026-05-11");
   const [text, setText] = useState("15m");
-  const [symbol, setSymbol] = useState("BTCUSDT");
-  const [strategyName, setStrategyName] = useState("ema_pullback_v1");
-  const [strategyVersion, setStrategyVersion] = useState("v1");
+  const [symbol, setSymbol] = useState("");
+  const [strategyName, setStrategyName] = useState("");
+  const [strategyVersion, setStrategyVersion] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchSubscribedSymbols("15m", 200)
+      .then((items) => {
+        if (cancelled) {
+          return;
+        }
+        setSymbols(items);
+        setSymbol((current) => current || items[0] || "");
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     fetchBacktestList({ date: today, limit: 50 })
       .then((data) => {
-        if (!Array.isArray(data?.items) || data.items.length <= 0) {
-          return;
-        }
+        const items = Array.isArray(data?.items) ? data.items : [];
         setTasks(
-          data.items.map((item: any) => ({
-            time: item.createTime || "",
-            taskId: item.backtestTaskId || item.taskId || "",
-            strategyName: item.strategyName || "",
-            symbol: item.payloadSummary?.symbol || item.payloadSummary?.symbols || "",
-            text: item.payloadSummary?.text || "",
-            status: item.status || "",
-            returnPct: item.summary?.totalPnl ?? "-",
-            drawdown: item.summary?.forwardScore ?? "-",
-            winRate: item.summary?.resultCount ?? "-",
+          items.map((item: any) => ({
+            time: String(item.createTime ?? item.task?.createTime ?? ""),
+            taskId: String(item.backtestTaskId ?? item.taskId ?? ""),
+            strategyName: String(item.strategyName ?? ""),
+            symbol: String(item.payloadSummary?.symbol ?? item.payloadSummary?.symbols ?? ""),
+            text: String(item.payloadSummary?.text ?? ""),
+            status: String(item.status ?? ""),
+            totalPnl: String(item.summary?.totalPnl ?? "-"),
+            forwardScore: String(item.summary?.forwardScore ?? "-"),
+            resultCount: String(item.summary?.resultCount ?? "-"),
           })),
         );
-        setMessage("已切换到真实回测任务列表。");
       })
-      .catch(() => undefined);
+      .catch((error: any) => setMessage(`回测任务列表获取失败：${error?.message || "unknown error"}`));
 
     fetchPublishRecordList({ date: today, limit: 50 })
       .then((data) => {
-        if (!Array.isArray(data?.items) || data.items.length <= 0) {
-          return;
-        }
+        const items = Array.isArray(data?.items) ? data.items : [];
         setRecords(
-          data.items.map((item: any) => ({
-            publishTime: item.eventTime || "",
-            publishId: item.id || "",
-            strategyName: item.strategyName || "",
-            version: item.toVersion || "",
-            symbol: item.summary?.symbol || "-",
-            text: item.summary?.text || "-",
-            operator: item.source || "",
+          items.map((item: any) => ({
+            publishTime: String(item.eventTime ?? ""),
+            publishId: String(item.id ?? ""),
+            strategyName: String(item.strategyName ?? ""),
+            version: String(item.toVersion ?? ""),
+            symbol: String(item.summary?.symbol ?? "-"),
+            text: String(item.summary?.text ?? "-"),
+            sourceTask: String(item.summary?.sid ?? item.summary?.strategyVersion ?? "-"),
+            status: String(item.eventType ?? "发布成功"),
           })),
         );
       })
       .catch(() => undefined);
   }, []);
 
+  useEffect(() => {
+    if (!strategyName && tasks.length > 0) {
+      setStrategyName(tasks[0].strategyName || "");
+    }
+  }, [tasks, strategyName]);
+
   const metrics = useMemo(() => {
     const total = tasks.length;
-    const success = tasks.filter((item) => String(item.status).toUpperCase().includes("SUCCESS") || item.status === "成功").length;
-    const running = tasks.filter((item) => String(item.status).toUpperCase().includes("RUN") || item.status === "RUNNING").length;
+    const success = tasks.filter((item) => item.status.toUpperCase().includes("SUCCESS")).length;
+    const running = tasks.filter((item) => item.status.toUpperCase().includes("RUN")).length;
     return [
-      { label: "今日回测任务", value: String(total), hint: "以最新任务为准" },
-      { label: "回测成功", value: String(success), hint: "可查看报告" },
-      { label: "已发布记录", value: String(records.length), hint: "工作台发布记录" },
+      { label: "当天回测任务", value: String(total), hint: "最新任务优先" },
+      { label: "回测成功", value: String(success), hint: "可查看 HTML 报告" },
+      { label: "当天发布成功", value: String(records.length), hint: "SIMSvr 发布记录" },
       { label: "运行中", value: String(running), hint: "等待完成" },
     ];
   }, [records.length, tasks]);
 
-  async function openBacktestDetail(taskId: string) {
+  async function openReport(taskId: string) {
     try {
-      const data = await fetchBacktestDetail({ backtestTaskId: taskId });
-      setDetailTitle(`Backtest Detail - ${taskId}`);
-      setDetailContent(JSON.stringify(data, null, 2));
-    } catch {
-      setDetailTitle(`Backtest Detail - ${taskId}`);
-      setDetailContent("暂时拿不到真实回测详情。");
+      const data = await fetchBacktestReport({ backtestTaskId: taskId });
+      const html = String(data?.htmlContent ?? "");
+      setReportTitle(`回测报告 - ${taskId}`);
+      setReportHtml(html);
+      if (!html) {
+        setMessage("当前回测任务没有可展示的 HTML 报告内容。");
+      }
+    } catch (error: any) {
+      setMessage(`回测报告获取失败：${error?.message || "unknown error"}`);
     }
   }
 
-  async function openBacktestReport(taskId: string) {
+  async function downloadReport(taskId: string) {
     try {
       const data = await fetchBacktestReport({ backtestTaskId: taskId });
-      setDetailTitle(`Backtest Report - ${taskId}`);
-      setDetailContent(JSON.stringify(data, null, 2));
-    } catch {
-      setDetailTitle(`Backtest Report - ${taskId}`);
-      setDetailContent("暂时拿不到真实回测报告路径。");
+      const html = String(data?.htmlContent ?? "");
+      if (!html) {
+        setMessage("当前回测任务没有可下载的 HTML 报告内容。");
+        return;
+      }
+      downloadHtml(`${taskId}.html`, html);
+    } catch (error: any) {
+      setMessage(`回测报告下载失败：${error?.message || "unknown error"}`);
     }
   }
 
   async function handleCreate() {
+    if (!strategyName || !strategyVersion || !symbol) {
+      setMessage("请先补全策略名称、版本和交易品种。");
+      return;
+    }
     try {
       await createBacktest({ strategyName, strategyVersion, symbol, text, beginDate, endDate });
-      setMessage("回测任务已提交，稍后可以在列表里刷新查看。");
+      setMessage("回测任务已提交，请稍后刷新下方任务列表。");
     } catch (error: any) {
-      setMessage(`真实回测创建接口暂不可用，页面先保留联调壳。${error?.message ? ` ${error.message}` : ""}`);
+      setMessage(`回测任务创建失败：${error?.message || "unknown error"}`);
     }
   }
 
@@ -117,7 +179,7 @@ export function WorkbenchBacktestPage() {
 
       <div className="card">
         <h2>回测条件</h2>
-        <p className="desc">这里对接 `dc.sim.workbench.backtest.create`，当前失败时继续保留页面联调能力。</p>
+        <p className="desc">这里对接 `dc.sim.workbench.backtest.create`，交易品种同样只使用 INDSvr 当前订阅信号的品种。</p>
         <div className="guide">{message}</div>
         <div className="form">
           <div className="field">
@@ -138,10 +200,8 @@ export function WorkbenchBacktestPage() {
           </div>
           <div className="field">
             <label>交易品种</label>
-            <select value={symbol} onChange={(e) => setSymbol(e.target.value)}>
-              <option value="BTCUSDT">BTCUSDT</option>
-              <option value="ETHUSDT">ETHUSDT</option>
-              <option value="SOLUSDT">SOLUSDT</option>
+            <select value={symbol} onChange={(e) => setSymbol(e.target.value)} disabled={symbols.length <= 0}>
+              {symbols.length > 0 ? symbols.map((item) => <option key={item} value={item}>{item}</option>) : <option value="">暂无订阅品种</option>}
             </select>
           </div>
           <div className="field">
@@ -154,111 +214,102 @@ export function WorkbenchBacktestPage() {
           </div>
         </div>
         <div className="actions">
-          <button className="btn primary" onClick={handleCreate}>
-            开始回测
-          </button>
+          <button className="btn primary" onClick={handleCreate}>开始回测</button>
         </div>
       </div>
 
       <div className="card">
         <div className="tabs">
-          <div className="tab active">当天提交的回测任务</div>
-          <div className="tab">当天发布实盘成功记录</div>
+          <button type="button" className={`tab${tab === "tasks" ? " active" : ""}`} onClick={() => setTab("tasks")}>
+            当天提交的回测任务
+          </button>
+          <button type="button" className={`tab${tab === "publish" ? " active" : ""}`} onClick={() => setTab("publish")}>
+            当天发布实盘成功记录
+          </button>
         </div>
 
-        <div className="table">
-          <table>
-            <thead>
-              <tr>
-                <th>提交时间</th>
-                <th>回测任务</th>
-                <th>策略</th>
-                <th>品种</th>
-                <th>频率</th>
-                <th>状态</th>
-                <th>总 PnL</th>
-                <th>前向分</th>
-                <th>结果数</th>
-                <th>操作</th>
-              </tr>
-            </thead>
-            <tbody>
-              {tasks.map((row) => (
-                <tr key={row.taskId}>
-                  <td>{row.time}</td>
-                  <td>{row.taskId}</td>
-                  <td>{row.strategyName}</td>
-                  <td>{row.symbol}</td>
-                  <td>{row.text}</td>
-                  <td>
-                    <span className="tag green">{row.status}</span>
-                  </td>
-                  <td>{String(row.returnPct)}</td>
-                  <td>{String(row.drawdown)}</td>
-                  <td>{String(row.winRate)}</td>
-                  <td>
-                    <button className="btn primary" onClick={() => openBacktestDetail(row.taskId)}>
-                      详情
-                    </button>{" "}
-                    <button className="btn light" onClick={() => openBacktestReport(row.taskId)}>
-                      报告
-                    </button>
-                  </td>
+        {tab === "tasks" ? (
+          <div className="table">
+            <table>
+              <thead>
+                <tr>
+                  <th>提交时间</th>
+                  <th>回测任务</th>
+                  <th>策略</th>
+                  <th>品种</th>
+                  <th>频率</th>
+                  <th>状态</th>
+                  <th>总 PnL</th>
+                  <th>前向分</th>
+                  <th>结果数</th>
+                  <th>操作</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        <div className="table" style={{ marginTop: 16 }}>
-          <table>
-            <thead>
-              <tr>
-                <th>发布时间</th>
-                <th>发布 ID</th>
-                <th>策略</th>
-                <th>版本</th>
-                <th>品种</th>
-                <th>频率</th>
-                <th>来源</th>
-              </tr>
-            </thead>
-            <tbody>
-              {records.map((row) => (
-                <tr key={row.publishId}>
-                  <td>{row.publishTime}</td>
-                  <td>{row.publishId}</td>
-                  <td>{row.strategyName}</td>
-                  <td>{row.version}</td>
-                  <td>{row.symbol}</td>
-                  <td>{row.text}</td>
-                  <td>{row.operator}</td>
+              </thead>
+              <tbody>
+                {tasks.length > 0 ? tasks.map((row) => (
+                  <tr key={row.taskId}>
+                    <td>{row.time || "-"}</td>
+                    <td>{row.taskId}</td>
+                    <td>{row.strategyName}</td>
+                    <td>{row.symbol}</td>
+                    <td>{row.text}</td>
+                    <td><span className={`tag ${row.status.toUpperCase().includes("FAIL") ? "red" : "green"}`}>{row.status}</span></td>
+                    <td>{row.totalPnl}</td>
+                    <td>{row.forwardScore}</td>
+                    <td>{row.resultCount}</td>
+                    <td>
+                      <button className="btn primary" onClick={() => openReport(row.taskId)}>查看</button>{" "}
+                      <button className="btn light" onClick={() => downloadReport(row.taskId)}>下载</button>
+                    </td>
+                  </tr>
+                )) : (
+                  <tr><td colSpan={10}>当天暂无回测任务</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="table">
+            <table>
+              <thead>
+                <tr>
+                  <th>发布时间</th>
+                  <th>发布 ID</th>
+                  <th>策略</th>
+                  <th>版本</th>
+                  <th>品种</th>
+                  <th>频率</th>
+                  <th>来源</th>
+                  <th>状态</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {records.length > 0 ? records.map((row) => (
+                  <tr key={row.publishId}>
+                    <td>{row.publishTime || "-"}</td>
+                    <td>{row.publishId}</td>
+                    <td>{row.strategyName}</td>
+                    <td>{row.version}</td>
+                    <td>{row.symbol}</td>
+                    <td>{row.text}</td>
+                    <td>{row.sourceTask}</td>
+                    <td><span className="tag green">{row.status}</span></td>
+                  </tr>
+                )) : (
+                  <tr><td colSpan={8}>当天暂无发布成功记录</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
-      {detailTitle && (
-        <div className="card">
-          <h2>{detailTitle}</h2>
-          <pre className="reason" style={{ whiteSpace: "pre-wrap" }}>
-            {detailContent}
-          </pre>
-          <div className="actions">
-            <button
-              className="btn light"
-              onClick={() => {
-                setDetailTitle("");
-                setDetailContent("");
-              }}
-            >
-              关闭
-            </button>
-          </div>
+      {reportTitle && reportHtml ? (
+        <div className="report-frame-wrap">
+          <h2>{reportTitle}</h2>
+          <iframe title={reportTitle} className="report-frame" srcDoc={reportHtml} />
         </div>
-      )}
+      ) : null}
     </section>
   );
 }
