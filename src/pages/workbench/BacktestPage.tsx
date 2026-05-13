@@ -52,6 +52,7 @@ export function WorkbenchBacktestPage() {
   const [message, setMessage] = useState("页面对接 SIMSvr 工作台方法，查看与下载都基于 HTML 报告。");
   const [reportTitle, setReportTitle] = useState("");
   const [reportHtml, setReportHtml] = useState("");
+  const [reportLoading, setReportLoading] = useState(false);
   const [beginDate, setBeginDate] = useState("2026-04-01");
   const [endDate, setEndDate] = useState("2026-05-11");
   const [text, setText] = useState("15m");
@@ -135,33 +136,41 @@ export function WorkbenchBacktestPage() {
   }, [records.length, tasks]);
 
   async function openTaskReport(taskId: string) {
+    setReportTitle(`回测报告 - ${taskId}`);
+    setReportHtml("");
+    setReportLoading(true);
     try {
       const data = await fetchBacktestReport({ backtestTaskId: taskId });
       const html = String(data?.htmlContent ?? "");
-      setReportTitle(`回测报告 - ${taskId}`);
       setReportHtml(html);
       if (!html) {
         setMessage("当前回测任务没有可展示的 HTML 报告内容。");
       }
     } catch (error: any) {
       setMessage(`回测报告获取失败：${error?.message || "unknown error"}`);
+    } finally {
+      setReportLoading(false);
     }
   }
 
   async function openPublishReport(row: PublishRecordRow) {
+    setReportTitle(`发布对应报告 - ${row.strategyName} ${row.version}`);
+    setReportHtml("");
+    setReportLoading(true);
     try {
       const data = await fetchBacktestReport({
         strategyName: row.strategyName,
         strategyVersion: row.version,
       });
       const html = String(data?.htmlContent ?? "");
-      setReportTitle(`发布对应报告 - ${row.strategyName} ${row.version}`);
       setReportHtml(html);
       if (!html) {
         setMessage("当前发布记录没有可展示的 HTML 报告内容。");
       }
     } catch (error: any) {
       setMessage(`发布报告获取失败：${error?.message || "unknown error"}`);
+    } finally {
+      setReportLoading(false);
     }
   }
 
@@ -212,6 +221,7 @@ export function WorkbenchBacktestPage() {
   function closeModal() {
     setReportTitle("");
     setReportHtml("");
+    setReportLoading(false);
   }
 
   return (
@@ -361,7 +371,9 @@ export function WorkbenchBacktestPage() {
       </div>
 
       <WorkbenchModal open={Boolean(reportTitle)} title={reportTitle} width="xlarge" onClose={closeModal}>
-        {reportHtml ? (
+        {reportLoading ? (
+          <div className="reason">报告加载中...</div>
+        ) : reportHtml ? (
           <iframe title={reportTitle} className="report-frame" srcDoc={reportHtml} />
         ) : (
           <div className="reason">当前没有可展示的 HTML 报告内容。</div>

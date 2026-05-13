@@ -19,8 +19,6 @@ export const workbenchMethods = {
   liveStrategyOnline: { serverName: "INDSvr", method: "dc.ind.workbench.live.strategy.online" },
   liveStrategyOffline: { serverName: "INDSvr", method: "dc.ind.workbench.live.strategy.offline" },
 
-  reviewDailyList: { serverName: "BatchSvr", method: "dc.batch.workbench.review.daily.list.query" },
-  reviewDailyDetail: { serverName: "BatchSvr", method: "dc.batch.workbench.review.daily.detail.query" },
   reviewYesterday: { serverName: "BatchSvr", method: "dc.batch.workbench.review.system.yesterday.query" },
   reviewRuntime: { serverName: "BatchSvr", method: "dc.batch.workbench.review.system.runtime.query" },
 
@@ -28,6 +26,10 @@ export const workbenchMethods = {
   systemErrorList: { serverName: "BatchSvr", method: "dc.batch.workbench.system.error.list.query" },
   systemErrorDetail: { serverName: "BatchSvr", method: "dc.batch.workbench.system.error.detail.query" },
   systemErrorFile: { serverName: "BatchSvr", method: "dc.batch.workbench.system.error.file.query" },
+
+  quantDailyReviewQuantIds: { serverName: "QuantSvr", method: "dc.quant.daily.review.quantid.list" },
+  quantDailyReviewQuery: { serverName: "QuantSvr", method: "dc.quant.daily.review.query" },
+  quantDailyReviewGenerate: { serverName: "QuantSvr", method: "dc.quant.daily.review.generate" },
 } as const;
 
 export async function postWorkbench<TReq extends object, TResp>(key: keyof typeof workbenchMethods, content: TReq) {
@@ -103,14 +105,6 @@ export async function offlineLiveStrategy(content: Record<string, unknown>) {
   return unwrap<any>(await postWorkbench("liveStrategyOffline", content));
 }
 
-export async function fetchReviewDailyList(content: Record<string, unknown>) {
-  return unwrap<any>(await postWorkbench("reviewDailyList", content));
-}
-
-export async function fetchReviewDailyDetail(content: Record<string, unknown>) {
-  return unwrap<any>(await postWorkbench("reviewDailyDetail", content));
-}
-
 export async function fetchReviewYesterday(content: Record<string, unknown>) {
   return unwrap<any>(await postWorkbench("reviewYesterday", content));
 }
@@ -133,6 +127,18 @@ export async function fetchSystemErrorDetail(content: Record<string, unknown>) {
 
 export async function fetchSystemErrorFile(content: Record<string, unknown>) {
   return unwrap<any>(await postWorkbench("systemErrorFile", content));
+}
+
+export async function fetchQuantDailyReviewQuantIds(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("quantDailyReviewQuantIds", content));
+}
+
+export async function fetchQuantDailyReview(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("quantDailyReviewQuery", content));
+}
+
+export async function generateQuantDailyReview(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("quantDailyReviewGenerate", content));
 }
 
 export async function fetchSubscribedSymbols(text = "15m", limit = 200): Promise<string[]> {

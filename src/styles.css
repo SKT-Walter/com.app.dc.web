@@ -83,6 +83,10 @@ textarea {
   border-radius: 22px;
   box-shadow: var(--shadow);
   padding: 30px;
+  text-align: left;
+}
+
+.login-head {
   text-align: center;
 }
 
@@ -264,6 +268,14 @@ textarea {
   margin-bottom: 16px;
 }
 
+.system-metrics-grid {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.review-summary-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .metric,
 .card {
   background: var(--card);
@@ -359,6 +371,10 @@ textarea {
   margin-top: 16px;
 }
 
+.actions.compact {
+  margin-top: 10px;
+}
+
 .actions.center {
   justify-content: center;
 }
@@ -429,6 +445,11 @@ th {
   border: 1px solid var(--line);
   border-radius: 16px;
   padding: 14px;
+}
+
+.box-title {
+  margin: 0 0 10px;
+  font-size: 16px;
 }
 
 .report-grid {
@@ -538,6 +559,10 @@ th {
   gap: 12px;
 }
 
+.live-grid-four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
 .live-block {
   background: #f8fafc;
   border: 1px solid #eef2f7;
@@ -573,6 +598,13 @@ th {
 
 .llm-note strong {
   color: #1d4ed8;
+}
+
+.llm-status-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 14px;
 }
 
 .log {
@@ -768,7 +800,11 @@ th {
   .form,
   .three,
   .report-grid,
-  .live-grid {
+  .live-grid,
+  .system-metrics-grid,
+  .review-summary-grid,
+  .llm-status-grid,
+  .live-grid-four {
     grid-template-columns: 1fr;
   }
 

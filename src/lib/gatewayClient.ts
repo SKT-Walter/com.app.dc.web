@@ -32,9 +32,32 @@ export async function postGateway<TReq, TResp>(
   }
 
   const json = await response.json();
-  const parsed = gatewayResponseSchema.safeParse(json);
+  const normalized = normalizeGatewayResponse(json);
+  const parsed = gatewayResponseSchema.safeParse(normalized);
   if (!parsed.success) {
-    throw new Error("Gateway response format is invalid");
+    const msg = readGatewayMessage(json);
+    throw new Error(msg || "Gateway response format is invalid");
   }
   return parsed.data as GatewayResponse<TResp>;
+}
+
+function normalizeGatewayResponse(value: any) {
+  if (!value || typeof value !== "object") {
+    return value;
+  }
+  const row = value as Record<string, unknown>;
+  return {
+    code: row.code ?? row.Code,
+    msg: row.msg ?? row.Msg ?? "",
+    data: row.data ?? row.Data,
+  };
+}
+
+function readGatewayMessage(value: any): string {
+  if (!value || typeof value !== "object") {
+    return "";
+  }
+  const row = value as Record<string, unknown>;
+  const msg = row.msg ?? row.Msg;
+  return typeof msg === "string" ? msg : "";
 }

@@ -198,9 +198,7 @@ export function WorkbenchGeneratePage() {
           <div className="field">
             <label>交易品种</label>
             <select value={symbol} onChange={(e) => setSymbol(e.target.value)} disabled={symbols.length <= 0}>
-              {symbols.length > 0
-                ? symbols.map((item) => <option key={item} value={item}>{item}</option>)
-                : <option value="">暂无订阅品种</option>}
+              {symbols.length > 0 ? symbols.map((item) => <option key={item} value={item}>{item}</option>) : <option value="">暂无订阅品种</option>}
             </select>
           </div>
           <div className="field wide">
@@ -233,7 +231,7 @@ export function WorkbenchGeneratePage() {
                 <th>Token</th>
                 <th>状态</th>
                 <th>回测任务</th>
-                <th>Prompt/响应</th>
+                <th>Prompt / 响应</th>
                 <th>操作</th>
               </tr>
             </thead>

@@ -14,7 +14,7 @@ export function LoginPage() {
     return <Navigate to={from} replace />;
   }
 
-  const onSubmit = (event: FormEvent) => {
+  function onSubmit(event: FormEvent) {
     event.preventDefault();
     const ok = loginByPassword(username, password);
     if (!ok) {
@@ -23,14 +23,16 @@ export function LoginPage() {
     }
     const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname || "/generate";
     navigate(from, { replace: true });
-  };
+  }
 
   return (
     <section className="login">
       <div className="login-box">
-        <div className="login-logo">Q</div>
-        <h1>量化策略工作台</h1>
-        <p className="desc">请输入账号和密码后进入工作台。</p>
+        <div className="login-head">
+          <div className="login-logo">Q</div>
+          <h1>量化策略工作台</h1>
+          <p className="desc">请输入账号和密码后进入工作台。</p>
+        </div>
         <form onSubmit={onSubmit}>
           <div className="field">
             <label>账号</label>
@@ -42,9 +44,7 @@ export function LoginPage() {
           </div>
           {error ? <div className="alert error">{error}</div> : null}
           <div className="actions center">
-            <button type="submit" className="btn primary">
-              登录
-            </button>
+            <button type="submit" className="btn primary">登录</button>
           </div>
         </form>
       </div>
