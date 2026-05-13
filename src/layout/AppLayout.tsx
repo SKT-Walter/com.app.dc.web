@@ -4,11 +4,11 @@ import { logout } from "../lib/auth";
 import { fetchSubscribedSymbols } from "../lib/workbenchApi";
 
 const navItems = [
-  { path: "/generate", label: "策略生成", title: "输入策略逻辑，发起策略生成、编译、回测与结果审查。" },
-  { path: "/backtest", label: "回测验证", title: "查看当天回测任务、发布记录，并通过弹窗方式查看 HTML 报告。" },
-  { path: "/live", label: "实盘运行", title: "查看当前实盘选择、Live 策略列表，以及策略上下线状态。" },
-  { path: "/review", label: "复盘报告", title: "查看 QuantSvr 日末复盘，以及昨日与当前系统运行报告。" },
-  { path: "/system", label: "系统状态", title: "查看系统概览、模块状态与当天错误日志。" },
+  { path: "/generate", label: "策略生成", title: "输入策略想法，查看生成结果、编译状态、回测任务与处理进度。" },
+  { path: "/backtest", label: "回测验证", title: "查看当天回测任务、发布记录，并通过弹窗查看回测报告。" },
+  { path: "/live", label: "实盘运行", title: "查看当前实盘选择、已上线与已下线策略，以及今日运行情况。" },
+  { path: "/review", label: "复盘报告", title: "查看最近复盘结果，以及昨日和当前的系统运行报告。" },
+  { path: "/system", label: "系统状态", title: "查看系统概况、模块运行状态和当天错误日志。" },
 ];
 
 function resolveMeta(pathname: string) {
@@ -19,6 +19,7 @@ export function AppLayout() {
   const location = useLocation();
   const meta = useMemo(() => resolveMeta(location.pathname), [location.pathname]);
   const [symbols, setSymbols] = useState<string[]>([]);
+  const [routeLoading, setRouteLoading] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -33,6 +34,12 @@ export function AppLayout() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    setRouteLoading(true);
+    const timer = window.setTimeout(() => setRouteLoading(false), 260);
+    return () => window.clearTimeout(timer);
+  }, [location.pathname]);
 
   const handleLogout = () => {
     logout();
@@ -81,9 +88,7 @@ export function AppLayout() {
             <h1>{meta.label}</h1>
             <p>{meta.title}</p>
             <div className="quick">
-              {showSymbols && symbols.length > 0 ? (
-                <span className="tag purple">当前订阅品种：{symbols.join(" / ")}</span>
-              ) : null}
+              {showSymbols && symbols.length > 0 ? <span className="tag purple">当前已订阅品种：{symbols.join(" / ")}</span> : null}
             </div>
           </div>
           <div className="user-actions">
@@ -91,6 +96,12 @@ export function AppLayout() {
             <button type="button" className="btn light" onClick={handleLogout}>
               退出
             </button>
+          </div>
+        </div>
+        <div className={`route-loading-mask${routeLoading ? " visible" : ""}`}>
+          <div className="route-loading-card">
+            <div className="route-loading-spinner" />
+            <div className="route-loading-text">页面加载中...</div>
           </div>
         </div>
         <Outlet />

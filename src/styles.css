@@ -180,6 +180,58 @@ textarea {
   margin-left: 236px;
   padding: 18px;
   max-width: calc(1480px + 236px);
+  position: relative;
+}
+
+.route-loading-mask {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.18);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 80;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease;
+}
+
+.route-loading-mask.visible {
+  opacity: 1;
+}
+
+.route-loading-card {
+  min-width: 180px;
+  padding: 18px 22px;
+  border-radius: 16px;
+  background: #fff;
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.route-loading-spinner {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 3px solid #dbe7ff;
+  border-top-color: var(--blue);
+  animation: route-spin 0.8s linear infinite;
+}
+
+.route-loading-text {
+  font-size: 14px;
+  color: #344054;
+  font-weight: 800;
+}
+
+@keyframes route-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .page-top {

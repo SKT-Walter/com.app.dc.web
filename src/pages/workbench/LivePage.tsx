@@ -36,6 +36,13 @@ type LiveStrategyRow = {
   effectiveTime: string;
   retireTime: string;
   source: string;
+  todaySignalCount?: string;
+  todayOrderCount?: string;
+  todayTradeCount?: string;
+  todayPnl?: string;
+  latestSignalTime?: string;
+  latestSignalAction?: string;
+  latestSignalSummary?: string;
 };
 
 function humanDecision(value: string) {
@@ -43,18 +50,25 @@ function humanDecision(value: string) {
     return "-";
   }
   if (value === "NO_TRADE") {
-    return "NO_TRADE";
+    return "暂不交易";
   }
   if (value === "WATCH") {
-    return "WATCH";
+    return "继续观察";
+  }
+  if (value === "SELECT") {
+    return "已选中";
   }
   return value;
+}
+
+function formatText(value?: string) {
+  return value || "-";
 }
 
 export function WorkbenchLivePage() {
   const [selections, setSelections] = useState<SelectionRow[]>([]);
   const [liveRows, setLiveRows] = useState<LiveStrategyRow[]>([]);
-  const [message, setMessage] = useState("实盘运行页优先展示 INDSvr 当前选择结果和 strategy_live_registry 数据。");
+  const [message, setMessage] = useState("这里展示当前品种的场景判断、策略选择和今日运行表现。");
   const [detailTitle, setDetailTitle] = useState("");
   const [detailContent, setDetailContent] = useState("");
   const [detailLoading, setDetailLoading] = useState(false);
@@ -99,10 +113,17 @@ export function WorkbenchLivePage() {
             effectiveTime: String(item.effectiveTime ?? item.createdAt ?? ""),
             retireTime: String(item.retireTime ?? item.offlineTime ?? ""),
             source: String(item.source ?? ""),
+            todaySignalCount: item.todaySignalCount != null ? String(item.todaySignalCount) : "-",
+            todayOrderCount: item.todayOrderCount != null ? String(item.todayOrderCount) : "-",
+            todayTradeCount: item.todayTradeCount != null ? String(item.todayTradeCount) : "-",
+            todayPnl: item.todayPnl != null ? String(item.todayPnl) : "-",
+            latestSignalTime: String(item.latestSignalTime ?? ""),
+            latestSignalAction: String(item.latestSignalAction ?? ""),
+            latestSignalSummary: String(item.latestSignalSummary ?? ""),
           })),
         );
       })
-      .catch((error: any) => setMessage(`当前运行实盘策略获取失败：${error?.message || "unknown error"}`));
+      .catch((error: any) => setMessage(`当前运行策略获取失败：${error?.message || "unknown error"}`));
   }, []);
 
   const llmStats = useMemo(() => {
@@ -122,9 +143,9 @@ export function WorkbenchLivePage() {
     try {
       const data = await fetchLiveSelectionDetail({ symbol, text });
       if (mode === "scene") {
-        setDetailContent(String(data?.sceneAnalysis?.promptText ?? data?.sceneAnalysis?.reason ?? "暂无场景选择 Prompt 内容"));
+        setDetailContent(String(data?.sceneAnalysis?.promptText ?? data?.sceneAnalysis?.reason ?? "暂无场景选择内容"));
       } else if (mode === "selection") {
-        setDetailContent(String(data?.selection?.payloadJson ?? data?.selection?.reason ?? "暂无策略选择 Prompt 内容"));
+        setDetailContent(String(data?.selection?.payloadJson ?? data?.selection?.reason ?? "暂无策略选择内容"));
       } else {
         const payload = {
           symbol,
@@ -136,7 +157,7 @@ export function WorkbenchLivePage() {
         setDetailContent(JSON.stringify(payload, null, 2));
       }
     } catch (error: any) {
-      setDetailContent(`详情获取失败：${error?.message || "unknown error"}`);
+      setDetailContent(`内容获取失败：${error?.message || "unknown error"}`);
     } finally {
       setDetailLoading(false);
     }
@@ -180,22 +201,22 @@ export function WorkbenchLivePage() {
     <section className="section active">
       <div className="card">
         <h2>当前实盘选择</h2>
-        <p className="desc">当前页面展示 INDSvr 对每个已订阅品种的场景选择与策略选择结果，并保持与 v20 的信息结构一致。</p>
+        <p className="desc">这里展示每个已订阅品种当前的场景判断、策略选择结果和今日表现。</p>
         <div className="guide">{message}</div>
         <div className="llm-status-grid">
           <div className="llm-note">
-            <strong>场景选择调用</strong>
+            <strong>场景选择</strong>
             <div className="quick">
-              <span className="tag green">状态：正常</span>
+              <span className="tag green">状态正常</span>
               <span className="tag blue">今日调用：{llmStats.scene.total}</span>
               <span className="tag green">成功：{llmStats.scene.success}</span>
               <span className="tag orange">失败：{llmStats.scene.fail}</span>
             </div>
           </div>
           <div className="llm-note">
-            <strong>策略选择调用</strong>
+            <strong>策略选择</strong>
             <div className="quick">
-              <span className="tag green">状态：正常</span>
+              <span className="tag green">状态正常</span>
               <span className="tag blue">今日调用：{llmStats.selection.total}</span>
               <span className="tag green">成功：{llmStats.selection.success}</span>
               <span className="tag orange">失败：{llmStats.selection.fail}</span>
@@ -209,29 +230,55 @@ export function WorkbenchLivePage() {
               <div className="live-head">
                 <div>
                   <div className="live-title">{row.symbol}</div>
-                  <div className="live-sub">{row.text} / {row.scene || "未识别场景"}</div>
+                  <div className="live-sub">
+                    {row.text} / {row.scene || "暂未识别场景"}
+                  </div>
                 </div>
                 <div className="strategy-row-actions">
-                  <button className="btn light" onClick={() => openSelectionPrompt(row.symbol, row.text, "detail")}>查看详情</button>
+                  <button className="btn light" onClick={() => openSelectionPrompt(row.symbol, row.text, "detail")}>
+                    查看详情
+                  </button>
                 </div>
               </div>
               <div className="live-grid live-grid-four">
                 <div className="live-block">
                   <h4>场景选择</h4>
-                  <div className="kv"><span>场景</span><b>{row.scene || "-"}</b></div>
-                  <div className="kv"><span>结构</span><b>{row.structure || "-"}</b></div>
-                  <div className="kv"><span>确认</span><b>{row.confidence || "-"}</b></div>
+                  <div className="kv">
+                    <span>场景</span>
+                    <b>{formatText(row.scene)}</b>
+                  </div>
+                  <div className="kv">
+                    <span>结构</span>
+                    <b>{formatText(row.structure)}</b>
+                  </div>
+                  <div className="kv">
+                    <span>确认</span>
+                    <b>{formatText(row.confidence)}</b>
+                  </div>
                   <div className="actions compact">
-                    <button className="btn light" onClick={() => openSelectionPrompt(row.symbol, row.text, "scene")}>查看 Prompt</button>
+                    <button className="btn light" onClick={() => openSelectionPrompt(row.symbol, row.text, "scene")}>
+                      查看内容
+                    </button>
                   </div>
                 </div>
                 <div className="live-block">
                   <h4>策略选择</h4>
-                  <div className="kv"><span>策略</span><b>{[row.strategyName, row.strategyVersion].filter(Boolean).join(" ") || "-"}</b></div>
-                  <div className="kv"><span>动作</span><b>{humanDecision(row.decision)}</b></div>
-                  <div className="kv"><span>风险</span><b>{row.risk || "-"}</b></div>
+                  <div className="kv">
+                    <span>策略</span>
+                    <b>{[row.strategyName, row.strategyVersion].filter(Boolean).join(" ") || "-"}</b>
+                  </div>
+                  <div className="kv">
+                    <span>动作</span>
+                    <b>{humanDecision(row.decision)}</b>
+                  </div>
+                  <div className="kv">
+                    <span>风险</span>
+                    <b>{formatText(row.risk)}</b>
+                  </div>
                   <div className="actions compact">
-                    <button className="btn light" onClick={() => openSelectionPrompt(row.symbol, row.text, "selection")}>查看 Prompt</button>
+                    <button className="btn light" onClick={() => openSelectionPrompt(row.symbol, row.text, "selection")}>
+                      查看内容
+                    </button>
                   </div>
                 </div>
                 <div className="live-block">
@@ -240,10 +287,22 @@ export function WorkbenchLivePage() {
                 </div>
                 <div className="live-block">
                   <h4>今日表现</h4>
-                  <div className="kv"><span>信号</span><b>{row.todaySignalCount}</b></div>
-                  <div className="kv"><span>订单</span><b>{row.todayOrderCount}</b></div>
-                  <div className="kv"><span>成交</span><b>{row.todayTradeCount}</b></div>
-                  <div className="kv"><span>PnL</span><b>{row.todayPnl}</b></div>
+                  <div className="kv">
+                    <span>信号</span>
+                    <b>{row.todaySignalCount}</b>
+                  </div>
+                  <div className="kv">
+                    <span>订单</span>
+                    <b>{row.todayOrderCount}</b>
+                  </div>
+                  <div className="kv">
+                    <span>成交</span>
+                    <b>{row.todayTradeCount}</b>
+                  </div>
+                  <div className="kv">
+                    <span>盈亏</span>
+                    <b>{row.todayPnl}</b>
+                  </div>
                 </div>
               </div>
             </article>
@@ -253,7 +312,7 @@ export function WorkbenchLivePage() {
 
       <div className="card">
         <h2>当前运行实盘策略</h2>
-        <p className="desc">这里直接展示 strategy_live_registry 的数据，已上线和已下线的策略都会列出来。</p>
+        <p className="desc">这里直接展示当前已经上线和已经下线的策略记录，并补充今天的运行摘要。</p>
         <div className="table">
           <table>
             <thead>
@@ -264,6 +323,8 @@ export function WorkbenchLivePage() {
                 <th>频率范围</th>
                 <th>场景</th>
                 <th>状态</th>
+                <th>今日表现</th>
+                <th>最近信号</th>
                 <th>生效时间</th>
                 <th>下线时间</th>
                 <th>来源</th>
@@ -271,31 +332,44 @@ export function WorkbenchLivePage() {
               </tr>
             </thead>
             <tbody>
-              {liveRows.length > 0 ? liveRows.map((row) => (
-                <tr key={row.id || `${row.strategyName}-${row.strategyVersion}-${row.symbolScope}-${row.effectiveTime}`}>
-                  <td>{row.strategyName || "-"}</td>
-                  <td>{row.strategyVersion || "-"}</td>
-                  <td>{row.symbolScope || "-"}</td>
-                  <td>{row.textScope || "-"}</td>
-                  <td>{row.scene || "-"}</td>
-                  <td>
-                    <span className={`tag ${row.status === "ACTIVE" ? "green" : "orange"}`}>{row.status || "-"}</span>
-                  </td>
-                  <td>{row.effectiveTime || "-"}</td>
-                  <td>{row.retireTime || "-"}</td>
-                  <td>{row.source || "-"}</td>
-                  <td>
-                    <div className="strategy-row-actions">
-                      {row.status === "ACTIVE" ? (
-                        <button className="btn danger" onClick={() => handleOffline(row)}>下线</button>
-                      ) : (
-                        <button className="btn success" onClick={() => handleOnline(row)}>上线</button>
-                      )}
-                    </div>
-                  </td>
+              {liveRows.length > 0 ? (
+                liveRows.map((row) => (
+                  <tr key={row.id || `${row.strategyName}-${row.strategyVersion}-${row.symbolScope}-${row.effectiveTime}`}>
+                    <td>{row.strategyName || "-"}</td>
+                    <td>{row.strategyVersion || "-"}</td>
+                    <td>{row.symbolScope || "-"}</td>
+                    <td>{row.textScope || "-"}</td>
+                    <td>{row.scene || "-"}</td>
+                    <td>
+                      <span className={`tag ${row.status === "ACTIVE" ? "green" : "orange"}`}>{row.status || "-"}</span>
+                    </td>
+                    <td>
+                      信号 {row.todaySignalCount || "-"} / 订单 {row.todayOrderCount || "-"} / 成交 {row.todayTradeCount || "-"} / 盈亏{" "}
+                      {row.todayPnl || "-"}
+                    </td>
+                    <td>{[row.latestSignalTime, row.latestSignalAction, row.latestSignalSummary].filter(Boolean).join(" / ") || "-"}</td>
+                    <td>{row.effectiveTime || "-"}</td>
+                    <td>{row.retireTime || "-"}</td>
+                    <td>{row.source || "-"}</td>
+                    <td>
+                      <div className="strategy-row-actions">
+                        {row.status === "ACTIVE" ? (
+                          <button className="btn danger" onClick={() => handleOffline(row)}>
+                            下线
+                          </button>
+                        ) : (
+                          <button className="btn success" onClick={() => handleOnline(row)}>
+                            上线
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td colSpan={12}>当前没有可展示的策略记录</td>
                 </tr>
-              )) : (
-                <tr><td colSpan={10}>当前没有 strategy_live_registry 记录</td></tr>
               )}
             </tbody>
           </table>
@@ -306,7 +380,9 @@ export function WorkbenchLivePage() {
         {detailLoading ? (
           <div className="reason">内容加载中...</div>
         ) : (
-          <pre className="reason" style={{ whiteSpace: "pre-wrap", marginTop: 0 }}>{detailContent}</pre>
+          <pre className="reason" style={{ whiteSpace: "pre-wrap", marginTop: 0 }}>
+            {detailContent}
+          </pre>
         )}
       </WorkbenchModal>
     </section>

@@ -31,7 +31,6 @@ export function LoginPage() {
         <div className="login-head">
           <div className="login-logo">Q</div>
           <h1>量化策略工作台</h1>
-          <p className="desc">请输入账号和密码后进入工作台。</p>
         </div>
         <form onSubmit={onSubmit}>
           <div className="field">
@@ -44,7 +43,9 @@ export function LoginPage() {
           </div>
           {error ? <div className="alert error">{error}</div> : null}
           <div className="actions center">
-            <button type="submit" className="btn primary">登录</button>
+            <button type="submit" className="btn primary">
+              登录
+            </button>
           </div>
         </form>
       </div>
