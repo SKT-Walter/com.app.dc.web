@@ -44,12 +44,12 @@ function downloadHtml(filename: string, html: string) {
   URL.revokeObjectURL(url);
 }
 
+function parseTime(value?: string) {
+  return new Date((value || "").replace(" ", "T")).getTime() || 0;
+}
+
 function sortByTimeDesc<T extends { time?: string; publishTime?: string }>(items: T[]) {
-  return [...items].sort((a, b) => {
-    const left = new Date((b.time || b.publishTime || "").replace(" ", "T")).getTime() || 0;
-    const right = new Date((a.time || a.publishTime || "").replace(" ", "T")).getTime() || 0;
-    return left - right;
-  });
+  return [...items].sort((a, b) => parseTime(b.time || b.publishTime) - parseTime(a.time || a.publishTime)) as T[];
 }
 
 export function WorkbenchBacktestPage() {
@@ -72,11 +72,10 @@ export function WorkbenchBacktestPage() {
     let cancelled = false;
     fetchSubscribedSymbols("15m", 200)
       .then((items) => {
-        if (cancelled) {
-          return;
+        if (!cancelled) {
+          setSymbols(items);
+          setSymbol((current) => current || items[0] || "");
         }
-        setSymbols(items);
-        setSymbol((current) => current || items[0] || "");
       })
       .catch(() => undefined);
     return () => {
@@ -88,46 +87,78 @@ export function WorkbenchBacktestPage() {
     fetchBacktestList({ date: today, limit: 50 })
       .then((data) => {
         const items = Array.isArray(data?.items) ? data.items : [];
-        const mapped = items.map((item: any) => ({
-          time: String(item.createTime ?? item.task?.createTime ?? ""),
-          taskId: String(item.backtestTaskId ?? item.taskId ?? ""),
-          strategyName: String(item.strategyName ?? ""),
-          strategyVersion: String(item.strategyVersion ?? ""),
-          symbol: String(item.payloadSummary?.symbol ?? item.payloadSummary?.symbols ?? ""),
-          text: String(item.payloadSummary?.text ?? ""),
-          status: String(item.status ?? ""),
-          totalPnl: String(item.summary?.totalPnl ?? "-"),
-          forwardScore: String(item.summary?.forwardScore ?? "-"),
-          resultCount: String(item.summary?.resultCount ?? "-"),
-        }));
-        setTasks(sortByTimeDesc(mapped));
+        const mapped: BacktestTaskRow[] = sortByTimeDesc(
+          items.map((item: any) => ({
+            time: String(item.createTime ?? item.task?.createTime ?? ""),
+            taskId: String(item.backtestTaskId ?? item.taskId ?? ""),
+            strategyName: String(item.strategyName ?? ""),
+            strategyVersion: String(item.strategyVersion ?? ""),
+            symbol: String(item.payloadSummary?.symbol ?? item.payloadSummary?.symbols ?? ""),
+            text: String(item.payloadSummary?.text ?? ""),
+            status: String(item.status ?? ""),
+            totalPnl: String(item.summary?.totalPnl ?? "-"),
+            forwardScore: String(item.summary?.forwardScore ?? "-"),
+            resultCount: String(item.summary?.resultCount ?? "-"),
+          })),
+        );
+        setTasks(mapped);
       })
       .catch((error: any) => setMessage(`回测任务列表获取失败：${error?.message || "unknown error"}`));
 
     fetchPublishRecordList({ date: today, limit: 50 })
       .then((data) => {
         const items = Array.isArray(data?.items) ? data.items : [];
-        const mapped = items.map((item: any) => ({
-          publishTime: String(item.eventTime ?? ""),
-          publishId: String(item.id ?? ""),
-          strategyName: String(item.strategyName ?? ""),
-          version: String(item.toVersion ?? ""),
-          symbol: String(item.summary?.symbol ?? "-"),
-          text: String(item.summary?.text ?? "-"),
-          sourceTask: String(item.summary?.sid ?? item.summary?.strategyVersion ?? "-"),
-          status: String(item.eventType ?? "发布成功"),
-        }));
-        setRecords(sortByTimeDesc(mapped));
+        const mapped: PublishRecordRow[] = sortByTimeDesc(
+          items.map((item: any) => ({
+            publishTime: String(item.eventTime ?? ""),
+            publishId: String(item.id ?? ""),
+            strategyName: String(item.strategyName ?? ""),
+            version: String(item.toVersion ?? ""),
+            symbol: String(item.summary?.symbol ?? "-"),
+            text: String(item.summary?.text ?? "-"),
+            sourceTask: String(item.summary?.sid ?? item.summary?.strategyVersion ?? "-"),
+            status: String(item.eventType ?? "发布成功"),
+          })),
+        );
+        setRecords(mapped);
       })
       .catch(() => undefined);
   }, []);
 
-  useEffect(() => {
-    if (!strategyName && tasks.length > 0) {
-      setStrategyName(tasks[0].strategyName || "");
-      setStrategyVersion(tasks[0].strategyVersion || "");
+  const strategyOptions = useMemo(() => {
+    const names: string[] = [];
+    for (const row of tasks) {
+      if (row.strategyName && !names.includes(row.strategyName)) {
+        names.push(row.strategyName);
+      }
     }
-  }, [tasks, strategyName, strategyVersion]);
+    return names;
+  }, [tasks]);
+
+  const versionOptions = useMemo(() => {
+    const versions: string[] = [];
+    for (const row of tasks) {
+      if (row.strategyName === strategyName && row.strategyVersion && !versions.includes(row.strategyVersion)) {
+        versions.push(row.strategyVersion);
+      }
+    }
+    return versions;
+  }, [tasks, strategyName]);
+
+  useEffect(() => {
+    if (!strategyName && strategyOptions.length > 0) {
+      setStrategyName(strategyOptions[0]);
+    }
+  }, [strategyName, strategyOptions]);
+
+  useEffect(() => {
+    if (versionOptions.length > 0 && !versionOptions.includes(strategyVersion)) {
+      setStrategyVersion(versionOptions[0]);
+    }
+    if (versionOptions.length === 0) {
+      setStrategyVersion("");
+    }
+  }, [strategyVersion, versionOptions]);
 
   const metrics = useMemo(() => {
     const total = tasks.length;
@@ -213,7 +244,7 @@ export function WorkbenchBacktestPage() {
 
   async function handleCreate() {
     if (!strategyName || !strategyVersion || !symbol) {
-      setMessage("请先补全策略名称、版本和交易品种。");
+      setMessage("请先选择策略名称、版本和交易品种。");
       return;
     }
     try {
@@ -244,7 +275,7 @@ export function WorkbenchBacktestPage() {
 
       <div className="card">
         <h2>回测条件</h2>
-        <p className="desc">这里只使用当前已在实盘订阅的交易品种发起回测任务。</p>
+        <p className="desc">这里只使用今天已有回测任务中的策略名称，并使用当前已订阅的交易品种发起回测。</p>
         <div className="guide">{message}</div>
         <div className="form">
           <div className="field">
@@ -271,11 +302,15 @@ export function WorkbenchBacktestPage() {
           </div>
           <div className="field">
             <label>策略名称</label>
-            <input value={strategyName} onChange={(e) => setStrategyName(e.target.value)} />
+            <select value={strategyName} onChange={(e) => setStrategyName(e.target.value)} disabled={strategyOptions.length <= 0}>
+              {strategyOptions.length > 0 ? strategyOptions.map((item) => <option key={item} value={item}>{item}</option>) : <option value="">今天还没有回测策略</option>}
+            </select>
           </div>
           <div className="field">
             <label>策略版本</label>
-            <input value={strategyVersion} onChange={(e) => setStrategyVersion(e.target.value)} />
+            <select value={strategyVersion} onChange={(e) => setStrategyVersion(e.target.value)} disabled={versionOptions.length <= 0}>
+              {versionOptions.length > 0 ? versionOptions.map((item) => <option key={item} value={item}>{item}</option>) : <option value="">暂无版本</option>}
+            </select>
           </div>
         </div>
         <div className="actions">
