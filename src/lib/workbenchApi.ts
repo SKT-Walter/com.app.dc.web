@@ -21,6 +21,7 @@ export const workbenchMethods = {
 
   reviewYesterday: { serverName: "BatchSvr", method: "dc.batch.workbench.review.system.yesterday.query" },
   reviewRuntime: { serverName: "BatchSvr", method: "dc.batch.workbench.review.system.runtime.query" },
+  quantDailyReviewList: { serverName: "QuantSvr", method: "dc.quant.workbench.review.daily.list.query" },
 
   systemOverview: { serverName: "BatchSvr", method: "dc.batch.workbench.system.overview.query" },
   systemErrorList: { serverName: "BatchSvr", method: "dc.batch.workbench.system.error.list.query" },
@@ -111,6 +112,10 @@ export async function fetchReviewYesterday(content: Record<string, unknown>) {
 
 export async function fetchReviewRuntime(content: Record<string, unknown>) {
   return unwrap<any>(await postWorkbench("reviewRuntime", content));
+}
+
+export async function fetchQuantDailyReviewList(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("quantDailyReviewList", content));
 }
 
 export async function fetchSystemOverview(content: Record<string, unknown>) {

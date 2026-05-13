@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { WorkbenchModal } from "../../components/WorkbenchModal";
 import {
   fetchQuantDailyReview,
+  fetchQuantDailyReviewList,
   fetchQuantDailyReviewQuantIds,
   fetchReviewRuntime,
   fetchReviewYesterday,
@@ -61,11 +62,25 @@ function readHtmlPayload(data: any): { html: string; path: string } {
 export function WorkbenchReviewPage() {
   const [dailyRows, setDailyRows] = useState<QuantReviewRow[]>([]);
   const [cards, setCards] = useState<ReportCard[]>([
-    { title: "最近 10 天日末复盘报告", desc: "通过 QuantSvr 读取真实日末复盘 HTML 报告。", values: [] },
-    { title: "前一日系统运行报告", desc: "通过 BatchSvr 查看昨日系统运行 HTML 报告。", values: [] },
-    { title: "当前系统运行报告", desc: "通过 BatchSvr 查看当前系统运行 HTML 报告。", values: [] },
+    {
+      title: "最近 10 天日末复盘报告",
+      desc: "统一展示 QuantSvr 生成的真实日末复盘 HTML 报告。",
+      values: [],
+    },
+    {
+      title: "前一日系统运行报告",
+      desc: "统一通过 BatchSvr 查看昨日系统运行 HTML 报告。",
+      values: [],
+    },
+    {
+      title: "当前系统运行报告",
+      desc: "统一通过 BatchSvr 查看当前系统运行 HTML 报告。",
+      values: [],
+    },
   ]);
-  const [message, setMessage] = useState("复盘页优先展示 QuantSvr 日末复盘，并统一通过弹窗查看 HTML 报告。");
+  const [message, setMessage] = useState(
+    "复盘页优先展示 QuantSvr 日末复盘，并统一通过弹窗查看 HTML 报告。",
+  );
   const [viewerTitle, setViewerTitle] = useState("");
   const [viewerHtml, setViewerHtml] = useState("");
   const [viewerLoading, setViewerLoading] = useState(false);
@@ -75,6 +90,46 @@ export function WorkbenchReviewPage() {
 
     async function loadDailyRows() {
       try {
+        try {
+          const aggregated = await fetchQuantDailyReviewList({ days: 10, limit: 200 });
+          const items = Array.isArray(aggregated?.items) ? aggregated.items : [];
+          const rows: QuantReviewRow[] = items.map((item: any) => ({
+            tradeDate: String(item.tradeDate ?? "-"),
+            quantId: String(item.quantId ?? "-"),
+            strategySummary: String(item.strategySummary ?? "- / -"),
+            generatedAt: String(item.generatedAt ?? "-"),
+            realizedPnl: String(item.realizedPnl ?? "-"),
+            tradeCount: String(item.tradeCount ?? "-"),
+            htmlContent: String(item.htmlContent ?? ""),
+          }));
+          if (!cancelled) {
+            setDailyRows(rows);
+            setCards([
+              {
+                title: "最近 10 天日末复盘报告",
+                desc: "统一展示 QuantSvr 生成的真实日末复盘 HTML 报告。",
+                values: [
+                  `报告数量：${rows.length}`,
+                  rows[0]?.generatedAt ? `最近生成：${rows[0].generatedAt}` : "最近生成：-",
+                ],
+              },
+              {
+                title: "前一日系统运行报告",
+                desc: "统一通过 BatchSvr 查看昨日系统运行 HTML 报告。",
+                values: [new Date(Date.now() - 86400000).toISOString().slice(0, 10)],
+              },
+              {
+                title: "当前系统运行报告",
+                desc: "统一通过 BatchSvr 查看当前系统运行 HTML 报告。",
+                values: ["runtime"],
+              },
+            ]);
+          }
+          return;
+        } catch {
+          // fallback when aggregated method is not yet deployed
+        }
+
         const quantData = await fetchQuantDailyReviewQuantIds({ limit: 20 });
         const quantIds = Array.isArray(quantData?.items)
           ? quantData.items.map((item: any) => String(item.quantId ?? item ?? "")).filter(Boolean)
@@ -255,7 +310,9 @@ export function WorkbenchReviewPage() {
             <p>{card.desc}</p>
             <div className="quick">
               {card.values.map((value) => (
-                <span key={value} className="tag blue">{value}</span>
+                <span key={value} className="tag blue">
+                  {value}
+                </span>
               ))}
             </div>
             <div className="actions">
@@ -264,7 +321,9 @@ export function WorkbenchReviewPage() {
                   <button
                     className="btn primary"
                     onClick={() =>
-                      dailyRows[0] ? openHtml(`日末复盘报告 - ${dailyRows[0].tradeDate} / ${dailyRows[0].quantId}`, dailyRows[0].htmlContent) : undefined
+                      dailyRows[0]
+                        ? openHtml(`日末复盘报告 - ${dailyRows[0].tradeDate} / ${dailyRows[0].quantId}`, dailyRows[0].htmlContent)
+                        : undefined
                     }
                   >
                     查看
@@ -272,7 +331,9 @@ export function WorkbenchReviewPage() {
                   <button
                     className="btn light"
                     onClick={() =>
-                      dailyRows[0] ? downloadHtml(`quant-review-${dailyRows[0].tradeDate}-${dailyRows[0].quantId}.html`, dailyRows[0].htmlContent) : undefined
+                      dailyRows[0]
+                        ? downloadHtml(`quant-review-${dailyRows[0].tradeDate}-${dailyRows[0].quantId}.html`, dailyRows[0].htmlContent)
+                        : undefined
                     }
                   >
                     下载
@@ -280,13 +341,21 @@ export function WorkbenchReviewPage() {
                 </>
               ) : index === 1 ? (
                 <>
-                  <button className="btn primary" onClick={openYesterday}>查看</button>
-                  <button className="btn light" onClick={downloadYesterday}>下载</button>
+                  <button className="btn primary" onClick={openYesterday}>
+                    查看
+                  </button>
+                  <button className="btn light" onClick={downloadYesterday}>
+                    下载
+                  </button>
                 </>
               ) : (
                 <>
-                  <button className="btn primary" onClick={openRuntime}>查看</button>
-                  <button className="btn light" onClick={downloadRuntime}>下载</button>
+                  <button className="btn primary" onClick={openRuntime}>
+                    查看
+                  </button>
+                  <button className="btn light" onClick={downloadRuntime}>
+                    下载
+                  </button>
                 </>
               )}
             </div>
@@ -329,25 +398,35 @@ export function WorkbenchReviewPage() {
               </tr>
             </thead>
             <tbody>
-              {dailyRows.length > 0 ? dailyRows.map((row) => (
-                <tr key={`${row.tradeDate}-${row.quantId}-${row.generatedAt}`}>
-                  <td>{row.tradeDate}</td>
-                  <td className="mono">{row.quantId}</td>
-                  <td>{row.strategySummary}</td>
-                  <td>{row.generatedAt}</td>
-                  <td>{row.realizedPnl}</td>
-                  <td>{row.tradeCount}</td>
-                  <td className="report-actions-inline">
-                    <button className="btn primary" onClick={() => openHtml(`日末复盘报告 - ${row.tradeDate} / ${row.quantId}`, row.htmlContent)}>
-                      查看
-                    </button>
-                    <button className="btn light" onClick={() => downloadHtml(`quant-review-${row.tradeDate}-${row.quantId}.html`, row.htmlContent)}>
-                      下载
-                    </button>
-                  </td>
+              {dailyRows.length > 0 ? (
+                dailyRows.map((row) => (
+                  <tr key={`${row.tradeDate}-${row.quantId}-${row.generatedAt}`}>
+                    <td>{row.tradeDate}</td>
+                    <td className="mono">{row.quantId}</td>
+                    <td>{row.strategySummary}</td>
+                    <td>{row.generatedAt}</td>
+                    <td>{row.realizedPnl}</td>
+                    <td>{row.tradeCount}</td>
+                    <td className="report-actions-inline">
+                      <button
+                        className="btn primary"
+                        onClick={() => openHtml(`日末复盘报告 - ${row.tradeDate} / ${row.quantId}`, row.htmlContent)}
+                      >
+                        查看
+                      </button>
+                      <button
+                        className="btn light"
+                        onClick={() => downloadHtml(`quant-review-${row.tradeDate}-${row.quantId}.html`, row.htmlContent)}
+                      >
+                        下载
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td colSpan={7}>最近 10 天暂无可展示的 QuantSvr 复盘 HTML 报告</td>
                 </tr>
-              )) : (
-                <tr><td colSpan={7}>最近 10 天暂无可展示的 QuantSvr 复盘 HTML 报告</td></tr>
               )}
             </tbody>
           </table>
