@@ -31,6 +31,7 @@ export function WorkbenchGeneratePage() {
   const [message, setMessage] = useState("页面优先对接 INDSvr 工作台接口。");
   const [detailTitle, setDetailTitle] = useState("");
   const [detailContent, setDetailContent] = useState("");
+  const [detailLoading, setDetailLoading] = useState(false);
   const [strategyName, setStrategyName] = useState("ema_pullback_v1");
   const [scene, setScene] = useState("trend");
   const [text, setText] = useState("15m");
@@ -98,34 +99,56 @@ export function WorkbenchGeneratePage() {
     ];
   }, [rows]);
 
-  async function openPrompt(taskId: string) {
+  async function openModalAndLoad(
+    title: string,
+    loader: () => Promise<string>,
+    onErrorPrefix: string,
+  ) {
+    setDetailTitle(title);
+    setDetailContent("");
+    setDetailLoading(true);
     try {
-      const data = await fetchGenerationPrompt({ taskId });
-      setDetailTitle(`Prompt - ${taskId}`);
-      setDetailContent(String(data?.promptText ?? data?.requestJson ?? "暂无 Prompt 内容"));
+      const content = await loader();
+      setDetailContent(content);
     } catch (error: any) {
-      setMessage(`Prompt 获取失败：${error?.message || "unknown error"}`);
+      setDetailContent(`${onErrorPrefix}：${error?.message || "unknown error"}`);
+      setMessage(`${onErrorPrefix}：${error?.message || "unknown error"}`);
+    } finally {
+      setDetailLoading(false);
     }
+  }
+
+  async function openPrompt(taskId: string) {
+    return openModalAndLoad(
+      `Prompt - ${taskId}`,
+      async () => {
+        const data = await fetchGenerationPrompt({ taskId });
+        return String(data?.promptText ?? data?.requestJson ?? "暂无 Prompt 内容");
+      },
+      "Prompt 获取失败",
+    );
   }
 
   async function openResponse(taskId: string) {
-    try {
-      const data = await fetchGenerationResponse({ taskId });
-      setDetailTitle(`响应 - ${taskId}`);
-      setDetailContent(String(data?.responseText ?? data?.responseJson ?? data?.failureReason ?? "暂无响应内容"));
-    } catch (error: any) {
-      setMessage(`响应获取失败：${error?.message || "unknown error"}`);
-    }
+    return openModalAndLoad(
+      `响应 - ${taskId}`,
+      async () => {
+        const data = await fetchGenerationResponse({ taskId });
+        return String(data?.responseText ?? data?.responseJson ?? data?.failureReason ?? "暂无响应内容");
+      },
+      "响应获取失败",
+    );
   }
 
   async function openDetail(taskId: string) {
-    try {
-      const data = await fetchGenerationDetail({ taskId });
-      setDetailTitle(`任务详情 - ${taskId}`);
-      setDetailContent(JSON.stringify(data, null, 2));
-    } catch (error: any) {
-      setMessage(`任务详情获取失败：${error?.message || "unknown error"}`);
-    }
+    return openModalAndLoad(
+      `任务详情 - ${taskId}`,
+      async () => {
+        const data = await fetchGenerationDetail({ taskId });
+        return JSON.stringify(data, null, 2);
+      },
+      "任务详情获取失败",
+    );
   }
 
   async function handleCreate() {
@@ -157,6 +180,7 @@ export function WorkbenchGeneratePage() {
   function closeModal() {
     setDetailTitle("");
     setDetailContent("");
+    setDetailLoading(false);
   }
 
   return (
@@ -268,7 +292,11 @@ export function WorkbenchGeneratePage() {
       </div>
 
       <WorkbenchModal open={Boolean(detailTitle)} title={detailTitle} width="xlarge" onClose={closeModal}>
-        <pre className="reason" style={{ whiteSpace: "pre-wrap", marginTop: 0 }}>{detailContent}</pre>
+        {detailLoading ? (
+          <div className="reason">内容加载中...</div>
+        ) : (
+          <pre className="reason" style={{ whiteSpace: "pre-wrap", marginTop: 0 }}>{detailContent}</pre>
+        )}
       </WorkbenchModal>
     </section>
   );
