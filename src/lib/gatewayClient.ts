@@ -2,11 +2,12 @@ import { gatewayResponseSchema } from "./zodSchemas";
 import type { GatewayRequest, GatewayResponse } from "../types/gateway";
 
 const gatewayUrl = import.meta.env.VITE_GATEWAY_URL || "http://14.0.47.20:3002";
+const gatewayApiKey = "1";
 
 export async function postGateway<TReq, TResp>(
   req: GatewayRequest<TReq>,
 ): Promise<GatewayResponse<TResp>> {
-  const headers = { "Content-Type": "application/json", apikey: "1" };
+  const headers = { "Content-Type": "application/json", apikey: gatewayApiKey };
 
   if (typeof window !== "undefined") {
     (window as any).__DC_GATEWAY_LAST_HEADERS__ = headers;
