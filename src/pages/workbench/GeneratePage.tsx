@@ -1,5 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
-import { createGeneration, fetchGenerationDetail, fetchGenerationList, fetchGenerationPrompt, fetchGenerationResponse, fetchSubscribedSymbols } from "../../lib/workbenchApi";
+import { WorkbenchModal } from "../../components/WorkbenchModal";
+import {
+  createGeneration,
+  fetchGenerationDetail,
+  fetchGenerationList,
+  fetchGenerationPrompt,
+  fetchGenerationResponse,
+  fetchSubscribedSymbols,
+} from "../../lib/workbenchApi";
 
 type GenerationRow = {
   taskId: string;
@@ -103,7 +111,7 @@ export function WorkbenchGeneratePage() {
   async function openResponse(taskId: string) {
     try {
       const data = await fetchGenerationResponse({ taskId });
-      setDetailTitle(`Response - ${taskId}`);
+      setDetailTitle(`响应 - ${taskId}`);
       setDetailContent(String(data?.responseText ?? data?.responseJson ?? data?.failureReason ?? "暂无响应内容"));
     } catch (error: any) {
       setMessage(`响应获取失败：${error?.message || "unknown error"}`);
@@ -113,7 +121,7 @@ export function WorkbenchGeneratePage() {
   async function openDetail(taskId: string) {
     try {
       const data = await fetchGenerationDetail({ taskId });
-      setDetailTitle(`Task Detail - ${taskId}`);
+      setDetailTitle(`任务详情 - ${taskId}`);
       setDetailContent(JSON.stringify(data, null, 2));
     } catch (error: any) {
       setMessage(`任务详情获取失败：${error?.message || "unknown error"}`);
@@ -144,6 +152,11 @@ export function WorkbenchGeneratePage() {
     } catch (error: any) {
       setMessage(`策略生成提交失败：${error?.message || "unknown error"}`);
     }
+  }
+
+  function closeModal() {
+    setDetailTitle("");
+    setDetailContent("");
   }
 
   return (
@@ -185,7 +198,9 @@ export function WorkbenchGeneratePage() {
           <div className="field">
             <label>交易品种</label>
             <select value={symbol} onChange={(e) => setSymbol(e.target.value)} disabled={symbols.length <= 0}>
-              {symbols.length > 0 ? symbols.map((item) => <option key={item} value={item}>{item}</option>) : <option value="">暂无订阅品种</option>}
+              {symbols.length > 0
+                ? symbols.map((item) => <option key={item} value={item}>{item}</option>)
+                : <option value="">暂无订阅品种</option>}
             </select>
           </div>
           <div className="field wide">
@@ -254,15 +269,9 @@ export function WorkbenchGeneratePage() {
         </div>
       </div>
 
-      {detailTitle ? (
-        <div className="card">
-          <h2>{detailTitle}</h2>
-          <pre className="reason" style={{ whiteSpace: "pre-wrap" }}>{detailContent}</pre>
-          <div className="actions">
-            <button className="btn light" onClick={() => { setDetailTitle(""); setDetailContent(""); }}>关闭</button>
-          </div>
-        </div>
-      ) : null}
+      <WorkbenchModal open={Boolean(detailTitle)} title={detailTitle} width="xlarge" onClose={closeModal}>
+        <pre className="reason" style={{ whiteSpace: "pre-wrap", marginTop: 0 }}>{detailContent}</pre>
+      </WorkbenchModal>
     </section>
   );
 }

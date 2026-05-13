@@ -634,6 +634,82 @@ th {
   color: #991b1b;
 }
 
+.wb-modal-mask {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.56);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 1000;
+}
+
+.wb-modal {
+  width: min(100%, 960px);
+  max-height: min(88vh, 1080px);
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow: 0 20px 60px rgba(15, 23, 42, 0.18);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.wb-modal-medium {
+  max-width: 760px;
+}
+
+.wb-modal-large {
+  max-width: 1040px;
+}
+
+.wb-modal-xlarge {
+  max-width: 1280px;
+}
+
+.wb-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.wb-modal-head h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.wb-modal-close {
+  border: 0;
+  background: #f2f4f7;
+  color: #344054;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.wb-modal-body {
+  padding: 18px 20px;
+  overflow: auto;
+  flex: 1;
+}
+
+.wb-modal-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 16px 20px;
+  border-top: 1px solid var(--line);
+  background: #fff;
+}
+
 @media (max-width: 900px) {
   .desktop-sidebar {
     display: none;

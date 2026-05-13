@@ -1,10 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
-import { createBacktest, fetchBacktestList, fetchBacktestReport, fetchPublishRecordList, fetchSubscribedSymbols } from "../../lib/workbenchApi";
+import { WorkbenchModal } from "../../components/WorkbenchModal";
+import {
+  createBacktest,
+  fetchBacktestList,
+  fetchBacktestReport,
+  fetchPublishRecordList,
+  fetchSubscribedSymbols,
+} from "../../lib/workbenchApi";
 
 type BacktestTaskRow = {
   time: string;
   taskId: string;
   strategyName: string;
+  strategyVersion: string;
   symbol: string;
   text: string;
   status: string;
@@ -41,7 +49,7 @@ export function WorkbenchBacktestPage() {
   const [tasks, setTasks] = useState<BacktestTaskRow[]>([]);
   const [records, setRecords] = useState<PublishRecordRow[]>([]);
   const [symbols, setSymbols] = useState<string[]>([]);
-  const [message, setMessage] = useState("页面对接 SIMSvr 工作台方法，下面查看区直接展示 HTML 回测报告。");
+  const [message, setMessage] = useState("页面对接 SIMSvr 工作台方法，查看与下载都基于 HTML 报告。");
   const [reportTitle, setReportTitle] = useState("");
   const [reportHtml, setReportHtml] = useState("");
   const [beginDate, setBeginDate] = useState("2026-04-01");
@@ -76,6 +84,7 @@ export function WorkbenchBacktestPage() {
             time: String(item.createTime ?? item.task?.createTime ?? ""),
             taskId: String(item.backtestTaskId ?? item.taskId ?? ""),
             strategyName: String(item.strategyName ?? ""),
+            strategyVersion: String(item.strategyVersion ?? ""),
             symbol: String(item.payloadSummary?.symbol ?? item.payloadSummary?.symbols ?? ""),
             text: String(item.payloadSummary?.text ?? ""),
             status: String(item.status ?? ""),
@@ -109,8 +118,9 @@ export function WorkbenchBacktestPage() {
   useEffect(() => {
     if (!strategyName && tasks.length > 0) {
       setStrategyName(tasks[0].strategyName || "");
+      setStrategyVersion(tasks[0].strategyVersion || "");
     }
-  }, [tasks, strategyName]);
+  }, [tasks, strategyName, strategyVersion]);
 
   const metrics = useMemo(() => {
     const total = tasks.length;
@@ -124,7 +134,7 @@ export function WorkbenchBacktestPage() {
     ];
   }, [records.length, tasks]);
 
-  async function openReport(taskId: string) {
+  async function openTaskReport(taskId: string) {
     try {
       const data = await fetchBacktestReport({ backtestTaskId: taskId });
       const html = String(data?.htmlContent ?? "");
@@ -138,7 +148,24 @@ export function WorkbenchBacktestPage() {
     }
   }
 
-  async function downloadReport(taskId: string) {
+  async function openPublishReport(row: PublishRecordRow) {
+    try {
+      const data = await fetchBacktestReport({
+        strategyName: row.strategyName,
+        strategyVersion: row.version,
+      });
+      const html = String(data?.htmlContent ?? "");
+      setReportTitle(`发布对应报告 - ${row.strategyName} ${row.version}`);
+      setReportHtml(html);
+      if (!html) {
+        setMessage("当前发布记录没有可展示的 HTML 报告内容。");
+      }
+    } catch (error: any) {
+      setMessage(`发布报告获取失败：${error?.message || "unknown error"}`);
+    }
+  }
+
+  async function downloadTaskReport(taskId: string) {
     try {
       const data = await fetchBacktestReport({ backtestTaskId: taskId });
       const html = String(data?.htmlContent ?? "");
@@ -149,6 +176,23 @@ export function WorkbenchBacktestPage() {
       downloadHtml(`${taskId}.html`, html);
     } catch (error: any) {
       setMessage(`回测报告下载失败：${error?.message || "unknown error"}`);
+    }
+  }
+
+  async function downloadPublishReport(row: PublishRecordRow) {
+    try {
+      const data = await fetchBacktestReport({
+        strategyName: row.strategyName,
+        strategyVersion: row.version,
+      });
+      const html = String(data?.htmlContent ?? "");
+      if (!html) {
+        setMessage("当前发布记录没有可下载的 HTML 报告内容。");
+        return;
+      }
+      downloadHtml(`${row.strategyName}-${row.version}.html`, html);
+    } catch (error: any) {
+      setMessage(`发布报告下载失败：${error?.message || "unknown error"}`);
     }
   }
 
@@ -163,6 +207,11 @@ export function WorkbenchBacktestPage() {
     } catch (error: any) {
       setMessage(`回测任务创建失败：${error?.message || "unknown error"}`);
     }
+  }
+
+  function closeModal() {
+    setReportTitle("");
+    setReportHtml("");
   }
 
   return (
@@ -236,6 +285,7 @@ export function WorkbenchBacktestPage() {
                   <th>提交时间</th>
                   <th>回测任务</th>
                   <th>策略</th>
+                  <th>版本</th>
                   <th>品种</th>
                   <th>频率</th>
                   <th>状态</th>
@@ -251,19 +301,20 @@ export function WorkbenchBacktestPage() {
                     <td>{row.time || "-"}</td>
                     <td>{row.taskId}</td>
                     <td>{row.strategyName}</td>
+                    <td>{row.strategyVersion}</td>
                     <td>{row.symbol}</td>
                     <td>{row.text}</td>
                     <td><span className={`tag ${row.status.toUpperCase().includes("FAIL") ? "red" : "green"}`}>{row.status}</span></td>
                     <td>{row.totalPnl}</td>
                     <td>{row.forwardScore}</td>
                     <td>{row.resultCount}</td>
-                    <td>
-                      <button className="btn primary" onClick={() => openReport(row.taskId)}>查看</button>{" "}
-                      <button className="btn light" onClick={() => downloadReport(row.taskId)}>下载</button>
+                    <td className="report-actions-inline">
+                      <button className="btn primary" onClick={() => openTaskReport(row.taskId)}>查看</button>
+                      <button className="btn light" onClick={() => downloadTaskReport(row.taskId)}>下载</button>
                     </td>
                   </tr>
                 )) : (
-                  <tr><td colSpan={10}>当天暂无回测任务</td></tr>
+                  <tr><td colSpan={11}>当天暂无回测任务</td></tr>
                 )}
               </tbody>
             </table>
@@ -281,6 +332,7 @@ export function WorkbenchBacktestPage() {
                   <th>频率</th>
                   <th>来源</th>
                   <th>状态</th>
+                  <th>操作</th>
                 </tr>
               </thead>
               <tbody>
@@ -294,9 +346,13 @@ export function WorkbenchBacktestPage() {
                     <td>{row.text}</td>
                     <td>{row.sourceTask}</td>
                     <td><span className="tag green">{row.status}</span></td>
+                    <td className="report-actions-inline">
+                      <button className="btn primary" onClick={() => openPublishReport(row)}>查看</button>
+                      <button className="btn light" onClick={() => downloadPublishReport(row)}>下载</button>
+                    </td>
                   </tr>
                 )) : (
-                  <tr><td colSpan={8}>当天暂无发布成功记录</td></tr>
+                  <tr><td colSpan={9}>当天暂无发布成功记录</td></tr>
                 )}
               </tbody>
             </table>
@@ -304,12 +360,13 @@ export function WorkbenchBacktestPage() {
         )}
       </div>
 
-      {reportTitle && reportHtml ? (
-        <div className="report-frame-wrap">
-          <h2>{reportTitle}</h2>
+      <WorkbenchModal open={Boolean(reportTitle)} title={reportTitle} width="xlarge" onClose={closeModal}>
+        {reportHtml ? (
           <iframe title={reportTitle} className="report-frame" srcDoc={reportHtml} />
-        </div>
-      ) : null}
+        ) : (
+          <div className="reason">当前没有可展示的 HTML 报告内容。</div>
+        )}
+      </WorkbenchModal>
     </section>
   );
 }

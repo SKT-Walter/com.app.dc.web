@@ -1,5 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
-import { fetchLiveSelectionDetail, fetchLiveSelectionList, offlineLiveStrategy, onlineLiveStrategy } from "../../lib/workbenchApi";
+import { useEffect, useState } from "react";
+import { WorkbenchModal } from "../../components/WorkbenchModal";
+import {
+  fetchLiveSelectionDetail,
+  fetchLiveSelectionList,
+  fetchLiveStrategyList,
+  offlineLiveStrategy,
+  onlineLiveStrategy,
+} from "../../lib/workbenchApi";
 
 type SelectionRow = {
   symbol: string;
@@ -10,13 +17,26 @@ type SelectionRow = {
   strategyVersion: string;
   decision: string;
   reason: string;
-  activeLive: any;
   online: boolean;
+};
+
+type LiveStrategyRow = {
+  id: string;
+  strategyName: string;
+  strategyVersion: string;
+  symbolScope: string;
+  textScope: string;
+  scene: string;
+  status: string;
+  effectiveTime: string;
+  retireTime: string;
+  source: string;
 };
 
 export function WorkbenchLivePage() {
   const [selections, setSelections] = useState<SelectionRow[]>([]);
-  const [message, setMessage] = useState("实盘运行页面统一对接 INDSvr live 策略列表和上下线方法。");
+  const [liveRows, setLiveRows] = useState<LiveStrategyRow[]>([]);
+  const [message, setMessage] = useState("实盘运行页面统一对接 INDSvr 的 live 选择与 live registry 接口。");
   const [detailTitle, setDetailTitle] = useState("");
   const [detailContent, setDetailContent] = useState("");
 
@@ -34,38 +54,32 @@ export function WorkbenchLivePage() {
             strategyVersion: String(item.selection?.strategyVersion ?? ""),
             decision: String(item.selection?.decision ?? ""),
             reason: String(item.selection?.reason ?? item.sceneAnalysis?.reason ?? ""),
-            activeLive: item.activeLive ?? {},
             online: Boolean(item.online),
           })),
         );
       })
-      .catch((error: any) => setMessage(`实盘选择列表获取失败：${error?.message || "unknown error"}`));
-  }, []);
+      .catch((error: any) => setMessage(`当前实盘选择列表获取失败：${error?.message || "unknown error"}`));
 
-  const liveRows = useMemo(() => {
-    const seen = new Set<string>();
-    return selections
-      .filter((row) => row.activeLive && Object.keys(row.activeLive).length > 0)
-      .map((row) => {
-        const active = row.activeLive;
-        return {
-          key: `${active.strategyName || row.strategyName}-${active.strategyVersion || row.strategyVersion}-${active.symbolScope || row.symbol}-${active.textScope || row.text}`,
-          strategyName: String(active.strategyName ?? row.strategyName ?? ""),
-          strategyVersion: String(active.strategyVersion ?? row.strategyVersion ?? ""),
-          symbolScope: String(active.symbolScope ?? row.symbol ?? ""),
-          textScope: String(active.textScope ?? row.text ?? ""),
-          scene: String(active.scene ?? row.scene ?? ""),
-          status: String(active.status ?? (row.online ? "ACTIVE" : "OFFLINE")),
-        };
+    fetchLiveStrategyList({ limit: 100 })
+      .then((data) => {
+        const items = Array.isArray(data?.items) ? data.items : [];
+        setLiveRows(
+          items.map((item: any) => ({
+            id: String(item.id ?? ""),
+            strategyName: String(item.strategyName ?? ""),
+            strategyVersion: String(item.strategyVersion ?? ""),
+            symbolScope: String(item.symbolScope ?? ""),
+            textScope: String(item.textScope ?? ""),
+            scene: String(item.scene ?? ""),
+            status: String(item.status ?? ""),
+            effectiveTime: String(item.effectiveTime ?? ""),
+            retireTime: String(item.retireTime ?? ""),
+            source: String(item.source ?? ""),
+          })),
+        );
       })
-      .filter((row) => {
-        if (seen.has(row.key)) {
-          return false;
-        }
-        seen.add(row.key);
-        return true;
-      });
-  }, [selections]);
+      .catch((error: any) => setMessage(`当前运行实盘策略获取失败：${error?.message || "unknown error"}`));
+  }, []);
 
   async function openSelectionDetail(symbol: string, text: string) {
     try {
@@ -81,7 +95,7 @@ export function WorkbenchLivePage() {
         "selection reason:",
         String(data?.selection?.reason ?? data?.sceneAnalysis?.reason ?? "-"),
       ];
-      setDetailTitle(`查看详情 - ${symbol} ${text}`);
+      setDetailTitle(`当前实盘选择详情 - ${symbol} ${text}`);
       setDetailContent(lines.join("\n"));
     } catch (error: any) {
       setMessage(`实盘选择详情获取失败：${error?.message || "unknown error"}`);
@@ -116,11 +130,16 @@ export function WorkbenchLivePage() {
     }
   }
 
+  function closeModal() {
+    setDetailTitle("");
+    setDetailContent("");
+  }
+
   return (
     <section className="section active">
       <div className="card">
         <h2>当前实盘选择</h2>
-        <p className="desc">这里展示每个订阅品种当前为什么被选中，以及当前对应的 live 策略是否已上线。</p>
+        <p className="desc">这里展示每个订阅品种当前为什么被选中，以及对应策略是否已经进入 live。查看详情会以弹出框展示。</p>
         <div className="guide">{message}</div>
         <div className="live-list">
           {selections.map((row) => (
@@ -159,7 +178,7 @@ export function WorkbenchLivePage() {
 
       <div className="card">
         <h2>当前运行实盘策略</h2>
-        <p className="desc">这里展示的是 INDSvr 当前 live 策略列表，不再使用 QuantSvr 运行态维度。上下线动作也都针对该 live 列表。</p>
+        <p className="desc">这里直接展示 `strategy_live_registry` 的数据，已上线和已下线的策略都会列出来。</p>
         <div className="table">
           <table>
             <thead>
@@ -170,18 +189,24 @@ export function WorkbenchLivePage() {
                 <th>频率范围</th>
                 <th>场景</th>
                 <th>状态</th>
+                <th>生效时间</th>
+                <th>下线时间</th>
+                <th>来源</th>
                 <th>操作</th>
               </tr>
             </thead>
             <tbody>
               {liveRows.length > 0 ? liveRows.map((row) => (
-                <tr key={row.key}>
+                <tr key={row.id || `${row.strategyName}-${row.strategyVersion}-${row.symbolScope}-${row.effectiveTime}`}>
                   <td>{row.strategyName}</td>
                   <td>{row.strategyVersion}</td>
                   <td>{row.symbolScope}</td>
                   <td>{row.textScope}</td>
                   <td>{row.scene || "-"}</td>
                   <td><span className={`tag ${row.status === "ACTIVE" ? "green" : "orange"}`}>{row.status}</span></td>
+                  <td>{row.effectiveTime || "-"}</td>
+                  <td>{row.retireTime || "-"}</td>
+                  <td>{row.source || "-"}</td>
                   <td>
                     <div className="strategy-row-actions">
                       <button
@@ -192,6 +217,7 @@ export function WorkbenchLivePage() {
                           symbol: row.symbolScope,
                           text: row.textScope,
                         })}
+                        disabled={row.status !== "ACTIVE"}
                       >
                         下线
                       </button>
@@ -199,22 +225,16 @@ export function WorkbenchLivePage() {
                   </td>
                 </tr>
               )) : (
-                <tr><td colSpan={7}>当前没有已上线的 live 策略</td></tr>
+                <tr><td colSpan={10}>当前没有 live registry 记录</td></tr>
               )}
             </tbody>
           </table>
         </div>
       </div>
 
-      {detailTitle ? (
-        <div className="card">
-          <h2>{detailTitle}</h2>
-          <pre className="reason" style={{ whiteSpace: "pre-wrap" }}>{detailContent}</pre>
-          <div className="actions">
-            <button className="btn light" onClick={() => { setDetailTitle(""); setDetailContent(""); }}>关闭</button>
-          </div>
-        </div>
-      ) : null}
+      <WorkbenchModal open={Boolean(detailTitle)} title={detailTitle} width="large" onClose={closeModal}>
+        <pre className="reason" style={{ whiteSpace: "pre-wrap", marginTop: 0 }}>{detailContent}</pre>
+      </WorkbenchModal>
     </section>
   );
 }

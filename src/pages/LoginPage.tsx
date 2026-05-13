@@ -30,7 +30,7 @@ export function LoginPage() {
       <div className="login-box">
         <div className="login-logo">Q</div>
         <h1>量化策略工作台</h1>
-        <p className="desc">当前版本登录先写死在前端，后续会切换到统一 LoginSvr。</p>
+        <p className="desc">请输入账号和密码后进入工作台。</p>
         <form onSubmit={onSubmit}>
           <div className="field">
             <label>账号</label>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { WorkbenchModal } from "../../components/WorkbenchModal";
 import { fetchReviewDailyDetail, fetchReviewDailyList, fetchReviewRuntime, fetchReviewYesterday } from "../../lib/workbenchApi";
 
 type ReviewCard = {
@@ -48,12 +49,12 @@ export function WorkbenchReviewPage() {
           },
           {
             title: "前一日系统运行报告",
-            desc: "点击后在下方 iframe 查看对应 HTML。",
+            desc: "点击后以弹出框方式查看对应 HTML。",
             values: [String(new Date(Date.now() - 86400000).toISOString().slice(0, 10))],
           },
           {
             title: "当前系统运行报告",
-            desc: "点击后在下方 iframe 查看当前系统运行 HTML。",
+            desc: "点击后以弹出框方式查看当前系统运行 HTML。",
             values: ["runtime"],
           },
         ]);
@@ -147,6 +148,11 @@ export function WorkbenchReviewPage() {
     }
   }
 
+  function closeModal() {
+    setViewerTitle("");
+    setViewerHtml("");
+  }
+
   return (
     <section className="section active">
       <div className="report-grid">
@@ -216,12 +222,13 @@ export function WorkbenchReviewPage() {
         </div>
       </div>
 
-      {viewerTitle && viewerHtml ? (
-        <div className="report-frame-wrap">
-          <h2>{viewerTitle}</h2>
+      <WorkbenchModal open={Boolean(viewerTitle)} title={viewerTitle} width="xlarge" onClose={closeModal}>
+        {viewerHtml ? (
           <iframe title={viewerTitle} className="report-frame" srcDoc={viewerHtml} />
-        </div>
-      ) : null}
+        ) : (
+          <div className="reason">当前没有可展示的 HTML 内容。</div>
+        )}
+      </WorkbenchModal>
     </section>
   );
 }
