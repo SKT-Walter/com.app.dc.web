@@ -52,6 +52,48 @@ function sortByTimeDesc<T extends { time?: string; publishTime?: string }>(items
   return [...items].sort((a, b) => parseTime(b.time || b.publishTime) - parseTime(a.time || a.publishTime)) as T[];
 }
 
+function normalizeTaskRow(item: any): BacktestTaskRow {
+  return {
+    time: String(item.createTime ?? item.task?.createTime ?? ""),
+    taskId: String(item.backtestTaskId ?? item.taskId ?? ""),
+    strategyName: String(item.strategyName ?? ""),
+    strategyVersion: String(item.strategyVersion ?? ""),
+    symbol: String(item.payloadSummary?.symbol ?? item.payloadSummary?.symbols ?? ""),
+    text: String(item.payloadSummary?.text ?? ""),
+    status: String(item.status ?? ""),
+    totalPnl: String(item.summary?.totalPnl ?? "-"),
+    forwardScore: String(item.summary?.forwardScore ?? "-"),
+    resultCount: String(item.summary?.resultCount ?? "-"),
+  };
+}
+
+function normalizePublishRecordRow(item: any): PublishRecordRow {
+  return {
+    publishTime: String(item.eventTime ?? ""),
+    publishId: String(item.id ?? ""),
+    strategyName: String(item.strategyName ?? ""),
+    version: String(item.toVersion ?? ""),
+    symbol: String(item.summary?.symbol ?? "-"),
+    text: String(item.summary?.text ?? "-"),
+    sourceTask: String(item.summary?.sid ?? item.summary?.strategyVersion ?? "-"),
+    status: String(item.eventType ?? "发布成功"),
+  };
+}
+
+function statusClass(status: string) {
+  const upper = status.toUpperCase();
+  if (upper.includes("FAIL")) {
+    return "red";
+  }
+  if (upper.includes("RUN")) {
+    return "blue";
+  }
+  if (upper.includes("PEND") || upper.includes("SUSPEND")) {
+    return "amber";
+  }
+  return "green";
+}
+
 export function WorkbenchBacktestPage() {
   const [tab, setTab] = useState<"tasks" | "publish">("tasks");
   const [tasks, setTasks] = useState<BacktestTaskRow[]>([]);
@@ -87,40 +129,14 @@ export function WorkbenchBacktestPage() {
     fetchBacktestList({ date: today, limit: 50 })
       .then((data) => {
         const items = Array.isArray(data?.items) ? data.items : [];
-        const mapped: BacktestTaskRow[] = sortByTimeDesc(
-          items.map((item: any) => ({
-            time: String(item.createTime ?? item.task?.createTime ?? ""),
-            taskId: String(item.backtestTaskId ?? item.taskId ?? ""),
-            strategyName: String(item.strategyName ?? ""),
-            strategyVersion: String(item.strategyVersion ?? ""),
-            symbol: String(item.payloadSummary?.symbol ?? item.payloadSummary?.symbols ?? ""),
-            text: String(item.payloadSummary?.text ?? ""),
-            status: String(item.status ?? ""),
-            totalPnl: String(item.summary?.totalPnl ?? "-"),
-            forwardScore: String(item.summary?.forwardScore ?? "-"),
-            resultCount: String(item.summary?.resultCount ?? "-"),
-          })),
-        );
-        setTasks(mapped);
+        setTasks(sortByTimeDesc(items.map(normalizeTaskRow)));
       })
       .catch((error: any) => setMessage(`回测任务列表获取失败：${error?.message || "unknown error"}`));
 
     fetchPublishRecordList({ date: today, limit: 50 })
       .then((data) => {
         const items = Array.isArray(data?.items) ? data.items : [];
-        const mapped: PublishRecordRow[] = sortByTimeDesc(
-          items.map((item: any) => ({
-            publishTime: String(item.eventTime ?? ""),
-            publishId: String(item.id ?? ""),
-            strategyName: String(item.strategyName ?? ""),
-            version: String(item.toVersion ?? ""),
-            symbol: String(item.summary?.symbol ?? "-"),
-            text: String(item.summary?.text ?? "-"),
-            sourceTask: String(item.summary?.sid ?? item.summary?.strategyVersion ?? "-"),
-            status: String(item.eventType ?? "发布成功"),
-          })),
-        );
-        setRecords(mapped);
+        setRecords(sortByTimeDesc(items.map(normalizePublishRecordRow)));
       })
       .catch(() => undefined);
   }, []);
@@ -166,9 +182,9 @@ export function WorkbenchBacktestPage() {
     const running = tasks.filter((item) => item.status.toUpperCase().includes("RUN")).length;
     return [
       { label: "今天的回测任务", value: String(total), hint: "按提交时间倒序展示" },
-      { label: "回测成功", value: String(success), hint: "可以查看报告" },
-      { label: "发布成功", value: String(records.length), hint: "今天已发布到实盘的记录" },
-      { label: "运行中", value: String(running), hint: "等待处理完成" },
+      { label: "回测成功", value: String(success), hint: "可以直接查看报告" },
+      { label: "发布成功", value: String(records.length), hint: "今天已经发布到实盘的记录" },
+      { label: "运行中", value: String(running), hint: "等待任务处理完成" },
     ];
   }, [records.length, tasks]);
 
@@ -181,7 +197,7 @@ export function WorkbenchBacktestPage() {
       const html = String(data?.htmlContent ?? "");
       setReportHtml(html);
       if (!html) {
-        setMessage("当前任务还没有可展示的回测报告。");
+        setMessage("当前任务还没有可以展示的回测报告。");
       }
     } catch (error: any) {
       setMessage(`回测报告获取失败：${error?.message || "unknown error"}`);
@@ -202,7 +218,7 @@ export function WorkbenchBacktestPage() {
       const html = String(data?.htmlContent ?? "");
       setReportHtml(html);
       if (!html) {
-        setMessage("当前发布记录还没有可展示的回测报告。");
+        setMessage("当前发布记录还没有可以展示的回测报告。");
       }
     } catch (error: any) {
       setMessage(`报告获取失败：${error?.message || "unknown error"}`);
@@ -216,7 +232,7 @@ export function WorkbenchBacktestPage() {
       const data = await fetchBacktestReport({ backtestTaskId: taskId });
       const html = String(data?.htmlContent ?? "");
       if (!html) {
-        setMessage("当前任务还没有可下载的回测报告。");
+        setMessage("当前任务还没有可以下载的回测报告。");
         return;
       }
       downloadHtml(`${taskId}.html`, html);
@@ -233,7 +249,7 @@ export function WorkbenchBacktestPage() {
       });
       const html = String(data?.htmlContent ?? "");
       if (!html) {
-        setMessage("当前发布记录还没有可下载的回测报告。");
+        setMessage("当前发布记录还没有可以下载的回测报告。");
         return;
       }
       downloadHtml(`${row.strategyName}-${row.version}.html`, html);
@@ -275,7 +291,7 @@ export function WorkbenchBacktestPage() {
 
       <div className="card">
         <h2>回测条件</h2>
-        <p className="desc">这里只使用今天已有回测任务中的策略名称，并使用当前已订阅的交易品种发起回测。</p>
+        <p className="desc">这里使用今天已经出现过的策略名称和版本发起回测，并且只从当前已订阅的交易品种里选择。</p>
         <div className="guide">{message}</div>
         <div className="form">
           <div className="field">
@@ -297,24 +313,50 @@ export function WorkbenchBacktestPage() {
           <div className="field">
             <label>交易品种</label>
             <select value={symbol} onChange={(e) => setSymbol(e.target.value)} disabled={symbols.length <= 0}>
-              {symbols.length > 0 ? symbols.map((item) => <option key={item} value={item}>{item}</option>) : <option value="">暂无可用品种</option>}
+              {symbols.length > 0 ? (
+                symbols.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))
+              ) : (
+                <option value="">暂无可用品种</option>
+              )}
             </select>
           </div>
           <div className="field">
             <label>策略名称</label>
             <select value={strategyName} onChange={(e) => setStrategyName(e.target.value)} disabled={strategyOptions.length <= 0}>
-              {strategyOptions.length > 0 ? strategyOptions.map((item) => <option key={item} value={item}>{item}</option>) : <option value="">今天还没有回测策略</option>}
+              {strategyOptions.length > 0 ? (
+                strategyOptions.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))
+              ) : (
+                <option value="">今天还没有回测策略</option>
+              )}
             </select>
           </div>
           <div className="field">
             <label>策略版本</label>
             <select value={strategyVersion} onChange={(e) => setStrategyVersion(e.target.value)} disabled={versionOptions.length <= 0}>
-              {versionOptions.length > 0 ? versionOptions.map((item) => <option key={item} value={item}>{item}</option>) : <option value="">暂无版本</option>}
+              {versionOptions.length > 0 ? (
+                versionOptions.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))
+              ) : (
+                <option value="">暂无版本</option>
+              )}
             </select>
           </div>
         </div>
         <div className="actions">
-          <button className="btn primary" onClick={handleCreate}>开始回测</button>
+          <button className="btn primary" onClick={handleCreate}>
+            开始回测
+          </button>
         </div>
       </div>
 
@@ -356,18 +398,26 @@ export function WorkbenchBacktestPage() {
                       <td>{row.strategyVersion}</td>
                       <td>{row.symbol}</td>
                       <td>{row.text}</td>
-                      <td><span className={`tag ${row.status.toUpperCase().includes("FAIL") ? "red" : "green"}`}>{row.status}</span></td>
+                      <td>
+                        <span className={`tag ${statusClass(row.status)}`}>{row.status}</span>
+                      </td>
                       <td>{row.totalPnl}</td>
                       <td>{row.forwardScore}</td>
                       <td>{row.resultCount}</td>
                       <td className="report-actions-inline">
-                        <button className="btn primary" onClick={() => openTaskReport(row.taskId)}>查看</button>
-                        <button className="btn light" onClick={() => downloadTaskReport(row.taskId)}>下载</button>
+                        <button className="btn primary" onClick={() => openTaskReport(row.taskId)}>
+                          查看
+                        </button>
+                        <button className="btn light" onClick={() => downloadTaskReport(row.taskId)}>
+                          下载
+                        </button>
                       </td>
                     </tr>
                   ))
                 ) : (
-                  <tr><td colSpan={11}>今天还没有回测任务</td></tr>
+                  <tr>
+                    <td colSpan={11}>今天还没有回测任务。</td>
+                  </tr>
                 )}
               </tbody>
             </table>
@@ -399,15 +449,23 @@ export function WorkbenchBacktestPage() {
                       <td>{row.symbol}</td>
                       <td>{row.text}</td>
                       <td>{row.sourceTask}</td>
-                      <td><span className="tag green">{row.status}</span></td>
+                      <td>
+                        <span className={`tag ${statusClass(row.status)}`}>{row.status}</span>
+                      </td>
                       <td className="report-actions-inline">
-                        <button className="btn primary" onClick={() => openPublishReport(row)}>查看</button>
-                        <button className="btn light" onClick={() => downloadPublishReport(row)}>下载</button>
+                        <button className="btn primary" onClick={() => openPublishReport(row)}>
+                          查看
+                        </button>
+                        <button className="btn light" onClick={() => downloadPublishReport(row)}>
+                          下载
+                        </button>
                       </td>
                     </tr>
                   ))
                 ) : (
-                  <tr><td colSpan={9}>今天还没有发布记录</td></tr>
+                  <tr>
+                    <td colSpan={9}>今天还没有发布记录。</td>
+                  </tr>
                 )}
               </tbody>
             </table>
