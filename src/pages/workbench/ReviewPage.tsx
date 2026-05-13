@@ -3,7 +3,6 @@ import { WorkbenchModal } from "../../components/WorkbenchModal";
 import {
   fetchQuantDailyReview,
   fetchQuantDailyReviewList,
-  fetchQuantDailyReviewQuantIds,
   fetchReviewRuntime,
   fetchReviewYesterday,
 } from "../../lib/workbenchApi";
@@ -15,7 +14,7 @@ type QuantReviewRow = {
   generatedAt: string;
   realizedPnl: string;
   tradeCount: string;
-  htmlContent: string;
+  htmlExists: boolean;
 };
 
 type ReportCard = {
@@ -23,16 +22,6 @@ type ReportCard = {
   desc: string;
   values: string[];
 };
-
-function recentDates(days: number) {
-  const items: string[] = [];
-  for (let i = 0; i < days; i += 1) {
-    const date = new Date();
-    date.setDate(date.getDate() - i);
-    items.push(date.toISOString().slice(0, 10));
-  }
-  return items;
-}
 
 function downloadHtml(filename: string, html: string) {
   const blob = new Blob([html], { type: "text/html;charset=utf-8" });
@@ -42,14 +31,6 @@ function downloadHtml(filename: string, html: string) {
   anchor.download = filename;
   anchor.click();
   URL.revokeObjectURL(url);
-}
-
-function parseJsonContent(text: string) {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return null;
-  }
 }
 
 function readHtmlPayload(data: any): { html: string; path: string } {
@@ -64,23 +45,21 @@ export function WorkbenchReviewPage() {
   const [cards, setCards] = useState<ReportCard[]>([
     {
       title: "最近 10 天日末复盘报告",
-      desc: "统一展示 QuantSvr 生成的真实日末复盘 HTML 报告。",
+      desc: "这里展示最近 10 天可查看的日末复盘报告，点击查看时再加载 HTML 页面。",
       values: [],
     },
     {
       title: "前一日系统运行报告",
-      desc: "统一通过 BatchSvr 查看昨日系统运行 HTML 报告。",
+      desc: "查看昨天的系统运行报告。",
       values: [],
     },
     {
       title: "当前系统运行报告",
-      desc: "统一通过 BatchSvr 查看当前系统运行 HTML 报告。",
+      desc: "查看当前系统运行报告。",
       values: [],
     },
   ]);
-  const [message, setMessage] = useState(
-    "复盘页优先展示 QuantSvr 日末复盘，并统一通过弹窗查看 HTML 报告。",
-  );
+  const [message, setMessage] = useState("复盘页只先加载摘要信息，查看或下载时再请求对应的 HTML 报告。");
   const [viewerTitle, setViewerTitle] = useState("");
   const [viewerHtml, setViewerHtml] = useState("");
   const [viewerLoading, setViewerLoading] = useState(false);
@@ -90,108 +69,36 @@ export function WorkbenchReviewPage() {
 
     async function loadDailyRows() {
       try {
-        try {
-          const aggregated = await fetchQuantDailyReviewList({ days: 10, limit: 200 });
-          const items = Array.isArray(aggregated?.items) ? aggregated.items : [];
-          const rows: QuantReviewRow[] = items.map((item: any) => ({
-            tradeDate: String(item.tradeDate ?? "-"),
-            quantId: String(item.quantId ?? "-"),
-            strategySummary: String(item.strategySummary ?? "- / -"),
-            generatedAt: String(item.generatedAt ?? "-"),
-            realizedPnl: String(item.realizedPnl ?? "-"),
-            tradeCount: String(item.tradeCount ?? "-"),
-            htmlContent: String(item.htmlContent ?? ""),
-          }));
-          if (!cancelled) {
-            setDailyRows(rows);
-            setCards([
-              {
-                title: "最近 10 天日末复盘报告",
-                desc: "统一展示 QuantSvr 生成的真实日末复盘 HTML 报告。",
-                values: [
-                  `报告数量：${rows.length}`,
-                  rows[0]?.generatedAt ? `最近生成：${rows[0].generatedAt}` : "最近生成：-",
-                ],
-              },
-              {
-                title: "前一日系统运行报告",
-                desc: "统一通过 BatchSvr 查看昨日系统运行 HTML 报告。",
-                values: [new Date(Date.now() - 86400000).toISOString().slice(0, 10)],
-              },
-              {
-                title: "当前系统运行报告",
-                desc: "统一通过 BatchSvr 查看当前系统运行 HTML 报告。",
-                values: ["runtime"],
-              },
-            ]);
-          }
-          return;
-        } catch {
-          // fallback when aggregated method is not yet deployed
-        }
-
-        const quantData = await fetchQuantDailyReviewQuantIds({ limit: 20 });
-        const quantIds = Array.isArray(quantData?.items)
-          ? quantData.items.map((item: any) => String(item.quantId ?? item ?? "")).filter(Boolean)
-          : [];
-        const dates = recentDates(10);
-        const rows: QuantReviewRow[] = [];
-
-        for (const tradeDate of dates) {
-          const results = await Promise.all(
-            quantIds.map(async (quantId: string) => {
-              try {
-                const data = await fetchQuantDailyReview({ quantId, tradeDate });
-                if (!data?.htmlExists || !data?.htmlContent) {
-                  return null;
-                }
-                const parsed = parseJsonContent(String(data?.jsonContent ?? ""));
-                const firstStrategy = Array.isArray(parsed?.strategies) ? parsed.strategies[0] : null;
-                return {
-                  tradeDate,
-                  quantId,
-                  strategySummary: firstStrategy
-                    ? `${String(firstStrategy.strategyName ?? "-")} / ${String(firstStrategy.text ?? "-")}`
-                    : "- / -",
-                  generatedAt: String(parsed?.generatedAt ?? data?.generatedAt ?? "-"),
-                  realizedPnl: String(parsed?.overview?.realizedPnl ?? "-"),
-                  tradeCount: String(parsed?.overview?.tradeCount ?? "-"),
-                  htmlContent: String(data.htmlContent),
-                } satisfies QuantReviewRow;
-              } catch {
-                return null;
-              }
-            }),
-          );
-          for (const row of results) {
-            if (row) {
-              rows.push(row);
-            }
-          }
-        }
-
-        rows.sort((a, b) => `${b.tradeDate} ${b.generatedAt}`.localeCompare(`${a.tradeDate} ${a.generatedAt}`));
-
+        const aggregated = await fetchQuantDailyReviewList({ days: 10, limit: 200 });
+        const items = Array.isArray(aggregated?.items) ? aggregated.items : [];
+        const rows: QuantReviewRow[] = items.map((item: any) => ({
+          tradeDate: String(item.tradeDate ?? "-"),
+          quantId: String(item.quantId ?? "-"),
+          strategySummary: String(item.strategySummary ?? "- / -"),
+          generatedAt: String(item.generatedAt ?? "-"),
+          realizedPnl: String(item.realizedPnl ?? "-"),
+          tradeCount: String(item.tradeCount ?? "-"),
+          htmlExists: Boolean(item.htmlExists),
+        }));
         if (!cancelled) {
           setDailyRows(rows);
           setCards([
             {
               title: "最近 10 天日末复盘报告",
-              desc: "展示 QuantSvr 生成的真实复盘 HTML 报告，可直接查看和下载。",
+              desc: "列表先显示摘要信息，点击查看或下载时再读取完整 HTML 报告。",
               values: [
-                `QuantId 数量：${quantIds.length}`,
                 `报告数量：${rows.length}`,
-                rows[0]?.generatedAt ? `最近报告：${rows[0].generatedAt}` : "最近报告：-",
+                rows[0]?.generatedAt ? `最近生成：${rows[0].generatedAt}` : "最近生成：-",
               ],
             },
             {
               title: "前一日系统运行报告",
-              desc: "展示昨日系统运行报告 HTML 页面。",
+              desc: "查看昨天的系统运行报告。",
               values: [new Date(Date.now() - 86400000).toISOString().slice(0, 10)],
             },
             {
               title: "当前系统运行报告",
-              desc: "展示当前系统运行报告 HTML 页面。",
+              desc: "查看当前系统运行报告。",
               values: ["runtime"],
             },
           ]);
@@ -219,14 +126,36 @@ export function WorkbenchReviewPage() {
     };
   }, [dailyRows]);
 
-  function openHtml(title: string, html: string) {
-    setViewerTitle(title);
+  async function openDailyReview(row: QuantReviewRow) {
+    setViewerTitle(`日末复盘报告 - ${row.tradeDate} / ${row.quantId}`);
     setViewerHtml("");
     setViewerLoading(true);
-    window.setTimeout(() => {
-      setViewerHtml(html);
+    try {
+      const data = await fetchQuantDailyReview({ quantId: row.quantId, tradeDate: row.tradeDate });
+      const payload = readHtmlPayload(data);
+      setViewerHtml(payload.html);
+      if (!payload.html) {
+        setMessage("这条复盘记录当前没有可展示的报告内容。");
+      }
+    } catch (error: any) {
+      setMessage(`复盘报告获取失败：${error?.message || "unknown error"}`);
+    } finally {
       setViewerLoading(false);
-    }, 120);
+    }
+  }
+
+  async function downloadDailyReview(row: QuantReviewRow) {
+    try {
+      const data = await fetchQuantDailyReview({ quantId: row.quantId, tradeDate: row.tradeDate });
+      const payload = readHtmlPayload(data);
+      if (!payload.html) {
+        setMessage("这条复盘记录当前没有可下载的报告内容。");
+        return;
+      }
+      downloadHtml(`quant-review-${row.tradeDate}-${row.quantId}.html`, payload.html);
+    } catch (error: any) {
+      setMessage(`复盘报告下载失败：${error?.message || "unknown error"}`);
+    }
   }
 
   async function openYesterday() {
@@ -239,7 +168,7 @@ export function WorkbenchReviewPage() {
       const payload = readHtmlPayload(data);
       setViewerHtml(payload.html);
       if (!payload.html) {
-        setMessage("前一日系统运行报告没有可展示的 HTML 内容。");
+        setMessage("前一日系统运行报告当前没有可展示的内容。");
       }
     } catch (error: any) {
       setMessage(`前一日系统运行报告获取失败：${error?.message || "unknown error"}`);
@@ -254,7 +183,7 @@ export function WorkbenchReviewPage() {
       const data = await fetchReviewYesterday({ date });
       const payload = readHtmlPayload(data);
       if (!payload.html) {
-        setMessage("前一日系统运行报告没有可下载的 HTML 内容。");
+        setMessage("前一日系统运行报告当前没有可下载的内容。");
         return;
       }
       downloadHtml(`system-yesterday-${date}.html`, payload.html);
@@ -272,7 +201,7 @@ export function WorkbenchReviewPage() {
       const payload = readHtmlPayload(data);
       setViewerHtml(payload.html);
       if (!payload.html) {
-        setMessage("当前系统运行报告没有可展示的 HTML 内容。");
+        setMessage("当前系统运行报告没有可展示的内容。");
       }
     } catch (error: any) {
       setMessage(`当前系统运行报告获取失败：${error?.message || "unknown error"}`);
@@ -286,7 +215,7 @@ export function WorkbenchReviewPage() {
       const data = await fetchReviewRuntime({});
       const payload = readHtmlPayload(data);
       if (!payload.html) {
-        setMessage("当前系统运行报告没有可下载的 HTML 内容。");
+        setMessage("当前系统运行报告没有可下载的内容。");
         return;
       }
       downloadHtml("system-runtime-report.html", payload.html);
@@ -318,24 +247,10 @@ export function WorkbenchReviewPage() {
             <div className="actions">
               {index === 0 ? (
                 <>
-                  <button
-                    className="btn primary"
-                    onClick={() =>
-                      dailyRows[0]
-                        ? openHtml(`日末复盘报告 - ${dailyRows[0].tradeDate} / ${dailyRows[0].quantId}`, dailyRows[0].htmlContent)
-                        : undefined
-                    }
-                  >
+                  <button className="btn primary" onClick={() => (dailyRows[0] ? openDailyReview(dailyRows[0]) : undefined)}>
                     查看
                   </button>
-                  <button
-                    className="btn light"
-                    onClick={() =>
-                      dailyRows[0]
-                        ? downloadHtml(`quant-review-${dailyRows[0].tradeDate}-${dailyRows[0].quantId}.html`, dailyRows[0].htmlContent)
-                        : undefined
-                    }
-                  >
+                  <button className="btn light" onClick={() => (dailyRows[0] ? downloadDailyReview(dailyRows[0]) : undefined)}>
                     下载
                   </button>
                 </>
@@ -365,19 +280,19 @@ export function WorkbenchReviewPage() {
 
       <div className="grid review-summary-grid">
         <div className="metric">
-          <div className="label">最近 10 天复盘数</div>
+          <div className="label">最近 10 天报告数</div>
           <div className="num">{summary.reportCount}</div>
-          <div className="hint">按 QuantId 与交易日统计</div>
+          <div className="hint">按最近 10 天可查看的复盘报告统计</div>
         </div>
         <div className="metric">
           <div className="label">已实现盈亏合计</div>
           <div className="num">{summary.pnlTotal}</div>
-          <div className="hint">来自 QuantSvr 复盘 JSON 汇总</div>
+          <div className="hint">按最近 10 天复盘结果汇总</div>
         </div>
         <div className="metric">
           <div className="label">成交笔数合计</div>
           <div className="num">{summary.tradeTotal}</div>
-          <div className="hint">最近 10 天复盘记录汇总</div>
+          <div className="hint">按最近 10 天复盘结果汇总</div>
         </div>
       </div>
 
@@ -391,7 +306,7 @@ export function WorkbenchReviewPage() {
                 <th>日期</th>
                 <th>QuantId</th>
                 <th>策略 / 周期</th>
-                <th>日报时间</th>
+                <th>生成时间</th>
                 <th>已实现盈亏</th>
                 <th>成交笔数</th>
                 <th>操作</th>
@@ -408,16 +323,10 @@ export function WorkbenchReviewPage() {
                     <td>{row.realizedPnl}</td>
                     <td>{row.tradeCount}</td>
                     <td className="report-actions-inline">
-                      <button
-                        className="btn primary"
-                        onClick={() => openHtml(`日末复盘报告 - ${row.tradeDate} / ${row.quantId}`, row.htmlContent)}
-                      >
+                      <button className="btn primary" onClick={() => openDailyReview(row)}>
                         查看
                       </button>
-                      <button
-                        className="btn light"
-                        onClick={() => downloadHtml(`quant-review-${row.tradeDate}-${row.quantId}.html`, row.htmlContent)}
-                      >
+                      <button className="btn light" onClick={() => downloadDailyReview(row)}>
                         下载
                       </button>
                     </td>
@@ -425,7 +334,7 @@ export function WorkbenchReviewPage() {
                 ))
               ) : (
                 <tr>
-                  <td colSpan={7}>最近 10 天暂无可展示的 QuantSvr 复盘 HTML 报告</td>
+                  <td colSpan={7}>最近 10 天还没有可展示的复盘报告</td>
                 </tr>
               )}
             </tbody>
@@ -435,11 +344,11 @@ export function WorkbenchReviewPage() {
 
       <WorkbenchModal open={Boolean(viewerTitle)} title={viewerTitle} width="xlarge" onClose={closeModal}>
         {viewerLoading ? (
-          <div className="reason">报告加载中...</div>
+          <div className="reason">正在加载报告...</div>
         ) : viewerHtml ? (
           <iframe title={viewerTitle} className="report-frame" srcDoc={viewerHtml} />
         ) : (
-          <div className="reason">当前没有可展示的 HTML 内容。</div>
+          <div className="reason">当前没有可展示的报告内容。</div>
         )}
       </WorkbenchModal>
     </section>

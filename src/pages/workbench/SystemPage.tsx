@@ -3,11 +3,25 @@ import { WorkbenchModal } from "../../components/WorkbenchModal";
 import { fetchSystemErrorDetail, fetchSystemErrorList, fetchSystemOverview } from "../../lib/workbenchApi";
 
 const today = new Date().toISOString().slice(0, 10);
+const pageSize = 20;
 
-function formatModuleName(service: string) {
+type ErrorRow = {
+  index?: number;
+  time?: string;
+  level?: string;
+  service?: string;
+  module?: string;
+  summary?: string;
+  detail?: string;
+  rawLine?: string;
+  file?: string;
+  tags?: string[];
+};
+
+function formatModuleName(name: string) {
   const map: Record<string, string> = {
-    strategy_generation: "策略生产",
-    generation: "策略生产",
+    strategy_generation: "策略生成",
+    generation: "策略生成",
     backtest: "回测验证",
     live: "实盘运行",
     runtime: "实盘运行",
@@ -15,55 +29,70 @@ function formatModuleName(service: string) {
     report: "报告生成",
     mdsvr: "行情数据",
     apssvr: "交易接入",
+    system: "系统服务",
   };
-  return map[service] ?? service;
+  return map[name] ?? name;
 }
 
 function buildModuleRows(data: any) {
+  if (Array.isArray(data?.moduleRows) && data.moduleRows.length > 0) {
+    return data.moduleRows.map((row: any) => ({
+      module: String(row?.module ?? "-"),
+      status: String(row?.status ?? "-"),
+      detail: String(row?.detail ?? "-"),
+    }));
+  }
+
   const overview = data?.overview ?? {};
   const generation = data?.generation ?? {};
   const backtest = data?.backtest ?? {};
-  const runtimeReport = data?.runtimeReport ?? {};
   const latestDailyReport = data?.latestDailyReport ?? {};
 
   return [
     {
-      module: "策略生产",
-      status: Number(generation.runningTotal ?? overview.generationRunningTotal ?? 0) > 0 ? "运行中" : "正常",
-      detail: `今日任务 ${generation.todayTotal ?? 0}，运行中 ${generation.runningTotal ?? 0}，失败 ${generation.failedTotal ?? 0}`,
+      module: "strategy_generation",
+      status: Number(generation.running ?? 0) > 0 ? "运行中" : "正常",
+      detail: `今日任务 ${generation.total ?? 0}，运行中 ${generation.running ?? 0}，失败 ${generation.failed ?? 0}`,
     },
     {
-      module: "大模型调用",
-      status: Number(overview.errorCount ?? 0) > 0 ? "关注" : "正常",
-      detail: `今日生成中 ${overview.generationRunningTotal ?? 0}，回测中 ${overview.backtestRunningTotal ?? 0}`,
+      module: "llm",
+      status: String(data?.llmOverview?.status ?? "待接入") === "NORMAL" ? "正常" : String(data?.llmOverview?.status ?? "待接入"),
+      detail: data?.llmOverview
+        ? `策略生成 ${data.llmOverview.strategyGenerationCount ?? 0}，场景选择 ${data.llmOverview.sceneSelectionCount ?? 0}，策略选择 ${data.llmOverview.strategySelectionCount ?? 0}`
+        : "当前还没有接入独立的大模型统计数据。",
     },
     {
-      module: "回测验证",
-      status: Number(backtest.runningTotal ?? 0) > 0 ? "运行中" : "正常",
-      detail: `今日回测 ${backtest.todayTotal ?? 0}，运行中 ${backtest.runningTotal ?? 0}，失败 ${backtest.failedTotal ?? 0}`,
+      module: "backtest",
+      status: Number(backtest.running ?? 0) > 0 ? "运行中" : "正常",
+      detail: `今日任务 ${backtest.total ?? 0}，运行中 ${backtest.running ?? 0}，失败 ${backtest.failed ?? 0}`,
     },
     {
-      module: "实盘运行",
+      module: "live",
       status: Number(overview.activeLiveTotal ?? 0) > 0 ? "正常" : "待检查",
-      detail: `ACTIVE ${overview.activeLiveTotal ?? 0}，信号 ${overview.runtimeSignalTotal ?? 0}，订单 ${overview.runtimeOrderTotal ?? 0}，成交 ${overview.runtimeTradeTotal ?? 0}`,
+      detail: `当前上线 ${overview.activeLiveTotal ?? 0}，今日信号 ${overview.runtimeSignalTotal ?? 0}，订单 ${overview.runtimeOrderTotal ?? 0}，成交 ${overview.runtimeTradeTotal ?? 0}`,
     },
     {
-      module: "报告生成",
+      module: "report",
       status: latestDailyReport?.htmlExists ? "正常" : "待检查",
-      detail: `最新日报 ${latestDailyReport?.tradeDate ?? "-"}，HTML ${latestDailyReport?.htmlExists ? "已生成" : "未生成"}`,
+      detail: latestDailyReport?.reportDate
+        ? `最新日报 ${latestDailyReport.reportDate} 已生成`
+        : "今天还没有生成可用的日报。",
     },
     {
-      module: "行情数据",
-      status: runtimeReport?.status ? String(runtimeReport.status) : "待接入",
-      detail: runtimeReport?.detail ? String(runtimeReport.detail) : "当前页面未接入单独行情健康度接口，先保留占位。",
+      module: "mdsvr",
+      status: "待接入",
+      detail: "当前页面还没有接入单独的行情健康度接口，先保留占位。",
     },
   ];
 }
 
 export function WorkbenchSystemPage() {
   const [overview, setOverview] = useState<any>(null);
-  const [errors, setErrors] = useState<any[]>([]);
-  const [message, setMessage] = useState("系统状态页统一通过 BatchSvr 工作台接口读取聚合信息与当天错误日志。");
+  const [errors, setErrors] = useState<ErrorRow[]>([]);
+  const [message, setMessage] = useState("这里展示今天的系统概况、运行状态和错误日志。");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageCount, setPageCount] = useState(0);
+  const [total, setTotal] = useState(0);
   const [detailTitle, setDetailTitle] = useState("");
   const [detailContent, setDetailContent] = useState("");
   const [detailLoading, setDetailLoading] = useState(false);
@@ -74,28 +103,37 @@ export function WorkbenchSystemPage() {
         setOverview(data);
       })
       .catch((error: any) => setMessage(`系统总览获取失败：${error?.message || "unknown error"}`));
+  }, []);
 
-    fetchSystemErrorList({ date: today, limit: 50 })
+  useEffect(() => {
+    fetchSystemErrorList({ date: today, page: currentPage, pageSize })
       .then((data) => {
         const items = Array.isArray(data?.items) ? data.items : [];
         setErrors(items);
+        setTotal(Number(data?.total ?? 0));
+        setPageCount(Number(data?.pageCount ?? 0));
       })
       .catch((error: any) => setMessage(`错误日志获取失败：${error?.message || "unknown error"}`));
-  }, []);
+  }, [currentPage]);
 
   const metricCards = useMemo(() => {
     const info = overview?.overview ?? {};
+    const llmOverview = overview?.llmOverview ?? {};
     const generatedAt = String(overview?.generatedAt ?? "-");
     return [
-      { label: "统计截至时间", value: generatedAt === "-" ? "-" : generatedAt.slice(11, 19), hint: generatedAt },
-      { label: "当前 ACTIVE", value: String(info.activeLiveTotal ?? 0), hint: "当前 live 策略总数" },
+      { label: "统计时间", value: generatedAt === "-" ? "-" : generatedAt.slice(11, 19), hint: generatedAt },
+      { label: "当前运行策略", value: String(info.activeLiveTotal ?? 0), hint: "当前已上线并在运行的策略数量" },
       {
         label: "今日信号",
         value: String(info.runtimeSignalTotal ?? 0),
         hint: `订单 ${info.runtimeOrderTotal ?? 0} / 成交 ${info.runtimeTradeTotal ?? 0}`,
       },
-      { label: "大模型状态", value: "正常", hint: `生成中 ${info.generationRunningTotal ?? 0} / 回测中 ${info.backtestRunningTotal ?? 0}` },
-      { label: "当前失败/异常", value: String(info.errorCount ?? info.errorTotal ?? 0), hint: "来自当天错误日志聚合" },
+      {
+        label: "大模型调用",
+        value: String(llmOverview.todayCallTotal ?? 0),
+        hint: `策略生成 ${llmOverview.strategyGenerationCount ?? 0} / 场景选择 ${llmOverview.sceneSelectionCount ?? 0} / 策略选择 ${llmOverview.strategySelectionCount ?? 0}`,
+      },
+      { label: "今日异常", value: String(info.errorCount ?? info.errorTotal ?? 0), hint: "来自今天的错误日志统计" },
     ];
   }, [overview]);
 
@@ -105,25 +143,25 @@ export function WorkbenchSystemPage() {
     const backtest = overview?.backtest ?? {};
     return [
       {
-        title: "策略生产",
+        title: "策略生成",
         values: [
-          `今日任务：${generation.todayTotal ?? 0}`,
-          `运行中：${generation.runningTotal ?? info.generationRunningTotal ?? 0}`,
-          `失败：${generation.failedTotal ?? 0}`,
+          `今日任务：${generation.total ?? 0}`,
+          `运行中：${generation.running ?? 0}`,
+          `失败：${generation.failed ?? 0}`,
         ],
       },
       {
         title: "回测验证",
         values: [
-          `今日任务：${backtest.todayTotal ?? 0}`,
-          `运行中：${backtest.runningTotal ?? info.backtestRunningTotal ?? 0}`,
-          `失败：${backtest.failedTotal ?? 0}`,
+          `今日任务：${backtest.total ?? 0}`,
+          `运行中：${backtest.running ?? 0}`,
+          `失败：${backtest.failed ?? 0}`,
         ],
       },
       {
         title: "实盘运行",
         values: [
-          `ACTIVE：${info.activeLiveTotal ?? 0}`,
+          `当前运行：${info.activeLiveTotal ?? 0}`,
           `订单：${info.runtimeOrderTotal ?? 0}`,
           `成交：${info.runtimeTradeTotal ?? 0}`,
         ],
@@ -133,22 +171,26 @@ export function WorkbenchSystemPage() {
 
   const moduleRows = useMemo(() => buildModuleRows(overview), [overview]);
 
-  async function openErrorDetail(row: any, index: number) {
-    setDetailTitle(`错误日志详情 - ${row.service || "-"}`);
+  async function openErrorDetail(row: ErrorRow, fallbackIndex: number) {
+    setDetailTitle(`错误详情 - ${row.service || "-"}`);
     setDetailContent("");
     setDetailLoading(true);
     try {
-      const data = await fetchSystemErrorDetail({ date: today, service: row.service, index: row.index ?? index });
+      const data = await fetchSystemErrorDetail({
+        date: today,
+        service: row.service,
+        index: row.index ?? fallbackIndex,
+      });
+      const item = data?.item ?? {};
       const payload = {
-        time: data?.time ?? row.time ?? "-",
-        level: data?.level ?? row.level ?? "-",
-        service: data?.service ?? row.service ?? "-",
-        module: data?.module ?? row.module ?? "-",
-        summary: data?.summary ?? row.summary ?? "-",
-        detail: data?.detail ?? row.detail ?? "-",
-        rawLine: data?.rawLine ?? row.rawLine ?? "-",
-        file: data?.file ?? row.file ?? "-",
-        tags: data?.tags ?? row.tags ?? [],
+        时间: item.time ?? row.time ?? "-",
+        级别: item.level ?? row.level ?? "-",
+        服务: item.service ?? row.service ?? "-",
+        模块: formatModuleName(String(item.module ?? row.module ?? "-")),
+        摘要: item.summary ?? row.summary ?? "-",
+        详情: item.detail ?? row.detail ?? "-",
+        日志文件: item.file ?? row.file ?? "-",
+        标签: item.tags ?? row.tags ?? [],
       };
       setDetailContent(JSON.stringify(payload, null, 2));
     } catch (error: any) {
@@ -182,7 +224,9 @@ export function WorkbenchSystemPage() {
             <h3 className="box-title">{card.title}</h3>
             <div className="quick">
               {card.values.map((value) => (
-                <span key={value} className="tag blue">{value}</span>
+                <span key={value} className="tag blue">
+                  {value}
+                </span>
               ))}
             </div>
           </div>
@@ -190,7 +234,7 @@ export function WorkbenchSystemPage() {
       </div>
 
       <div className="card">
-        <h2>模块运行情况</h2>
+        <h2>系统运行情况</h2>
         <p className="desc">{message}</p>
         <div className="table">
           <table>
@@ -202,11 +246,19 @@ export function WorkbenchSystemPage() {
               </tr>
             </thead>
             <tbody>
-              {moduleRows.map((row) => (
+              {moduleRows.map((row: any) => (
                 <tr key={row.module}>
                   <td>{formatModuleName(row.module)}</td>
                   <td>
-                    <span className={`tag ${String(row.status).includes("正常") ? "green" : String(row.status).includes("运行") ? "blue" : "orange"}`}>
+                    <span
+                      className={`tag ${
+                        String(row.status).includes("正常")
+                          ? "green"
+                          : String(row.status).includes("运行")
+                            ? "blue"
+                            : "orange"
+                      }`}
+                    >
                       {row.status}
                     </span>
                   </td>
@@ -220,46 +272,68 @@ export function WorkbenchSystemPage() {
 
       <div className="card">
         <h2>错误日志</h2>
-        <p className="desc">错误日志以 BatchSvr 扫描当天固定名称服务日志后的结构化结果为准，点击可查看详情。</p>
+        <p className="desc">每页 20 条，按时间倒序展示。点开后可以查看完整内容。</p>
         <div className="log">
           <div className="log-row head">
             <div>时间</div>
             <div>级别</div>
             <div>模块</div>
-            <div>错误内容</div>
+            <div>问题摘要</div>
             <div>操作</div>
           </div>
-          {errors.length > 0 ? errors.map((row, index) => (
-            <div key={`${row.time || ""}-${row.service || ""}-${index}`} className="log-row">
-              <div>{String(row.time ?? "-")}</div>
-              <div>
-                <span className={`tag ${String(row.level ?? "").toUpperCase() === "ERROR" ? "red" : "orange"}`}>
-                  {String(row.level ?? "-")}
-                </span>
+          {errors.length > 0 ? (
+            errors.map((row, index) => (
+              <div key={`${row.time || ""}-${row.service || ""}-${row.index ?? index}`} className="log-row">
+                <div>{String(row.time ?? "-")}</div>
+                <div>
+                  <span className={`tag ${String(row.level ?? "").toUpperCase() === "ERROR" ? "red" : "orange"}`}>
+                    {String(row.level ?? "-")}
+                  </span>
+                </div>
+                <div>{formatModuleName(String(row.module ?? row.service ?? "-"))}</div>
+                <div>{String(row.summary ?? row.detail ?? "-")}</div>
+                <div>
+                  <button className="btn light" onClick={() => openErrorDetail(row, index)}>
+                    查看详情
+                  </button>
+                </div>
               </div>
-              <div>{formatModuleName(String(row.module ?? row.service ?? "-"))}</div>
-              <div>{String(row.summary ?? row.detail ?? "-")}</div>
-              <div>
-                <button className="btn light" onClick={() => openErrorDetail(row, index)}>查看详情</button>
-              </div>
-            </div>
-          )) : (
+            ))
+          ) : (
             <div className="log-row">
-              <div>—</div>
-              <div>—</div>
-              <div>—</div>
-              <div>当天暂无错误日志</div>
-              <div>—</div>
+              <div>-</div>
+              <div>-</div>
+              <div>-</div>
+              <div>今天暂时没有可展示的错误日志</div>
+              <div>-</div>
             </div>
           )}
+        </div>
+        <div className="pagination-bar">
+          <div className="pagination-summary">共 {total} 条，每页 20 条</div>
+          <div className="pagination-actions">
+            <button className="btn light" disabled={currentPage <= 1} onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}>
+              上一页
+            </button>
+            <span className="pagination-page">第 {currentPage} / {Math.max(pageCount, 1)} 页</span>
+            <button
+              className="btn light"
+              disabled={pageCount <= 0 || currentPage >= pageCount}
+              onClick={() => setCurrentPage((page) => Math.min(pageCount, page + 1))}
+            >
+              下一页
+            </button>
+          </div>
         </div>
       </div>
 
       <WorkbenchModal open={Boolean(detailTitle)} title={detailTitle} width="large" onClose={closeModal}>
         {detailLoading ? (
-          <div className="reason">日志详情加载中...</div>
+          <div className="reason">正在加载详情...</div>
         ) : (
-          <pre className="reason" style={{ whiteSpace: "pre-wrap", marginTop: 0 }}>{detailContent}</pre>
+          <pre className="reason" style={{ whiteSpace: "pre-wrap", marginTop: 0 }}>
+            {detailContent}
+          </pre>
         )}
       </WorkbenchModal>
     </section>
