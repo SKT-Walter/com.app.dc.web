@@ -488,6 +488,7 @@ table {
   border-collapse: collapse;
   min-width: 980px;
   background: #fff;
+  table-layout: fixed;
 }
 
 th,
@@ -497,12 +498,21 @@ td {
   text-align: left;
   font-size: 13px;
   vertical-align: middle;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 th {
   background: #f8fafc;
   color: #475467;
 }
+
+.col-xs { width: 72px; }
+.col-s { width: 96px; }
+.col-m { width: 128px; }
+.col-l { width: 168px; }
+.col-xl { width: 220px; }
 
 .three {
   display: grid;

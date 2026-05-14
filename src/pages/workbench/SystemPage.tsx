@@ -69,7 +69,7 @@ function buildModuleRows(data: any) {
     {
       module: "live",
       status: Number(overview.activeLiveTotal ?? 0) > 0 ? "正常" : "待检查",
-      detail: `当前运行 ${overview.activeLiveTotal ?? 0}，今日信号 ${overview.runtimeSignalTotal ?? 0}，订单 ${overview.runtimeOrderTotal ?? 0}，成交 ${overview.runtimeTradeTotal ?? 0}`,
+      detail: `当前运行 ${overview.activeLiveTotal ?? 0}，今日信号 ${overview.runtimeSignalTotal ?? 0}，订单 ${overview.runtimeOrderTotal ?? 0}，成交 ${overview.runtimeTradeTotal ?? 0}，盈亏 ${overview.runtimePnlTotal ?? 0}`,
     },
     {
       module: "report",
@@ -148,7 +148,7 @@ export function WorkbenchSystemPage() {
       },
       {
         title: "实盘运行",
-        values: [`当前运行：${info.activeLiveTotal ?? 0}`, `订单：${info.runtimeOrderTotal ?? 0}`, `成交：${info.runtimeTradeTotal ?? 0}`],
+        values: [`当前运行：${info.activeLiveTotal ?? 0}`, `订单：${info.runtimeOrderTotal ?? 0}`, `成交：${info.runtimeTradeTotal ?? 0}`, `盈亏：${info.runtimePnlTotal ?? 0}`],
       },
     ];
   }, [overview]);
@@ -222,6 +222,11 @@ export function WorkbenchSystemPage() {
         <p className="desc">{message}</p>
         <div className="table">
           <table>
+            <colgroup>
+              <col className="col-m" />
+              <col className="col-s" />
+              <col className="col-xl" />
+            </colgroup>
             <thead>
               <tr>
                 <th>模块</th>
@@ -267,6 +272,13 @@ export function WorkbenchSystemPage() {
         </div>
         <div className="table">
           <table>
+            <colgroup>
+              <col className="col-l" />
+              <col className="col-s" />
+              <col className="col-m" />
+              <col className="col-xl" />
+              <col className="col-s" />
+            </colgroup>
             <thead>
               <tr>
                 <th>时间</th>

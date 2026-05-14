@@ -103,10 +103,11 @@ export function WorkbenchBacktestPage() {
   const [tasks, setTasks] = useState<BacktestTaskRow[]>([]);
   const [records, setRecords] = useState<PublishRecordRow[]>([]);
   const [symbols, setSymbols] = useState<string[]>([]);
-  const [message, setMessage] = useState("这里展示今天提交的回测任务和发布记录，查看或下载时才会读取完整报告。");
   const [reportTitle, setReportTitle] = useState("");
   const [reportHtml, setReportHtml] = useState("");
   const [reportLoading, setReportLoading] = useState(false);
+  const [noticeTitle, setNoticeTitle] = useState("");
+  const [noticeContent, setNoticeContent] = useState("");
   const [beginDate, setBeginDate] = useState("2026-04-01");
   const [endDate, setEndDate] = useState("2026-05-11");
   const [text, setText] = useState("15m");
@@ -135,7 +136,7 @@ export function WorkbenchBacktestPage() {
         const items = Array.isArray(data?.items) ? data.items : [];
         setTasks(sortByTimeDesc(items.map(normalizeTaskRow)));
       })
-      .catch((error: any) => setMessage(`回测任务列表获取失败：${error?.message || "unknown error"}`));
+      .catch((error: any) => openNotice("提示", `回测任务列表获取失败：${error?.message || "unknown error"}`));
 
     fetchPublishRecordList({ date: today, limit: 50 })
       .then((data) => {
@@ -192,6 +193,11 @@ export function WorkbenchBacktestPage() {
     ];
   }, [records.length, tasks]);
 
+  function openNotice(title: string, content: string) {
+    setNoticeTitle(title);
+    setNoticeContent(content);
+  }
+
   async function openTaskReport(taskId: string) {
     setReportTitle(`回测报告 - ${taskId}`);
     setReportHtml("");
@@ -201,10 +207,10 @@ export function WorkbenchBacktestPage() {
       const html = String(data?.htmlContent ?? "");
       setReportHtml(html);
       if (!html) {
-        setMessage("当前任务还没有可以展示的回测报告。");
+        openNotice("提示", "当前任务还没有可以展示的回测报告。");
       }
     } catch (error: any) {
-      setMessage(`回测报告获取失败：${error?.message || "unknown error"}`);
+      openNotice("提示", `回测报告获取失败：${error?.message || "unknown error"}`);
     } finally {
       setReportLoading(false);
     }
@@ -222,10 +228,10 @@ export function WorkbenchBacktestPage() {
       const html = String(data?.htmlContent ?? "");
       setReportHtml(html);
       if (!html) {
-        setMessage("当前发布记录还没有可以展示的回测报告。");
+        openNotice("提示", "当前发布记录还没有可以展示的回测报告。");
       }
     } catch (error: any) {
-      setMessage(`报告获取失败：${error?.message || "unknown error"}`);
+      openNotice("提示", `报告获取失败：${error?.message || "unknown error"}`);
     } finally {
       setReportLoading(false);
     }
@@ -236,12 +242,12 @@ export function WorkbenchBacktestPage() {
       const data = await fetchBacktestReport({ backtestTaskId: taskId });
       const html = String(data?.htmlContent ?? "");
       if (!html) {
-        setMessage("当前任务还没有可以下载的回测报告。");
+        openNotice("提示", "当前任务还没有可以下载的回测报告。");
         return;
       }
       downloadHtml(`${taskId}.html`, html);
     } catch (error: any) {
-      setMessage(`回测报告下载失败：${error?.message || "unknown error"}`);
+      openNotice("提示", `回测报告下载失败：${error?.message || "unknown error"}`);
     }
   }
 
@@ -253,32 +259,37 @@ export function WorkbenchBacktestPage() {
       });
       const html = String(data?.htmlContent ?? "");
       if (!html) {
-        setMessage("当前发布记录还没有可以下载的回测报告。");
+        openNotice("提示", "当前发布记录还没有可以下载的回测报告。");
         return;
       }
       downloadHtml(`${row.strategyName}-${row.version}.html`, html);
     } catch (error: any) {
-      setMessage(`报告下载失败：${error?.message || "unknown error"}`);
+      openNotice("提示", `报告下载失败：${error?.message || "unknown error"}`);
     }
   }
 
   async function handleCreate() {
     if (!strategyName || !strategyVersion || !symbol) {
-      setMessage("请先选择策略名称、版本和交易品种。");
+      openNotice("提示", "请先选择策略名称、版本和交易品种。");
       return;
     }
     try {
       await createBacktest({ strategyName, strategyVersion, symbol, text, beginDate, endDate });
-      setMessage("回测任务已提交，请稍后刷新下方列表。");
+      openNotice("成功", "回测任务已提交。");
     } catch (error: any) {
-      setMessage(`回测任务创建失败：${error?.message || "unknown error"}`);
+      openNotice("失败", `回测任务创建失败：${error?.message || "unknown error"}`);
     }
   }
 
-  function closeModal() {
+  function closeReportModal() {
     setReportTitle("");
     setReportHtml("");
     setReportLoading(false);
+  }
+
+  function closeNoticeModal() {
+    setNoticeTitle("");
+    setNoticeContent("");
   }
 
   return (
@@ -295,8 +306,6 @@ export function WorkbenchBacktestPage() {
 
       <div className="card">
         <h2>回测条件</h2>
-        <p className="desc">这里使用今天已经出现过的策略名称和版本发起回测，并且只从当前已订阅的交易品种里选择。</p>
-        <div className="guide">{message}</div>
         <div className="form">
           <div className="field">
             <label>开始日期</label>
@@ -338,7 +347,7 @@ export function WorkbenchBacktestPage() {
                   </option>
                 ))
               ) : (
-                <option value="">今天还没有回测策略</option>
+                <option value="">暂无回测策略</option>
               )}
             </select>
           </div>
@@ -358,18 +367,16 @@ export function WorkbenchBacktestPage() {
           </div>
         </div>
         <div className="actions">
-          <button className="btn primary" onClick={handleCreate}>
-            开始回测
-          </button>
+          <button className="btn success" onClick={handleCreate}>开始回测</button>
         </div>
       </div>
 
       <div className="card">
         <div className="tabs">
-          <button type="button" className={`tab${tab === "tasks" ? " active" : ""}`} onClick={() => setTab("tasks")}>
+          <button type="button" className={`tab ${tab === "tasks" ? "active" : ""}`} onClick={() => setTab("tasks")}>
             当天提交的回测任务
           </button>
-          <button type="button" className={`tab${tab === "publish" ? " active" : ""}`} onClick={() => setTab("publish")}>
+          <button type="button" className={`tab ${tab === "publish" ? "active" : ""}`} onClick={() => setTab("publish")}>
             当天发布实盘成功记录
           </button>
         </div>
@@ -377,19 +384,34 @@ export function WorkbenchBacktestPage() {
         {tab === "tasks" ? (
           <div className="table">
             <table>
+              <colgroup>
+                <col className="col-l" />
+                <col className="col-xl" />
+                <col className="col-m" />
+                <col className="col-s" />
+                <col className="col-m" />
+                <col className="col-s" />
+                <col className="col-xl" />
+                <col className="col-s" />
+                <col className="col-s" />
+                <col className="col-s" />
+                <col className="col-m" />
+                <col className="col-s" />
+              </colgroup>
               <thead>
                 <tr>
                   <th>提交时间</th>
-                  <th>回测任务</th>
+                  <th>任务 ID</th>
                   <th>策略名称</th>
                   <th>版本</th>
                   <th>品种</th>
                   <th>频率</th>
                   <th>状态</th>
-                  <th>总盈亏</th>
+                  <th>总收益</th>
                   <th>前向评分</th>
                   <th>结果数</th>
-                  <th>操作</th>
+                  <th>查看</th>
+                  <th>下载</th>
                 </tr>
               </thead>
               <tbody>
@@ -400,8 +422,8 @@ export function WorkbenchBacktestPage() {
                       <td>{row.taskId}</td>
                       <td>{row.strategyName}</td>
                       <td>{row.strategyVersion}</td>
-                      <td>{row.symbol}</td>
-                      <td>{row.text}</td>
+                      <td>{row.symbol || "-"}</td>
+                      <td>{row.text || "-"}</td>
                       <td>
                         <span className={`tag ${statusClass(row.statusCode)}`}>{row.status}</span>
                         {row.statusDetail ? <div className="table-subtext">{row.statusDetail}</div> : null}
@@ -409,19 +431,17 @@ export function WorkbenchBacktestPage() {
                       <td>{row.totalPnl}</td>
                       <td>{row.forwardScore}</td>
                       <td>{row.resultCount}</td>
-                      <td className="report-actions-inline">
-                        <button className="btn primary" onClick={() => openTaskReport(row.taskId)}>
-                          查看
-                        </button>
-                        <button className="btn light" onClick={() => downloadTaskReport(row.taskId)}>
-                          下载
-                        </button>
+                      <td>
+                        <button className="btn light" onClick={() => openTaskReport(row.taskId)}>查看报告</button>
+                      </td>
+                      <td>
+                        <button className="btn light" onClick={() => downloadTaskReport(row.taskId)}>下载</button>
                       </td>
                     </tr>
                   ))
                 ) : (
                   <tr>
-                    <td colSpan={11}>今天还没有回测任务。</td>
+                    <td colSpan={12}>当天暂无回测任务</td>
                   </tr>
                 )}
               </tbody>
@@ -430,17 +450,30 @@ export function WorkbenchBacktestPage() {
         ) : (
           <div className="table">
             <table>
+              <colgroup>
+                <col className="col-l" />
+                <col className="col-xl" />
+                <col className="col-m" />
+                <col className="col-s" />
+                <col className="col-m" />
+                <col className="col-s" />
+                <col className="col-m" />
+                <col className="col-m" />
+                <col className="col-m" />
+                <col className="col-s" />
+              </colgroup>
               <thead>
                 <tr>
                   <th>发布时间</th>
-                  <th>发布 ID</th>
+                  <th>记录 ID</th>
                   <th>策略名称</th>
                   <th>版本</th>
                   <th>品种</th>
                   <th>频率</th>
                   <th>来源任务</th>
                   <th>状态</th>
-                  <th>操作</th>
+                  <th>查看</th>
+                  <th>下载</th>
                 </tr>
               </thead>
               <tbody>
@@ -454,22 +487,18 @@ export function WorkbenchBacktestPage() {
                       <td>{row.symbol}</td>
                       <td>{row.text}</td>
                       <td>{row.sourceTask}</td>
+                      <td><span className={`tag ${statusClass(row.status)}`}>{row.status}</span></td>
                       <td>
-                        <span className={`tag ${statusClass(row.status)}`}>{row.status}</span>
+                        <button className="btn light" onClick={() => openPublishReport(row)}>查看报告</button>
                       </td>
-                      <td className="report-actions-inline">
-                        <button className="btn primary" onClick={() => openPublishReport(row)}>
-                          查看
-                        </button>
-                        <button className="btn light" onClick={() => downloadPublishReport(row)}>
-                          下载
-                        </button>
+                      <td>
+                        <button className="btn light" onClick={() => downloadPublishReport(row)}>下载</button>
                       </td>
                     </tr>
                   ))
                 ) : (
                   <tr>
-                    <td colSpan={9}>今天还没有发布记录。</td>
+                    <td colSpan={10}>当天暂无发布记录</td>
                   </tr>
                 )}
               </tbody>
@@ -478,14 +507,18 @@ export function WorkbenchBacktestPage() {
         )}
       </div>
 
-      <WorkbenchModal open={Boolean(reportTitle)} title={reportTitle} width="xlarge" onClose={closeModal}>
+      <WorkbenchModal open={Boolean(reportTitle)} title={reportTitle} width="xlarge" onClose={closeReportModal}>
         {reportLoading ? (
           <div className="reason">报告加载中...</div>
         ) : reportHtml ? (
-          <iframe title={reportTitle} srcDoc={reportHtml} className="report-frame" />
+          <iframe title={reportTitle} className="report-frame" srcDoc={reportHtml} />
         ) : (
-          <div className="reason">当前没有可展示的报告内容。</div>
+          <div className="reason">暂无可展示的报告内容。</div>
         )}
+      </WorkbenchModal>
+
+      <WorkbenchModal open={Boolean(noticeTitle)} title={noticeTitle} width="medium" onClose={closeNoticeModal}>
+        <div className="reason" style={{ marginTop: 0 }}>{noticeContent}</div>
       </WorkbenchModal>
     </section>
   );

@@ -25,18 +25,35 @@ type GenerationRow = {
 
 const today = new Date().toISOString().slice(0, 10);
 
+function statusClass(status: string) {
+  const upper = status.toUpperCase();
+  if (upper.includes("FAIL")) {
+    return "red";
+  }
+  if (upper.includes("RUN")) {
+    return "blue";
+  }
+  if (upper.includes("PEND") || upper.includes("QUEUE")) {
+    return "orange";
+  }
+  return "green";
+}
+
 export function WorkbenchGeneratePage() {
   const [rows, setRows] = useState<GenerationRow[]>([]);
   const [symbols, setSymbols] = useState<string[]>([]);
-  const [message, setMessage] = useState("页面优先对接 INDSvr 工作台接口。");
   const [detailTitle, setDetailTitle] = useState("");
   const [detailContent, setDetailContent] = useState("");
   const [detailLoading, setDetailLoading] = useState(false);
+  const [noticeTitle, setNoticeTitle] = useState("");
+  const [noticeContent, setNoticeContent] = useState("");
   const [strategyName, setStrategyName] = useState("ema_pullback_v1");
   const [scene, setScene] = useState("trend");
   const [text, setText] = useState("15m");
   const [symbol, setSymbol] = useState("");
-  const [description, setDescription] = useState("EMA20 大于 EMA60 时只做多，价格回踩 EMA20 后重新收阳再开多；EMA20 小于 EMA60 时只做空。");
+  const [description, setDescription] = useState(
+    "EMA20 大于 EMA60 时只做多，价格回踩 EMA20 后重新收阳再开多；EMA20 小于 EMA60 时只做空。",
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -79,7 +96,7 @@ export function WorkbenchGeneratePage() {
         );
       })
       .catch((error: any) => {
-        setMessage(`生成任务列表获取失败：${error?.message || "unknown error"}`);
+        openNotice("提示", `生成任务列表获取失败：${error?.message || "unknown error"}`);
       });
     return () => {
       cancelled = true;
@@ -99,11 +116,12 @@ export function WorkbenchGeneratePage() {
     ];
   }, [rows]);
 
-  async function openModalAndLoad(
-    title: string,
-    loader: () => Promise<string>,
-    onErrorPrefix: string,
-  ) {
+  function openNotice(title: string, content: string) {
+    setNoticeTitle(title);
+    setNoticeContent(content);
+  }
+
+  async function openModalAndLoad(title: string, loader: () => Promise<string>, errorPrefix: string) {
     setDetailTitle(title);
     setDetailContent("");
     setDetailLoading(true);
@@ -111,8 +129,9 @@ export function WorkbenchGeneratePage() {
       const content = await loader();
       setDetailContent(content);
     } catch (error: any) {
-      setDetailContent(`${onErrorPrefix}：${error?.message || "unknown error"}`);
-      setMessage(`${onErrorPrefix}：${error?.message || "unknown error"}`);
+      const message = `${errorPrefix}：${error?.message || "unknown error"}`;
+      setDetailContent(message);
+      openNotice("提示", message);
     } finally {
       setDetailLoading(false);
     }
@@ -153,7 +172,7 @@ export function WorkbenchGeneratePage() {
 
   async function handleCreate() {
     if (!symbol) {
-      setMessage("当前没有可用的订阅交易品种，请先在 INDSvr 订阅信号。");
+      openNotice("提示", "当前没有可用的交易品种。");
       return;
     }
     try {
@@ -171,16 +190,21 @@ export function WorkbenchGeneratePage() {
           endDate: "2026-05-11",
         },
       });
-      setMessage("策略生成任务已提交，请稍后刷新下方列表。");
+      openNotice("成功", "策略生成并回测任务已提交。");
     } catch (error: any) {
-      setMessage(`策略生成提交失败：${error?.message || "unknown error"}`);
+      openNotice("失败", `策略生成并回测提交失败：${error?.message || "unknown error"}`);
     }
   }
 
-  function closeModal() {
+  function closeDetailModal() {
     setDetailTitle("");
     setDetailContent("");
     setDetailLoading(false);
+  }
+
+  function closeNoticeModal() {
+    setNoticeTitle("");
+    setNoticeContent("");
   }
 
   return (
@@ -196,8 +220,6 @@ export function WorkbenchGeneratePage() {
 
       <div className="card">
         <h2>策略生成并回测</h2>
-        <p className="desc">这里严格对接 INDSvr 的策略生成链路，并且交易品种只使用当前已在 INDSvr 订阅信号的品种。</p>
-        <div className="guide">{message}</div>
         <div className="form">
           <div className="field">
             <label>策略名称</label>
@@ -206,9 +228,9 @@ export function WorkbenchGeneratePage() {
           <div className="field">
             <label>策略场景</label>
             <select value={scene} onChange={(e) => setScene(e.target.value)}>
-              <option value="trend">趋势 trend</option>
-              <option value="range">震荡 range</option>
-              <option value="channel">通道 channel</option>
+              <option value="trend">趋势</option>
+              <option value="range">震荡</option>
+              <option value="channel">通道</option>
             </select>
           </div>
           <div className="field">
@@ -222,7 +244,15 @@ export function WorkbenchGeneratePage() {
           <div className="field">
             <label>交易品种</label>
             <select value={symbol} onChange={(e) => setSymbol(e.target.value)} disabled={symbols.length <= 0}>
-              {symbols.length > 0 ? symbols.map((item) => <option key={item} value={item}>{item}</option>) : <option value="">暂无订阅品种</option>}
+              {symbols.length > 0 ? (
+                symbols.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))
+              ) : (
+                <option value="">暂无可用品种</option>
+              )}
             </select>
           </div>
           <div className="field wide">
@@ -242,6 +272,21 @@ export function WorkbenchGeneratePage() {
         </div>
         <div className="table">
           <table>
+            <colgroup>
+              <col className="col-l" />
+              <col className="col-xl" />
+              <col className="col-m" />
+              <col className="col-s" />
+              <col className="col-s" />
+              <col className="col-m" />
+              <col className="col-s" />
+              <col className="col-s" />
+              <col className="col-s" />
+              <col className="col-m" />
+              <col className="col-l" />
+              <col className="col-xl" />
+              <col className="col-m" />
+            </colgroup>
             <thead>
               <tr>
                 <th>提交时间</th>
@@ -260,28 +305,30 @@ export function WorkbenchGeneratePage() {
               </tr>
             </thead>
             <tbody>
-              {rows.length > 0 ? rows.map((row) => (
-                <tr key={row.taskId}>
-                  <td>{row.submitTime || "-"}</td>
-                  <td>{row.taskId}</td>
-                  <td>{row.strategyName}</td>
-                  <td>{row.scene}</td>
-                  <td>{row.text}</td>
-                  <td>{row.symbol}</td>
-                  <td><span className={`tag ${row.status.toUpperCase().includes("FAIL") ? "red" : "green"}`}>{row.provider || "-"}</span></td>
-                  <td>{row.duration}</td>
-                  <td>{row.tokens}</td>
-                  <td><span className={`tag ${row.status.toUpperCase().includes("FAIL") ? "red" : "green"}`}>{row.status}</span></td>
-                  <td>{row.backtestTaskId}</td>
-                  <td>
-                    <button className="btn light" onClick={() => openPrompt(row.taskId)}>查看 Prompt</button>{" "}
-                    <button className="btn light" onClick={() => openResponse(row.taskId)}>查看响应</button>
-                  </td>
-                  <td>
-                    <button className="btn primary" onClick={() => openDetail(row.taskId)}>查看详情</button>
-                  </td>
-                </tr>
-              )) : (
+              {rows.length > 0 ? (
+                rows.map((row) => (
+                  <tr key={row.taskId}>
+                    <td>{row.submitTime || "-"}</td>
+                    <td>{row.taskId}</td>
+                    <td>{row.strategyName}</td>
+                    <td>{row.scene}</td>
+                    <td>{row.text}</td>
+                    <td>{row.symbol}</td>
+                    <td><span className={`tag ${statusClass(row.status)}`}>{row.provider || "-"}</span></td>
+                    <td>{row.duration}</td>
+                    <td>{row.tokens}</td>
+                    <td><span className={`tag ${statusClass(row.status)}`}>{row.status || "-"}</span></td>
+                    <td>{row.backtestTaskId}</td>
+                    <td>
+                      <button className="btn light" onClick={() => openPrompt(row.taskId)}>查看 Prompt</button>{" "}
+                      <button className="btn light" onClick={() => openResponse(row.taskId)}>查看响应</button>
+                    </td>
+                    <td>
+                      <button className="btn primary" onClick={() => openDetail(row.taskId)}>查看详情</button>
+                    </td>
+                  </tr>
+                ))
+              ) : (
                 <tr>
                   <td colSpan={13}>当天暂无生成任务</td>
                 </tr>
@@ -291,12 +338,16 @@ export function WorkbenchGeneratePage() {
         </div>
       </div>
 
-      <WorkbenchModal open={Boolean(detailTitle)} title={detailTitle} width="xlarge" onClose={closeModal}>
+      <WorkbenchModal open={Boolean(detailTitle)} title={detailTitle} width="xlarge" onClose={closeDetailModal}>
         {detailLoading ? (
           <div className="reason">内容加载中...</div>
         ) : (
           <pre className="reason" style={{ whiteSpace: "pre-wrap", marginTop: 0 }}>{detailContent}</pre>
         )}
+      </WorkbenchModal>
+
+      <WorkbenchModal open={Boolean(noticeTitle)} title={noticeTitle} width="medium" onClose={closeNoticeModal}>
+        <div className="reason" style={{ marginTop: 0 }}>{noticeContent}</div>
       </WorkbenchModal>
     </section>
   );
