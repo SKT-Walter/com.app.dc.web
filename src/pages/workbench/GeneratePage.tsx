@@ -24,6 +24,9 @@ type GenerationRow = {
 };
 
 const today = new Date().toISOString().slice(0, 10);
+const defaultStrategyName = "ema_pullback_v1";
+const defaultDescription =
+  "EMA20 大于 EMA60 时只做多，价格回踩 EMA20 后重新收阳再开多；EMA20 小于 EMA60 时只做空。";
 
 function statusClass(status: string) {
   const upper = status.toUpperCase();
@@ -47,13 +50,11 @@ export function WorkbenchGeneratePage() {
   const [detailLoading, setDetailLoading] = useState(false);
   const [noticeTitle, setNoticeTitle] = useState("");
   const [noticeContent, setNoticeContent] = useState("");
-  const [strategyName, setStrategyName] = useState("ema_pullback_v1");
+  const [strategyName, setStrategyName] = useState(defaultStrategyName);
   const [scene, setScene] = useState("trend");
   const [text, setText] = useState("15m");
   const [symbol, setSymbol] = useState("");
-  const [description, setDescription] = useState(
-    "EMA20 大于 EMA60 时只做多，价格回踩 EMA20 后重新收阳再开多；EMA20 小于 EMA60 时只做空。",
-  );
+  const [description, setDescription] = useState(defaultDescription);
 
   useEffect(() => {
     let cancelled = false;
@@ -119,6 +120,18 @@ export function WorkbenchGeneratePage() {
   function openNotice(title: string, content: string) {
     setNoticeTitle(title);
     setNoticeContent(content);
+  }
+
+  function clearDefaultStrategyNameOnFocus() {
+    if (strategyName === defaultStrategyName) {
+      setStrategyName("");
+    }
+  }
+
+  function clearDefaultDescriptionOnFocus() {
+    if (description === defaultDescription) {
+      setDescription("");
+    }
   }
 
   async function openModalAndLoad(title: string, loader: () => Promise<string>, errorPrefix: string) {
@@ -223,7 +236,11 @@ export function WorkbenchGeneratePage() {
         <div className="form">
           <div className="field">
             <label>策略名称</label>
-            <input value={strategyName} onChange={(e) => setStrategyName(e.target.value)} />
+            <input
+              value={strategyName}
+              onFocus={clearDefaultStrategyNameOnFocus}
+              onChange={(e) => setStrategyName(e.target.value)}
+            />
           </div>
           <div className="field">
             <label>策略场景</label>
@@ -257,7 +274,11 @@ export function WorkbenchGeneratePage() {
           </div>
           <div className="field wide">
             <label>策略逻辑描述</label>
-            <textarea value={description} onChange={(e) => setDescription(e.target.value)} />
+            <textarea
+              value={description}
+              onFocus={clearDefaultDescriptionOnFocus}
+              onChange={(e) => setDescription(e.target.value)}
+            />
           </div>
         </div>
         <div className="actions">

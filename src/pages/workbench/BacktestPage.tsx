@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+﻿import { useEffect, useMemo, useState } from "react";
 import { WorkbenchModal } from "../../components/WorkbenchModal";
 import {
   createBacktest,
@@ -36,6 +36,14 @@ type PublishRecordRow = {
 
 const today = new Date().toISOString().slice(0, 10);
 
+function parseTime(value?: string) {
+  return new Date((value || "").replace(" ", "T")).getTime() || 0;
+}
+
+function sortByTimeDesc<T extends { time?: string; publishTime?: string }>(items: T[]) {
+  return [...items].sort((a, b) => parseTime(b.time || b.publishTime) - parseTime(a.time || a.publishTime));
+}
+
 function downloadHtml(filename: string, html: string) {
   const blob = new Blob([html], { type: "text/html;charset=utf-8" });
   const url = URL.createObjectURL(blob);
@@ -46,17 +54,9 @@ function downloadHtml(filename: string, html: string) {
   URL.revokeObjectURL(url);
 }
 
-function parseTime(value?: string) {
-  return new Date((value || "").replace(" ", "T")).getTime() || 0;
-}
-
-function sortByTimeDesc<T extends { time?: string; publishTime?: string }>(items: T[]) {
-  return [...items].sort((a, b) => parseTime(b.time || b.publishTime) - parseTime(a.time || a.publishTime)) as T[];
-}
-
 function normalizeTaskRow(item: any): BacktestTaskRow {
   return {
-    time: String(item.createTime ?? item.task?.createTime ?? ""),
+    time: String(item.updateTime ?? item.createTime ?? item.task?.updateTime ?? ""),
     taskId: String(item.backtestTaskId ?? item.taskId ?? ""),
     strategyName: String(item.strategyName ?? ""),
     strategyVersion: String(item.strategyVersion ?? ""),
@@ -84,17 +84,11 @@ function normalizePublishRecordRow(item: any): PublishRecordRow {
   };
 }
 
-function statusClass(status: string) {
-  const upper = status.toUpperCase();
-  if (upper.includes("FAIL")) {
-    return "red";
-  }
-  if (upper.includes("RUN")) {
-    return "blue";
-  }
-  if (upper.includes("PEND") || upper.includes("SUSPEND")) {
-    return "orange";
-  }
+function statusClass(code: string) {
+  const upper = String(code || "").toUpperCase();
+  if (upper.includes("FAIL")) return "red";
+  if (upper.includes("RUN")) return "blue";
+  if (upper.includes("SUSPEND") || upper.includes("PEND") || upper.includes("QUEUE")) return "orange";
   return "green";
 }
 
@@ -103,17 +97,18 @@ export function WorkbenchBacktestPage() {
   const [tasks, setTasks] = useState<BacktestTaskRow[]>([]);
   const [records, setRecords] = useState<PublishRecordRow[]>([]);
   const [symbols, setSymbols] = useState<string[]>([]);
-  const [reportTitle, setReportTitle] = useState("");
-  const [reportHtml, setReportHtml] = useState("");
-  const [reportLoading, setReportLoading] = useState(false);
-  const [noticeTitle, setNoticeTitle] = useState("");
-  const [noticeContent, setNoticeContent] = useState("");
   const [beginDate, setBeginDate] = useState("2026-04-01");
   const [endDate, setEndDate] = useState("2026-05-11");
   const [text, setText] = useState("15m");
   const [symbol, setSymbol] = useState("");
   const [strategyName, setStrategyName] = useState("");
   const [strategyVersion, setStrategyVersion] = useState("");
+
+  const [reportTitle, setReportTitle] = useState("");
+  const [reportHtml, setReportHtml] = useState("");
+  const [reportLoading, setReportLoading] = useState(false);
+  const [noticeTitle, setNoticeTitle] = useState("");
+  const [noticeContent, setNoticeContent] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -185,9 +180,11 @@ export function WorkbenchBacktestPage() {
     const total = tasks.length;
     const success = tasks.filter((item) => item.statusCode.toUpperCase().includes("SUCCESS")).length;
     const running = tasks.filter((item) => item.statusCode.toUpperCase().includes("RUN")).length;
+    const suspended = tasks.filter((item) => item.statusCode.toUpperCase().includes("SUSPEND")).length;
     return [
       { label: "今天的回测任务", value: String(total), hint: "按提交时间倒序展示" },
       { label: "回测成功", value: String(success), hint: "可以直接查看报告" },
+      { label: "已挂起", value: String(suspended), hint: "样本窗口不足等任务会显示在这里" },
       { label: "发布成功", value: String(records.length), hint: "今天已经发布到实盘的记录" },
       { label: "运行中", value: String(running), hint: "等待任务处理完成" },
     ];
@@ -196,6 +193,17 @@ export function WorkbenchBacktestPage() {
   function openNotice(title: string, content: string) {
     setNoticeTitle(title);
     setNoticeContent(content);
+  }
+
+  function closeNotice() {
+    setNoticeTitle("");
+    setNoticeContent("");
+  }
+
+  function closeReport() {
+    setReportTitle("");
+    setReportHtml("");
+    setReportLoading(false);
   }
 
   async function openTaskReport(taskId: string) {
@@ -207,31 +215,10 @@ export function WorkbenchBacktestPage() {
       const html = String(data?.htmlContent ?? "");
       setReportHtml(html);
       if (!html) {
-        openNotice("提示", "当前任务还没有可以展示的回测报告。");
+        openNotice("提示", "当前任务还没有可展示的回测报告。");
       }
     } catch (error: any) {
       openNotice("提示", `回测报告获取失败：${error?.message || "unknown error"}`);
-    } finally {
-      setReportLoading(false);
-    }
-  }
-
-  async function openPublishReport(row: PublishRecordRow) {
-    setReportTitle(`发布对应报告 - ${row.strategyName} ${row.version}`);
-    setReportHtml("");
-    setReportLoading(true);
-    try {
-      const data = await fetchBacktestReport({
-        strategyName: row.strategyName,
-        strategyVersion: row.version,
-      });
-      const html = String(data?.htmlContent ?? "");
-      setReportHtml(html);
-      if (!html) {
-        openNotice("提示", "当前发布记录还没有可以展示的回测报告。");
-      }
-    } catch (error: any) {
-      openNotice("提示", `报告获取失败：${error?.message || "unknown error"}`);
     } finally {
       setReportLoading(false);
     }
@@ -242,7 +229,7 @@ export function WorkbenchBacktestPage() {
       const data = await fetchBacktestReport({ backtestTaskId: taskId });
       const html = String(data?.htmlContent ?? "");
       if (!html) {
-        openNotice("提示", "当前任务还没有可以下载的回测报告。");
+        openNotice("提示", "当前任务还没有可下载的回测报告。");
         return;
       }
       downloadHtml(`${taskId}.html`, html);
@@ -251,50 +238,60 @@ export function WorkbenchBacktestPage() {
     }
   }
 
+  async function openPublishReport(row: PublishRecordRow) {
+    setReportTitle(`发布对应报告 - ${row.strategyName} ${row.version}`);
+    setReportHtml("");
+    setReportLoading(true);
+    try {
+      const data = await fetchBacktestReport({ strategyName: row.strategyName, strategyVersion: row.version });
+      const html = String(data?.htmlContent ?? "");
+      setReportHtml(html);
+      if (!html) {
+        openNotice("提示", "当前发布记录还没有可展示的回测报告。");
+      }
+    } catch (error: any) {
+      openNotice("提示", `报告获取失败：${error?.message || "unknown error"}`);
+    } finally {
+      setReportLoading(false);
+    }
+  }
+
   async function downloadPublishReport(row: PublishRecordRow) {
     try {
-      const data = await fetchBacktestReport({
-        strategyName: row.strategyName,
-        strategyVersion: row.version,
-      });
+      const data = await fetchBacktestReport({ strategyName: row.strategyName, strategyVersion: row.version });
       const html = String(data?.htmlContent ?? "");
       if (!html) {
-        openNotice("提示", "当前发布记录还没有可以下载的回测报告。");
+        openNotice("提示", "当前发布记录还没有可下载的回测报告。");
         return;
       }
-      downloadHtml(`${row.strategyName}-${row.version}.html`, html);
+      downloadHtml(`${row.strategyName}_${row.version}.html`, html);
     } catch (error: any) {
       openNotice("提示", `报告下载失败：${error?.message || "unknown error"}`);
     }
   }
 
-  async function handleCreate() {
-    if (!strategyName || !strategyVersion || !symbol) {
-      openNotice("提示", "请先选择策略名称、版本和交易品种。");
-      return;
-    }
+  async function handleCreateBacktest() {
     try {
-      await createBacktest({ strategyName, strategyVersion, symbol, text, beginDate, endDate });
-      openNotice("成功", "回测任务已提交。");
+      const data = await createBacktest({
+        strategyName,
+        strategyVersion,
+        symbol,
+        text,
+        beginDate,
+        endDate,
+      });
+      openNotice("回测任务已创建", `任务号：${data?.backtestTaskId || data?.taskId || "-"}`);
+      const latest = await fetchBacktestList({ date: today, limit: 50 });
+      const items = Array.isArray(latest?.items) ? latest.items : [];
+      setTasks(sortByTimeDesc(items.map(normalizeTaskRow)));
     } catch (error: any) {
-      openNotice("失败", `回测任务创建失败：${error?.message || "unknown error"}`);
+      openNotice("回测创建失败", error?.message || "unknown error");
     }
-  }
-
-  function closeReportModal() {
-    setReportTitle("");
-    setReportHtml("");
-    setReportLoading(false);
-  }
-
-  function closeNoticeModal() {
-    setNoticeTitle("");
-    setNoticeContent("");
   }
 
   return (
     <section className="section active">
-      <div className="grid">
+      <div className="grid system-metrics-grid">
         {metrics.map((metric) => (
           <div key={metric.label} className="metric">
             <div className="label">{metric.label}</div>
@@ -305,220 +302,175 @@ export function WorkbenchBacktestPage() {
       </div>
 
       <div className="card">
-        <h2>回测条件</h2>
-        <div className="form">
-          <div className="field">
-            <label>开始日期</label>
-            <input type="date" value={beginDate} onChange={(e) => setBeginDate(e.target.value)} />
-          </div>
-          <div className="field">
-            <label>结束日期</label>
-            <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
-          </div>
-          <div className="field">
-            <label>K 线频率</label>
-            <select value={text} onChange={(e) => setText(e.target.value)}>
+        <h2>开始回测</h2>
+        <div className="form-grid">
+          <label className="field">
+            <span>策略名称</span>
+            <select value={strategyName} onChange={(event) => setStrategyName(event.target.value)}>
+              {strategyOptions.map((item) => (
+                <option key={item} value={item}>{item}</option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span>策略版本</span>
+            <select value={strategyVersion} onChange={(event) => setStrategyVersion(event.target.value)}>
+              {versionOptions.map((item) => (
+                <option key={item} value={item}>{item}</option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span>交易品种</span>
+            <select value={symbol} onChange={(event) => setSymbol(event.target.value)}>
+              {symbols.map((item) => (
+                <option key={item} value={item}>{item}</option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span>周期</span>
+            <select value={text} onChange={(event) => setText(event.target.value)}>
               <option value="15m">15m</option>
-              <option value="5m">5m</option>
+              <option value="30m">30m</option>
               <option value="1h">1h</option>
+              <option value="4h">4h</option>
             </select>
-          </div>
-          <div className="field">
-            <label>交易品种</label>
-            <select value={symbol} onChange={(e) => setSymbol(e.target.value)} disabled={symbols.length <= 0}>
-              {symbols.length > 0 ? (
-                symbols.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))
-              ) : (
-                <option value="">暂无可用品种</option>
-              )}
-            </select>
-          </div>
-          <div className="field">
-            <label>策略名称</label>
-            <select value={strategyName} onChange={(e) => setStrategyName(e.target.value)} disabled={strategyOptions.length <= 0}>
-              {strategyOptions.length > 0 ? (
-                strategyOptions.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))
-              ) : (
-                <option value="">暂无回测策略</option>
-              )}
-            </select>
-          </div>
-          <div className="field">
-            <label>策略版本</label>
-            <select value={strategyVersion} onChange={(e) => setStrategyVersion(e.target.value)} disabled={versionOptions.length <= 0}>
-              {versionOptions.length > 0 ? (
-                versionOptions.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))
-              ) : (
-                <option value="">暂无版本</option>
-              )}
-            </select>
-          </div>
+          </label>
+          <label className="field">
+            <span>开始日期</span>
+            <input type="date" value={beginDate} onChange={(event) => setBeginDate(event.target.value)} />
+          </label>
+          <label className="field">
+            <span>结束日期</span>
+            <input type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} />
+          </label>
         </div>
         <div className="actions">
-          <button className="btn success" onClick={handleCreate}>开始回测</button>
+          <button className="btn primary" onClick={handleCreateBacktest}>开始回测</button>
         </div>
       </div>
 
-      <div className="card">
-        <div className="tabs">
-          <button type="button" className={`tab ${tab === "tasks" ? "active" : ""}`} onClick={() => setTab("tasks")}>
-            当天提交的回测任务
-          </button>
-          <button type="button" className={`tab ${tab === "publish" ? "active" : ""}`} onClick={() => setTab("publish")}>
-            当天发布实盘成功记录
-          </button>
-        </div>
+      <div className="tabs">
+        <button className={`tab ${tab === "tasks" ? "active" : ""}`} onClick={() => setTab("tasks")}>当天提交的回测任务</button>
+        <button className={`tab ${tab === "publish" ? "active" : ""}`} onClick={() => setTab("publish")}>当天发布实盘成功记录</button>
+      </div>
 
-        {tab === "tasks" ? (
+      {tab === "tasks" ? (
+        <div className="card">
           <div className="table">
             <table>
               <colgroup>
                 <col className="col-l" />
-                <col className="col-xl" />
                 <col className="col-m" />
                 <col className="col-s" />
-                <col className="col-m" />
-                <col className="col-s" />
-                <col className="col-xl" />
                 <col className="col-s" />
                 <col className="col-s" />
                 <col className="col-s" />
-                <col className="col-m" />
                 <col className="col-s" />
+                <col className="col-l" />
+                <col className="col-xs" />
               </colgroup>
               <thead>
                 <tr>
                   <th>提交时间</th>
-                  <th>任务 ID</th>
                   <th>策略名称</th>
                   <th>版本</th>
                   <th>品种</th>
-                  <th>频率</th>
+                  <th>周期</th>
                   <th>状态</th>
-                  <th>总收益</th>
-                  <th>前向评分</th>
                   <th>结果数</th>
-                  <th>查看</th>
-                  <th>下载</th>
+                  <th>说明</th>
+                  <th>操作</th>
                 </tr>
               </thead>
               <tbody>
-                {tasks.length > 0 ? (
-                  tasks.map((row) => (
-                    <tr key={row.taskId}>
-                      <td>{row.time || "-"}</td>
-                      <td>{row.taskId}</td>
-                      <td>{row.strategyName}</td>
-                      <td>{row.strategyVersion}</td>
-                      <td>{row.symbol || "-"}</td>
-                      <td>{row.text || "-"}</td>
-                      <td>
-                        <span className={`tag ${statusClass(row.statusCode)}`}>{row.status}</span>
-                        {row.statusDetail ? <div className="table-subtext">{row.statusDetail}</div> : null}
-                      </td>
-                      <td>{row.totalPnl}</td>
-                      <td>{row.forwardScore}</td>
-                      <td>{row.resultCount}</td>
-                      <td>
-                        <button className="btn light" onClick={() => openTaskReport(row.taskId)}>查看报告</button>
-                      </td>
-                      <td>
+                {tasks.map((row) => (
+                  <tr key={row.taskId}>
+                    <td>{row.time || "-"}</td>
+                    <td title={row.strategyName}>{row.strategyName || "-"}</td>
+                    <td>{row.strategyVersion || "-"}</td>
+                    <td>{row.symbol || "-"}</td>
+                    <td>{row.text || "-"}</td>
+                    <td><span className={`tag ${statusClass(row.statusCode)}`}>{row.status || row.statusCode || "-"}</span></td>
+                    <td>{row.resultCount}</td>
+                    <td className="table-subtext" title={row.statusDetail}>{row.statusDetail || "-"}</td>
+                    <td>
+                      <div className="row-actions">
+                        <button className="btn light" onClick={() => openTaskReport(row.taskId)}>查看</button>
                         <button className="btn light" onClick={() => downloadTaskReport(row.taskId)}>下载</button>
-                      </td>
-                    </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td colSpan={12}>当天暂无回测任务</td>
+                      </div>
+                    </td>
                   </tr>
-                )}
+                ))}
               </tbody>
             </table>
           </div>
-        ) : (
+        </div>
+      ) : (
+        <div className="card">
           <div className="table">
             <table>
               <colgroup>
                 <col className="col-l" />
-                <col className="col-xl" />
                 <col className="col-m" />
                 <col className="col-s" />
-                <col className="col-m" />
+                <col className="col-s" />
                 <col className="col-s" />
                 <col className="col-m" />
-                <col className="col-m" />
-                <col className="col-m" />
-                <col className="col-s" />
+                <col className="col-xs" />
               </colgroup>
               <thead>
                 <tr>
                   <th>发布时间</th>
-                  <th>记录 ID</th>
                   <th>策略名称</th>
                   <th>版本</th>
                   <th>品种</th>
-                  <th>频率</th>
+                  <th>周期</th>
                   <th>来源任务</th>
-                  <th>状态</th>
-                  <th>查看</th>
-                  <th>下载</th>
+                  <th>操作</th>
                 </tr>
               </thead>
               <tbody>
-                {records.length > 0 ? (
-                  records.map((row) => (
-                    <tr key={row.publishId}>
-                      <td>{row.publishTime || "-"}</td>
-                      <td>{row.publishId}</td>
-                      <td>{row.strategyName}</td>
-                      <td>{row.version}</td>
-                      <td>{row.symbol}</td>
-                      <td>{row.text}</td>
-                      <td>{row.sourceTask}</td>
-                      <td><span className={`tag ${statusClass(row.status)}`}>{row.status}</span></td>
-                      <td>
-                        <button className="btn light" onClick={() => openPublishReport(row)}>查看报告</button>
-                      </td>
-                      <td>
+                {records.map((row) => (
+                  <tr key={row.publishId || `${row.strategyName}-${row.version}-${row.publishTime}`}>
+                    <td>{row.publishTime || "-"}</td>
+                    <td title={row.strategyName}>{row.strategyName || "-"}</td>
+                    <td>{row.version || "-"}</td>
+                    <td>{row.symbol || "-"}</td>
+                    <td>{row.text || "-"}</td>
+                    <td title={row.sourceTask}>{row.sourceTask || "-"}</td>
+                    <td>
+                      <div className="row-actions">
+                        <button className="btn light" onClick={() => openPublishReport(row)}>查看</button>
                         <button className="btn light" onClick={() => downloadPublishReport(row)}>下载</button>
-                      </td>
-                    </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td colSpan={10}>当天暂无发布记录</td>
+                      </div>
+                    </td>
                   </tr>
-                )}
+                ))}
               </tbody>
             </table>
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
-      <WorkbenchModal open={Boolean(reportTitle)} title={reportTitle} width="xlarge" onClose={closeReportModal}>
+      <WorkbenchModal
+        open={Boolean(reportTitle)}
+        title={reportTitle}
+        width="xlarge"
+        onClose={closeReport}
+      >
         {reportLoading ? (
-          <div className="reason">报告加载中...</div>
+          <div className="report-loading">正在加载报告...</div>
         ) : reportHtml ? (
           <iframe title={reportTitle} className="report-frame" srcDoc={reportHtml} />
         ) : (
-          <div className="reason">暂无可展示的报告内容。</div>
+          <div className="report-empty">当前还没有可展示的报告。</div>
         )}
       </WorkbenchModal>
 
-      <WorkbenchModal open={Boolean(noticeTitle)} title={noticeTitle} width="medium" onClose={closeNoticeModal}>
-        <div className="reason" style={{ marginTop: 0 }}>{noticeContent}</div>
+      <WorkbenchModal open={Boolean(noticeTitle)} title={noticeTitle} width="medium" onClose={closeNotice}>
+        <pre className="code-block">{noticeContent}</pre>
       </WorkbenchModal>
     </section>
   );

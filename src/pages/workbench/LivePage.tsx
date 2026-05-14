@@ -15,8 +15,10 @@ type SelectionRow = {
   structure: string;
   confirmation: string;
   risk: string;
+  sceneTime: string;
   strategyName: string;
   strategyVersion: string;
+  selectionTime: string;
   decision: string;
   reason: string;
   todaySignalCount: string;
@@ -55,31 +57,17 @@ type LiveLlmOverview = {
 };
 
 function humanDecision(value: string) {
-  if (!value) {
-    return "-";
-  }
-  if (value === "NO_TRADE") {
-    return "暂不交易";
-  }
-  if (value === "WATCH") {
-    return "继续观察";
-  }
-  if (value === "SELECT") {
-    return "已选中";
-  }
+  if (!value) return "-";
+  if (value === "NO_TRADE") return "暂不交易";
+  if (value === "WATCH") return "继续观察";
+  if (value === "SELECT") return "已选中";
   return value;
 }
 
 function humanStatus(value: string) {
-  if (!value) {
-    return "-";
-  }
-  if (value === "ACTIVE") {
-    return "已上线";
-  }
-  if (value === "OFFLINE") {
-    return "已下线";
-  }
+  if (!value) return "-";
+  if (value === "ACTIVE") return "已上线";
+  if (value === "OFFLINE") return "已下线";
   return value;
 }
 
@@ -87,11 +75,18 @@ function textOrDash(value?: string) {
   return value && value.trim() ? value : "-";
 }
 
+function formatCompactNumber(value?: string) {
+  const num = Number(value ?? 0);
+  if (!Number.isFinite(num)) return "-";
+  if (Number.isInteger(num)) return String(num);
+  return num.toFixed(6).replace(/\.?0+$/, "");
+}
+
 export function WorkbenchLivePage() {
   const [selections, setSelections] = useState<SelectionRow[]>([]);
   const [liveRows, setLiveRows] = useState<LiveStrategyRow[]>([]);
   const [llmOverview, setLlmOverview] = useState<LiveLlmOverview | null>(null);
-  const [message, setMessage] = useState("这里展示当前订阅品种的场景判断、策略建议和今日表现。");
+  const [message, setMessage] = useState("");
   const [detailTitle, setDetailTitle] = useState("");
   const [detailContent, setDetailContent] = useState("");
   const [detailLoading, setDetailLoading] = useState(false);
@@ -108,14 +103,16 @@ export function WorkbenchLivePage() {
             structure: String(item.sceneAnalysis?.h1Structure ?? item.sceneAnalysis?.structure ?? "-"),
             confirmation: String(item.sceneAnalysis?.m15Confirmation ?? item.sceneAnalysis?.confidence ?? "-"),
             risk: String(item.sceneAnalysis?.riskLevel ?? item.sceneAnalysis?.risk ?? "-"),
+            sceneTime: String(item.sceneAnalysis?.runTime ?? ""),
             strategyName: String(item.selection?.strategyName ?? ""),
             strategyVersion: String(item.selection?.strategyVersion ?? ""),
+            selectionTime: String(item.selection?.selectionTime ?? ""),
             decision: String(item.selection?.decision ?? ""),
             reason: String(item.selection?.reason ?? item.sceneAnalysis?.reason ?? ""),
             todaySignalCount: String(item.todaySignalCount ?? "-"),
             todayOrderCount: String(item.todayOrderCount ?? "-"),
             todayTradeCount: String(item.todayTradeCount ?? "-"),
-            todayPnl: String(item.todayPnl ?? "-"),
+            todayPnl: formatCompactNumber(String(item.todayPnl ?? "0")),
           })),
         );
         if (data?.llmOverview) {
@@ -151,7 +148,7 @@ export function WorkbenchLivePage() {
             todaySignalCount: item.todaySignalCount != null ? String(item.todaySignalCount) : "-",
             todayOrderCount: item.todayOrderCount != null ? String(item.todayOrderCount) : "-",
             todayTradeCount: item.todayTradeCount != null ? String(item.todayTradeCount) : "-",
-            todayPnl: item.todayPnl != null ? String(item.todayPnl) : "-",
+            todayPnl: item.todayPnl != null ? formatCompactNumber(String(item.todayPnl)) : "-",
             latestSignalTime: String(item.latestSignalTime ?? ""),
             latestSignalAction: String(item.latestSignalAction ?? ""),
             latestSignalSummary: String(item.latestSignalSummary ?? ""),
@@ -251,8 +248,7 @@ export function WorkbenchLivePage() {
     <section className="section active">
       <div className="card">
         <h2>当前实盘选择</h2>
-        <p className="desc">这里展示每个订阅品种当前的场景判断、策略建议和今日表现。</p>
-        <div className="guide">{message}</div>
+        {message ? <div className="guide">{message}</div> : null}
 
         <div className="llm-status-grid">
           <div className="llm-note">
@@ -307,6 +303,10 @@ export function WorkbenchLivePage() {
                     <span>确认</span>
                     <b>{textOrDash(row.confirmation)}</b>
                   </div>
+                  <div className="kv">
+                    <span>时间</span>
+                    <b>{textOrDash(row.sceneTime)}</b>
+                  </div>
                   <div className="actions compact">
                     <button className="btn light" onClick={() => openSelectionDetail(row.symbol, row.text, "scene")}>
                       查看内容
@@ -327,6 +327,10 @@ export function WorkbenchLivePage() {
                   <div className="kv">
                     <span>风险</span>
                     <b>{textOrDash(row.risk)}</b>
+                  </div>
+                  <div className="kv">
+                    <span>时间</span>
+                    <b>{textOrDash(row.selectionTime)}</b>
                   </div>
                   <div className="actions compact">
                     <button className="btn light" onClick={() => openSelectionDetail(row.symbol, row.text, "selection")}>
@@ -367,7 +371,6 @@ export function WorkbenchLivePage() {
 
       <div className="card">
         <h2>当前运行实盘策略</h2>
-        <p className="desc">这里直接展示当前已上线和已下线的策略记录，并补充今天的运行摘要。</p>
         <div className="table">
           <table>
             <thead>

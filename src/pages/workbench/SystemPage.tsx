@@ -1,9 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+﻿import { useEffect, useMemo, useState } from "react";
 import { WorkbenchModal } from "../../components/WorkbenchModal";
 import { fetchSystemErrorDetail, fetchSystemErrorList, fetchSystemOverview } from "../../lib/workbenchApi";
-
-const today = new Date().toISOString().slice(0, 10);
-const pageSize = 20;
 
 type ErrorRow = {
   index?: number;
@@ -17,6 +14,20 @@ type ErrorRow = {
   file?: string;
   tags?: string[];
 };
+
+const today = new Date().toISOString().slice(0, 10);
+const pageSize = 20;
+
+function formatCompactNumber(value: unknown) {
+  const num = Number(value ?? 0);
+  if (!Number.isFinite(num)) {
+    return "0";
+  }
+  if (Number.isInteger(num)) {
+    return String(num);
+  }
+  return num.toFixed(6).replace(/\.?0+$/, "");
+}
 
 function formatModuleName(name: string) {
   const map: Record<string, string> = {
@@ -34,18 +45,32 @@ function formatModuleName(name: string) {
   return map[name] ?? name;
 }
 
+function normalizeStatus(status: string) {
+  const text = String(status || "");
+  if (!text) return { text: "-", cls: "orange" };
+  if (text.includes("正常") || text.includes("已启用")) return { text, cls: "green" };
+  if (text.includes("运行中")) return { text, cls: "blue" };
+  if (text.includes("关注") || text.includes("待检查") || text.includes("待接入")) return { text, cls: "orange" };
+  return { text, cls: "red" };
+}
+
 function buildModuleRows(data: any) {
   if (Array.isArray(data?.moduleRows) && data.moduleRows.length > 0) {
+    const overview = data?.overview ?? {};
     return data.moduleRows.map((row: any) => ({
       module: String(row?.module ?? "-"),
       status: String(row?.status ?? "-"),
-      detail: String(row?.detail ?? "-"),
+      detail:
+        String(row?.module ?? "") === "live"
+          ? `当前运行 ${overview.activeLiveTotal ?? 0}，今日信号 ${overview.runtimeSignalTotal ?? 0}，订单 ${overview.runtimeOrderTotal ?? 0}，成交 ${overview.runtimeTradeTotal ?? 0}，盈亏 ${formatCompactNumber(overview.runtimePnlTotal)}`
+          : String(row?.detail ?? "-"),
     }));
   }
 
   const overview = data?.overview ?? {};
   const generation = data?.generation ?? {};
   const backtest = data?.backtest ?? {};
+  const llmOverview = data?.llmOverview ?? {};
   const latestDailyReport = data?.latestDailyReport ?? {};
 
   return [
@@ -56,25 +81,23 @@ function buildModuleRows(data: any) {
     },
     {
       module: "llm",
-      status: String(data?.llmOverview?.status ?? "待接入") === "NORMAL" ? "正常" : String(data?.llmOverview?.status ?? "待接入"),
-      detail: data?.llmOverview
-        ? `策略生成 ${data.llmOverview.strategyGenerationCount ?? 0}，场景选择 ${data.llmOverview.sceneSelectionCount ?? 0}，策略选择 ${data.llmOverview.strategySelectionCount ?? 0}`
-        : "当前还没有接入单独的大模型调用统计。",
+      status: String(llmOverview.status ?? "NORMAL") === "ATTENTION" ? "关注" : "正常",
+      detail: `今日调用 ${llmOverview.todayCallTotal ?? 0}，策略生成 ${llmOverview.strategyGenerationCount ?? 0}，场景选择 ${llmOverview.sceneSelectionCount ?? 0}，策略选择 ${llmOverview.strategySelectionCount ?? 0}`,
     },
     {
       module: "backtest",
-      status: Number(backtest.running ?? 0) > 0 ? "运行中" : "正常",
-      detail: `今日任务 ${backtest.total ?? 0}，运行中 ${backtest.running ?? 0}，失败 ${backtest.failed ?? 0}`,
+      status: Number(backtest.running ?? 0) > 0 || Number(backtest.suspended ?? 0) > 0 ? "运行中" : "正常",
+      detail: `今日任务 ${backtest.total ?? 0}，运行中 ${backtest.running ?? 0}，挂起 ${backtest.suspended ?? 0}，失败 ${backtest.failed ?? 0}`,
     },
     {
       module: "live",
       status: Number(overview.activeLiveTotal ?? 0) > 0 ? "正常" : "待检查",
-      detail: `当前运行 ${overview.activeLiveTotal ?? 0}，今日信号 ${overview.runtimeSignalTotal ?? 0}，订单 ${overview.runtimeOrderTotal ?? 0}，成交 ${overview.runtimeTradeTotal ?? 0}，盈亏 ${overview.runtimePnlTotal ?? 0}`,
+      detail: `当前运行 ${overview.activeLiveTotal ?? 0}，今日信号 ${overview.runtimeSignalTotal ?? 0}，订单 ${overview.runtimeOrderTotal ?? 0}，成交 ${overview.runtimeTradeTotal ?? 0}，盈亏 ${formatCompactNumber(overview.runtimePnlTotal)}`,
     },
     {
       module: "report",
       status: latestDailyReport?.htmlExists ? "正常" : "待检查",
-      detail: latestDailyReport?.reportDate ? `最新日报 ${latestDailyReport.reportDate} 已生成` : "今天还没有可查看的日报。",
+      detail: latestDailyReport?.reportDate ? `最新日报日期：${latestDailyReport.reportDate}` : "今天还没有可查看的日报。",
     },
     {
       module: "mdsvr",
@@ -87,13 +110,13 @@ function buildModuleRows(data: any) {
 export function WorkbenchSystemPage() {
   const [overview, setOverview] = useState<any>(null);
   const [errors, setErrors] = useState<ErrorRow[]>([]);
-  const [message, setMessage] = useState("这里展示今天的系统概况、模块运行状态和错误日志。");
   const [currentPage, setCurrentPage] = useState(1);
   const [pageCount, setPageCount] = useState(0);
   const [total, setTotal] = useState(0);
   const [detailTitle, setDetailTitle] = useState("");
   const [detailContent, setDetailContent] = useState("");
   const [detailLoading, setDetailLoading] = useState(false);
+  const [message, setMessage] = useState("");
 
   useEffect(() => {
     fetchSystemOverview({ date: today })
@@ -122,14 +145,10 @@ export function WorkbenchSystemPage() {
       {
         label: "今日信号",
         value: String(info.runtimeSignalTotal ?? 0),
-        hint: `订单 ${info.runtimeOrderTotal ?? 0} / 成交 ${info.runtimeTradeTotal ?? 0}`,
+        hint: `订单 ${info.runtimeOrderTotal ?? 0} / 成交 ${info.runtimeTradeTotal ?? 0} / 盈亏 ${formatCompactNumber(info.runtimePnlTotal)}`,
       },
-      {
-        label: "大模型调用",
-        value: String(llmOverview.todayCallTotal ?? 0),
-        hint: `策略生成 ${llmOverview.strategyGenerationCount ?? 0} / 场景选择 ${llmOverview.sceneSelectionCount ?? 0} / 策略选择 ${llmOverview.strategySelectionCount ?? 0}`,
-      },
-      { label: "今日异常", value: String(info.errorCount ?? info.errorTotal ?? 0), hint: "来自今天的错误日志统计" },
+      { label: "大模型调用", value: String(llmOverview.todayCallTotal ?? 0), hint: `策略生成 ${llmOverview.strategyGenerationCount ?? 0} / 场景选择 ${llmOverview.sceneSelectionCount ?? 0} / 策略选择 ${llmOverview.strategySelectionCount ?? 0}` },
+      { label: "今日异常", value: String(info.errorCount ?? info.errorTotal ?? 0), hint: "来自今天的错误与告警统计" },
     ];
   }, [overview]);
 
@@ -144,11 +163,11 @@ export function WorkbenchSystemPage() {
       },
       {
         title: "回测验证",
-        values: [`今日任务：${backtest.total ?? 0}`, `运行中：${backtest.running ?? 0}`, `失败：${backtest.failed ?? 0}`],
+        values: [`今日任务：${backtest.total ?? 0}`, `运行中：${backtest.running ?? 0}`, `挂起：${backtest.suspended ?? 0}`, `失败：${backtest.failed ?? 0}`],
       },
       {
         title: "实盘运行",
-        values: [`当前运行：${info.activeLiveTotal ?? 0}`, `订单：${info.runtimeOrderTotal ?? 0}`, `成交：${info.runtimeTradeTotal ?? 0}`, `盈亏：${info.runtimePnlTotal ?? 0}`],
+        values: [`当前运行：${info.activeLiveTotal ?? 0}`],
       },
     ];
   }, [overview]);
@@ -160,11 +179,7 @@ export function WorkbenchSystemPage() {
     setDetailContent("");
     setDetailLoading(true);
     try {
-      const data = await fetchSystemErrorDetail({
-        date: today,
-        service: row.service,
-        index: row.index ?? fallbackIndex,
-      });
+      const data = await fetchSystemErrorDetail({ date: today, service: row.service, index: row.index ?? fallbackIndex });
       const item = data?.item ?? {};
       const payload = {
         时间: item.time ?? row.time ?? "-",
@@ -208,9 +223,7 @@ export function WorkbenchSystemPage() {
             <h3 className="box-title">{card.title}</h3>
             <div className="quick">
               {card.values.map((value) => (
-                <span key={value} className="tag blue">
-                  {value}
-                </span>
+                <span key={value} className="tag blue">{value}</span>
               ))}
             </div>
           </div>
@@ -219,7 +232,7 @@ export function WorkbenchSystemPage() {
 
       <div className="card">
         <h2>系统运行情况</h2>
-        <p className="desc">{message}</p>
+        {message ? <p className="desc">{message}</p> : null}
         <div className="table">
           <table>
             <colgroup>
@@ -235,114 +248,63 @@ export function WorkbenchSystemPage() {
               </tr>
             </thead>
             <tbody>
-              {moduleRows.map((row: any) => (
-                <tr key={row.module}>
-                  <td>{formatModuleName(row.module)}</td>
-                  <td>
-                    <span
-                      className={`tag ${
-                        String(row.status).includes("正常")
-                          ? "green"
-                          : String(row.status).includes("运行")
-                            ? "blue"
-                            : "orange"
-                      }`}
-                    >
-                      {row.status}
-                    </span>
-                  </td>
-                  <td>{row.detail}</td>
-                </tr>
-              ))}
+              {moduleRows.map((row: any) => {
+                const normalized = normalizeStatus(row.status);
+                return (
+                  <tr key={row.module}>
+                    <td>{formatModuleName(row.module)}</td>
+                    <td><span className={`tag ${normalized.cls}`}>{normalized.text}</span></td>
+                    <td>{row.detail}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
       </div>
 
       <div className="card">
-        <div className="section-head">
-          <div>
-            <h2>错误日志</h2>
-            <p className="desc">按时间倒序展示今天的错误日志，每页 20 条。</p>
-          </div>
-          <div className="quick">
-            <span className="tag orange">共 {total} 条</span>
-            <span className="tag blue">第 {currentPage} / {Math.max(pageCount, 1)} 页</span>
-          </div>
-        </div>
+        <h2>错误日志</h2>
         <div className="table">
           <table>
             <colgroup>
-              <col className="col-l" />
-              <col className="col-s" />
               <col className="col-m" />
-              <col className="col-xl" />
               <col className="col-s" />
+              <col className="col-s" />
+              <col className="col-xl" />
+              <col className="col-xs" />
             </colgroup>
             <thead>
               <tr>
                 <th>时间</th>
                 <th>级别</th>
-                <th>模块</th>
-                <th>问题摘要</th>
+                <th>服务</th>
+                <th>摘要</th>
                 <th>操作</th>
               </tr>
             </thead>
             <tbody>
-              {errors.length > 0 ? (
-                errors.map((row, idx) => (
-                  <tr key={`${row.service}-${row.time}-${idx}`}>
-                    <td>{row.time || "-"}</td>
-                    <td>
-                      <span className={`tag ${String(row.level).toUpperCase() === "ERROR" ? "red" : "orange"}`}>
-                        {row.level || "-"}
-                      </span>
-                    </td>
-                    <td>{formatModuleName(String(row.module ?? row.service ?? "-"))}</td>
-                    <td>{row.summary || row.detail || "-"}</td>
-                    <td>
-                      <button className="btn light" onClick={() => openErrorDetail(row, row.index ?? idx)}>
-                        查看
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              ) : (
-                <tr>
-                  <td colSpan={5}>今天还没有可展示的错误日志</td>
+              {errors.map((row, index) => (
+                <tr key={`${row.service}-${row.time}-${index}`}>
+                  <td>{row.time || "-"}</td>
+                  <td><span className={`tag ${String(row.level).toUpperCase() === "ERROR" ? "red" : "orange"}`}>{row.level || "-"}</span></td>
+                  <td>{row.service || "-"}</td>
+                  <td className="table-subtext" title={row.summary}>{row.summary || "-"}</td>
+                  <td><button className="btn light" onClick={() => openErrorDetail(row, index)}>查看</button></td>
                 </tr>
-              )}
+              ))}
             </tbody>
           </table>
         </div>
-        <div className="pagination-bar">
-          <div className="pagination-summary">每页 20 条，按时间倒序显示。</div>
-          <div className="pagination-actions">
-            <button className="btn light" disabled={currentPage <= 1} onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}>
-              上一页
-            </button>
-            <span className="pagination-page">
-              第 {currentPage} / {Math.max(pageCount, 1)} 页
-            </span>
-            <button
-              className="btn light"
-              disabled={pageCount <= 0 || currentPage >= pageCount}
-              onClick={() => setCurrentPage((page) => Math.min(Math.max(pageCount, 1), page + 1))}
-            >
-              下一页
-            </button>
-          </div>
+        <div className="pagination">
+          <button className="btn light" disabled={currentPage <= 1} onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}>上一页</button>
+          <span className="pagination-text">第 {currentPage} / {Math.max(pageCount, 1)} 页，共 {total} 条</span>
+          <button className="btn light" disabled={pageCount > 0 ? currentPage >= pageCount : errors.length < pageSize} onClick={() => setCurrentPage((page) => page + 1)}>下一页</button>
         </div>
       </div>
 
       <WorkbenchModal open={Boolean(detailTitle)} title={detailTitle} width="large" onClose={closeModal}>
-        {detailLoading ? (
-          <div className="reason">内容加载中...</div>
-        ) : (
-          <pre className="reason" style={{ whiteSpace: "pre-wrap", marginTop: 0 }}>
-            {detailContent}
-          </pre>
-        )}
+        {detailLoading ? <div className="report-loading">正在加载详情...</div> : <pre className="code-block">{detailContent}</pre>}
       </WorkbenchModal>
     </section>
   );
