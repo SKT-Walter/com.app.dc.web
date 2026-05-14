@@ -32,7 +32,7 @@ export function LoginPage() {
           <div className="login-logo">Q</div>
           <h1>量化策略工作台</h1>
         </div>
-        <form onSubmit={onSubmit}>
+        <form className="login-form" onSubmit={onSubmit}>
           <div className="field">
             <label>账号</label>
             <input value={username} onChange={(e) => setUsername(e.target.value)} />

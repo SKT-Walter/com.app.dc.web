@@ -93,7 +93,7 @@ function statusClass(status: string) {
     return "blue";
   }
   if (upper.includes("PEND") || upper.includes("SUSPEND")) {
-    return "amber";
+    return "orange";
   }
   return "green";
 }

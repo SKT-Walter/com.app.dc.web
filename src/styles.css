@@ -90,8 +90,15 @@ textarea {
   text-align: center;
 }
 
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
 .login .field {
   text-align: left;
+  margin: 0;
 }
 
 .login-logo {
