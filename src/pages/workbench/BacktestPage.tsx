@@ -598,20 +598,20 @@ export function WorkbenchBacktestPage() {
 
       <div className="tabs">
         <button className={`tab ${tab === "tasks" ? "active" : ""}`} onClick={() => setTab("tasks")}>
-          当天提交的回测任务
+          回测任务 | 今日
         </button>
         <button className={`tab ${tab === "historyTasks" ? "active" : ""}`} onClick={() => setTab("historyTasks")}>
-          历史提交的回测任务
+          回测任务 | 历史
         </button>
         <button className={`tab ${tab === "publish" ? "active" : ""}`} onClick={() => setTab("publish")}>
-          当天发布实盘成功记录
+          发布记录 | 今日
         </button>
         <button className={`tab ${tab === "historyPublish" ? "active" : ""}`} onClick={() => setTab("historyPublish")}>
-          历史发布实盘成功记录
+          发布记录 | 历史
         </button>
       </div>
 
-      {tab === "tasks" && <div className="card">{renderTaskTable(tasks, "今天暂无回测任务")}</div>}
+      {tab === "tasks" && <div className="card">{renderTaskTable(tasks, "暂无回测任务")}</div>}
 
       {tab === "historyTasks" && (
         <div className="card">
@@ -650,7 +650,7 @@ export function WorkbenchBacktestPage() {
         </div>
       )}
 
-      {tab === "publish" && <div className="card">{renderPublishTable(records, "今天暂无发布记录")}</div>}
+      {tab === "publish" && <div className="card">{renderPublishTable(records, "暂无发布记录")}</div>}
 
       {tab === "historyPublish" && (
         <div className="card">

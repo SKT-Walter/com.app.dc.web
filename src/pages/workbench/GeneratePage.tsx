@@ -416,12 +416,12 @@ export function WorkbenchGeneratePage() {
 
       <div className="card">
         <div className="tabs">
-          <button type="button" className={`tab ${tab === "today" ? "active" : ""}`} onClick={() => setTab("today")}>当天提交的生成任务</button>
-          <button type="button" className={`tab ${tab === "history" ? "active" : ""}`} onClick={() => setTab("history")}>历史提交的生成任务</button>
+          <button type="button" className={`tab ${tab === "today" ? "active" : ""}`} onClick={() => setTab("today")}>生成任务 | 今日</button>
+          <button type="button" className={`tab ${tab === "history" ? "active" : ""}`} onClick={() => setTab("history")}>生成任务 | 历史</button>
         </div>
 
         {tab === "today" ? (
-          renderRows(todayRows, "当天暂无生成任务")
+          renderRows(todayRows, "暂无生成任务")
         ) : (
           <>
             <div className="form compact-form">

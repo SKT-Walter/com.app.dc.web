@@ -4,7 +4,11 @@ import { fetchSubscribedSymbols, fetchSystemErrorDetail, fetchSystemErrorList, f
 
 type ErrorRow = {
   index?: number;
+  latestIndex?: number;
   time?: string;
+  latestTime?: string;
+  firstTime?: string;
+  count?: number;
   level?: string;
   service?: string;
   module?: string;
@@ -231,7 +235,7 @@ export function WorkbenchSystemPage() {
     setDetailContent("");
     setDetailLoading(true);
     try {
-      const data = await fetchSystemErrorDetail({ date: today, service: row.service, index: row.index ?? fallbackIndex });
+      const data = await fetchSystemErrorDetail({ date: today, service: row.service, index: row.latestIndex ?? row.index ?? fallbackIndex });
       const item = data?.item ?? {};
       const payload = {
         时间: item.time ?? row.time ?? "-",
@@ -239,6 +243,9 @@ export function WorkbenchSystemPage() {
         服务: item.service ?? row.service ?? "-",
         模块: formatModuleName(String(item.module ?? row.module ?? "-")),
         摘要: item.summary ?? row.summary ?? "-",
+        次数: row.count ?? 1,
+        首次时间: row.firstTime ?? row.time ?? "-",
+        最近时间: row.latestTime ?? row.time ?? "-",
         详情: item.detail ?? row.detail ?? "-",
         日志文件: item.file ?? row.file ?? "-",
         标签: item.tags ?? row.tags ?? [],
@@ -325,6 +332,7 @@ export function WorkbenchSystemPage() {
               <col className="col-s" />
               <col className="col-xl" />
               <col className="col-xs" />
+              <col className="col-xs" />
             </colgroup>
             <thead>
               <tr>
@@ -332,16 +340,18 @@ export function WorkbenchSystemPage() {
                 <th>级别</th>
                 <th>服务</th>
                 <th>摘要</th>
+                <th>次数</th>
                 <th>操作</th>
               </tr>
             </thead>
             <tbody>
               {errors.map((row, index) => (
                 <tr key={`${row.service}-${row.time}-${index}`}>
-                  <td>{row.time || "-"}</td>
+                  <td title={row.latestTime || row.time}>{row.latestTime || row.time || "-"}</td>
                   <td><span className={`tag ${String(row.level).toUpperCase() === "ERROR" ? "red" : "orange"}`}>{row.level || "-"}</span></td>
                   <td>{row.service || "-"}</td>
                   <td className="table-subtext" title={row.summary}>{row.summary || "-"}</td>
+                  <td>{row.count ?? 1}</td>
                   <td><button className="btn light" onClick={() => openErrorDetail(row, index)}>查看</button></td>
                 </tr>
               ))}
