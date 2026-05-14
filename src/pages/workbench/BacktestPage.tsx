@@ -16,6 +16,8 @@ type BacktestTaskRow = {
   symbol: string;
   text: string;
   status: string;
+  statusCode: string;
+  statusDetail: string;
   totalPnl: string;
   forwardScore: string;
   resultCount: string;
@@ -61,6 +63,8 @@ function normalizeTaskRow(item: any): BacktestTaskRow {
     symbol: String(item.payloadSummary?.symbol ?? item.payloadSummary?.symbols ?? ""),
     text: String(item.payloadSummary?.text ?? ""),
     status: String(item.status ?? ""),
+    statusCode: String(item.statusCode ?? item.status ?? ""),
+    statusDetail: String(item.statusDetail ?? ""),
     totalPnl: String(item.summary?.totalPnl ?? "-"),
     forwardScore: String(item.summary?.forwardScore ?? "-"),
     resultCount: String(item.summary?.resultCount ?? "-"),
@@ -178,8 +182,8 @@ export function WorkbenchBacktestPage() {
 
   const metrics = useMemo(() => {
     const total = tasks.length;
-    const success = tasks.filter((item) => item.status.toUpperCase().includes("SUCCESS")).length;
-    const running = tasks.filter((item) => item.status.toUpperCase().includes("RUN")).length;
+    const success = tasks.filter((item) => item.statusCode.toUpperCase().includes("SUCCESS")).length;
+    const running = tasks.filter((item) => item.statusCode.toUpperCase().includes("RUN")).length;
     return [
       { label: "今天的回测任务", value: String(total), hint: "按提交时间倒序展示" },
       { label: "回测成功", value: String(success), hint: "可以直接查看报告" },
@@ -399,7 +403,8 @@ export function WorkbenchBacktestPage() {
                       <td>{row.symbol}</td>
                       <td>{row.text}</td>
                       <td>
-                        <span className={`tag ${statusClass(row.status)}`}>{row.status}</span>
+                        <span className={`tag ${statusClass(row.statusCode)}`}>{row.status}</span>
+                        {row.statusDetail ? <div className="table-subtext">{row.statusDetail}</div> : null}
                       </td>
                       <td>{row.totalPnl}</td>
                       <td>{row.forwardScore}</td>

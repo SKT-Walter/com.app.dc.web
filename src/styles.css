@@ -314,6 +314,13 @@ textarea {
   color: var(--purple);
 }
 
+.table-subtext {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #667085;
+}
+
 .section.active {
   display: block;
 }
