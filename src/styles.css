@@ -560,6 +560,10 @@ table {
   table-layout: fixed;
 }
 
+table.resizable-table {
+  min-width: 0;
+}
+
 th,
 td {
   padding: 12px;
@@ -575,6 +579,47 @@ td {
 th {
   background: #f8fafc;
   color: #475467;
+  position: relative;
+  user-select: none;
+}
+
+.th-content {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 20px;
+  padding-right: 10px;
+}
+
+.col-resize-handle {
+  position: absolute;
+  top: -6px;
+  right: -8px;
+  width: 16px;
+  height: calc(100% + 12px);
+  cursor: col-resize;
+  z-index: 2;
+}
+
+.col-resize-handle::after {
+  content: "";
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  left: 7px;
+  width: 2px;
+  border-radius: 999px;
+  background: #d7deea;
+}
+
+.table td[title]:hover,
+.table th:hover {
+  background: #f8fafc;
+}
+
+.table td[title] {
+  cursor: help;
 }
 
 .col-xs { width: 72px; }
@@ -622,7 +667,7 @@ th {
 
 .kv {
   display: grid;
-  grid-template-columns: 106px 1fr;
+  grid-template-columns: 92px minmax(0, 1fr);
   gap: 8px;
   font-size: 13px;
   margin: 9px 0;
@@ -634,6 +679,8 @@ th {
 
 .kv b {
   font-weight: 950;
+  word-break: break-word;
+  white-space: normal;
 }
 
 .reason {

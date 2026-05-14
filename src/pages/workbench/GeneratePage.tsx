@@ -63,6 +63,15 @@ function normalizeRow(item: any): GenerationRow {
   };
 }
 
+function humanScene(value: string) {
+  const scene = String(value ?? "").trim().toLowerCase();
+  if (!scene) return "-";
+  if (scene === "trend") return "趋势";
+  if (scene === "range") return "震荡";
+  if (scene === "channel") return "通道";
+  return value;
+}
+
 function PaginationBar({
   pagination,
   onPrev,
@@ -325,7 +334,7 @@ export function WorkbenchGeneratePage() {
                 <td>{row.submitTime || "-"}</td>
                 <td>{row.taskId}</td>
                 <td>{row.strategyName}</td>
-                <td>{row.scene}</td>
+                <td>{humanScene(row.scene)}</td>
                 <td>{row.text}</td>
                 <td>{row.symbol}</td>
                 <td><span className={`tag ${statusClass(row.status)}`}>{row.provider || "-"}</span></td>

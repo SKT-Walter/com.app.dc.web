@@ -1,6 +1,6 @@
 ﻿import { useEffect, useMemo, useState } from "react";
 import { WorkbenchModal } from "../../components/WorkbenchModal";
-import { fetchSystemErrorDetail, fetchSystemErrorList, fetchSystemOverview } from "../../lib/workbenchApi";
+import { fetchSubscribedSymbols, fetchSystemErrorDetail, fetchSystemErrorList, fetchSystemOverview } from "../../lib/workbenchApi";
 
 type ErrorRow = {
   index?: number;
@@ -54,6 +54,10 @@ function normalizeStatus(status: string) {
   return { text, cls: "red" };
 }
 
+function sanitizeModuleTimeText(value: string) {
+  return value.includes("1970-01-01") ? "" : value;
+}
+
 function buildModuleRows(data: any) {
   if (Array.isArray(data?.moduleRows) && data.moduleRows.length > 0) {
     const overview = data?.overview ?? {};
@@ -63,7 +67,7 @@ function buildModuleRows(data: any) {
       detail:
         String(row?.module ?? "") === "live"
           ? `当前运行 ${overview.activeLiveTotal ?? 0}，今日信号 ${overview.runtimeSignalTotal ?? 0}，订单 ${overview.runtimeOrderTotal ?? 0}，成交 ${overview.runtimeTradeTotal ?? 0}，盈亏 ${formatCompactNumber(overview.runtimePnlTotal)}`
-          : String(row?.detail ?? "-"),
+          : sanitizeModuleTimeText(String(row?.detail ?? "-")) || "今天还没有可展示的数据",
     }));
   }
 
@@ -117,11 +121,26 @@ export function WorkbenchSystemPage() {
   const [detailContent, setDetailContent] = useState("");
   const [detailLoading, setDetailLoading] = useState(false);
   const [message, setMessage] = useState("");
+  const [symbols, setSymbols] = useState<string[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchSubscribedSymbols("15m", 200)
+      .then((items) => {
+        if (!cancelled) {
+          setSymbols(items);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
     const loadOverview = () => {
-      fetchSystemOverview({ date: today })
+      fetchSystemOverview({ date: today, symbols })
         .then((data) => {
           if (!cancelled) {
             setOverview(data);
@@ -139,7 +158,7 @@ export function WorkbenchSystemPage() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, []);
+  }, [symbols]);
 
   useEffect(() => {
     let cancelled = false;
