@@ -103,6 +103,7 @@ export function WorkbenchBacktestPage() {
   const [symbol, setSymbol] = useState("");
   const [strategyName, setStrategyName] = useState("");
   const [strategyVersion, setStrategyVersion] = useState("");
+  const [selectedTaskId, setSelectedTaskId] = useState("");
 
   const [reportTitle, setReportTitle] = useState("");
   const [reportHtml, setReportHtml] = useState("");
@@ -126,19 +127,36 @@ export function WorkbenchBacktestPage() {
   }, []);
 
   useEffect(() => {
-    fetchBacktestList({ date: today, limit: 50 })
-      .then((data) => {
-        const items = Array.isArray(data?.items) ? data.items : [];
-        setTasks(sortByTimeDesc(items.map(normalizeTaskRow)));
-      })
-      .catch((error: any) => openNotice("提示", `回测任务列表获取失败：${error?.message || "unknown error"}`));
+    let cancelled = false;
 
-    fetchPublishRecordList({ date: today, limit: 50 })
-      .then((data) => {
-        const items = Array.isArray(data?.items) ? data.items : [];
-        setRecords(sortByTimeDesc(items.map(normalizePublishRecordRow)));
-      })
-      .catch(() => undefined);
+    const loadData = () => {
+      fetchBacktestList({ date: today, limit: 50 })
+        .then((data) => {
+          if (cancelled) return;
+          const items = Array.isArray(data?.items) ? data.items : [];
+          setTasks(sortByTimeDesc(items.map(normalizeTaskRow)));
+        })
+        .catch((error: any) => {
+          if (!cancelled) {
+            openNotice("提示", `回测任务列表获取失败：${error?.message || "unknown error"}`);
+          }
+        });
+
+      fetchPublishRecordList({ date: today, limit: 50 })
+        .then((data) => {
+          if (cancelled) return;
+          const items = Array.isArray(data?.items) ? data.items : [];
+          setRecords(sortByTimeDesc(items.map(normalizePublishRecordRow)));
+        })
+        .catch(() => undefined);
+    };
+
+    loadData();
+    const timer = window.setInterval(loadData, 5000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
   }, []);
 
   const strategyOptions = useMemo(() => {
@@ -161,11 +179,24 @@ export function WorkbenchBacktestPage() {
     return versions;
   }, [tasks, strategyName]);
 
+  const taskOptions = useMemo(() => {
+    return tasks.map((row) => ({
+      value: row.taskId,
+      label: `${(row.time || "").slice(11, 16) || "--:--"} | ${row.strategyName || "-"} | ${row.taskId || "-"}`.trim(),
+      row,
+    }));
+  }, [tasks]);
+
   useEffect(() => {
-    if (!strategyName && strategyOptions.length > 0) {
-      setStrategyName(strategyOptions[0]);
+    if (!selectedTaskId && taskOptions.length > 0) {
+      const first = taskOptions[0].row;
+      setSelectedTaskId(first.taskId);
+      setStrategyName(first.strategyName || "");
+      setStrategyVersion(first.strategyVersion || "");
+      setSymbol((current) => current || first.symbol || "");
+      setText(first.text || "15m");
     }
-  }, [strategyName, strategyOptions]);
+  }, [selectedTaskId, taskOptions]);
 
   useEffect(() => {
     if (versionOptions.length > 0 && !versionOptions.includes(strategyVersion)) {
@@ -302,22 +333,23 @@ export function WorkbenchBacktestPage() {
       </div>
 
       <div className="card">
-        <h2>开始回测</h2>
-        <div className="form-grid">
+        <h2>回测条件</h2>
+        <div className="backtest-condition-grid">
           <label className="field">
-            <span>策略名称</span>
-            <select value={strategyName} onChange={(event) => setStrategyName(event.target.value)}>
-              {strategyOptions.map((item) => (
-                <option key={item} value={item}>{item}</option>
-              ))}
-            </select>
+            <span>开始日期</span>
+            <input type="date" value={beginDate} onChange={(event) => setBeginDate(event.target.value)} />
           </label>
           <label className="field">
-            <span>策略版本</span>
-            <select value={strategyVersion} onChange={(event) => setStrategyVersion(event.target.value)}>
-              {versionOptions.map((item) => (
-                <option key={item} value={item}>{item}</option>
-              ))}
+            <span>结束日期</span>
+            <input type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} />
+          </label>
+          <label className="field">
+            <span>频率</span>
+            <select value={text} onChange={(event) => setText(event.target.value)}>
+              <option value="15m">15m</option>
+              <option value="30m">30m</option>
+              <option value="1h">1h</option>
+              <option value="4h">4h</option>
             </select>
           </label>
           <label className="field">
@@ -328,25 +360,41 @@ export function WorkbenchBacktestPage() {
               ))}
             </select>
           </label>
+        </div>
+        <div className="backtest-form">
           <label className="field">
-            <span>周期</span>
-            <select value={text} onChange={(event) => setText(event.target.value)}>
-              <option value="15m">15m</option>
-              <option value="30m">30m</option>
-              <option value="1h">1h</option>
-              <option value="4h">4h</option>
+            <span>策略名称</span>
+            <select
+              value={selectedTaskId}
+              onChange={(event) => {
+                const nextId = event.target.value;
+                setSelectedTaskId(nextId);
+                const selected = taskOptions.find((item) => item.value === nextId)?.row;
+                if (selected) {
+                  setStrategyName(selected.strategyName || "");
+                  setStrategyVersion(selected.strategyVersion || "");
+                  if (selected.symbol) {
+                    setSymbol(selected.symbol);
+                  }
+                  if (selected.text) {
+                    setText(selected.text);
+                  }
+                }
+              }}
+            >
+              {taskOptions.length > 0 ? (
+                taskOptions.map((item) => (
+                  <option key={item.value} value={item.value}>
+                    {item.label}
+                  </option>
+                ))
+              ) : (
+                <option value="">今天还没有可选的回测任务</option>
+              )}
             </select>
           </label>
-          <label className="field">
-            <span>开始日期</span>
-            <input type="date" value={beginDate} onChange={(event) => setBeginDate(event.target.value)} />
-          </label>
-          <label className="field">
-            <span>结束日期</span>
-            <input type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} />
-          </label>
         </div>
-        <div className="actions">
+        <div className="actions backtest-actions">
           <button className="btn primary" onClick={handleCreateBacktest}>开始回测</button>
         </div>
       </div>

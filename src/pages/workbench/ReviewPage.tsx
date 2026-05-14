@@ -111,8 +111,10 @@ export function WorkbenchReviewPage() {
     }
 
     loadDailyRows();
+    const timer = window.setInterval(loadDailyRows, 5000);
     return () => {
       cancelled = true;
+      window.clearInterval(timer);
     };
   }, []);
 

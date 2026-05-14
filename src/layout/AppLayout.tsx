@@ -53,7 +53,6 @@ export function AppLayout() {
       <aside className="desktop-sidebar">
         <div className="side-brand">
           量化策略工作台
-          <small>DC Strategy Workbench</small>
         </div>
         <nav className="side-nav">
           {navItems.map((item) => (

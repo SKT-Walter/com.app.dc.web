@@ -406,6 +406,44 @@ textarea {
   gap: 13px;
 }
 
+.backtest-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.backtest-condition-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 12px;
+}
+
+.backtest-form .field {
+  width: 100%;
+  margin: 0;
+}
+
+.backtest-form .field + .field {
+  margin-top: 2px;
+}
+
+.backtest-actions {
+  justify-content: flex-start;
+}
+
+@media (max-width: 1100px) {
+  .backtest-condition-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .backtest-condition-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .field label {
   display: block;
   font-size: 12px;

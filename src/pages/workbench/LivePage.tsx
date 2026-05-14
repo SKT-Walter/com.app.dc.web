@@ -92,70 +92,91 @@ export function WorkbenchLivePage() {
   const [detailLoading, setDetailLoading] = useState(false);
 
   useEffect(() => {
-    fetchLiveSelectionList({ text: "15m", limit: 50 })
-      .then((data) => {
-        const items = Array.isArray(data?.items) ? data.items : [];
-        setSelections(
-          items.map((item: any) => ({
-            symbol: String(item.symbol ?? ""),
-            text: String(item.text ?? ""),
-            scene: String(item.sceneAnalysis?.scene ?? item.scene ?? ""),
-            structure: String(item.sceneAnalysis?.h1Structure ?? item.sceneAnalysis?.structure ?? "-"),
-            confirmation: String(item.sceneAnalysis?.m15Confirmation ?? item.sceneAnalysis?.confidence ?? "-"),
-            risk: String(item.sceneAnalysis?.riskLevel ?? item.sceneAnalysis?.risk ?? "-"),
-            sceneTime: String(item.sceneAnalysis?.runTime ?? ""),
-            strategyName: String(item.selection?.strategyName ?? ""),
-            strategyVersion: String(item.selection?.strategyVersion ?? ""),
-            selectionTime: String(item.selection?.selectionTime ?? ""),
-            decision: String(item.selection?.decision ?? ""),
-            reason: String(item.selection?.reason ?? item.sceneAnalysis?.reason ?? ""),
-            todaySignalCount: String(item.todaySignalCount ?? "-"),
-            todayOrderCount: String(item.todayOrderCount ?? "-"),
-            todayTradeCount: String(item.todayTradeCount ?? "-"),
-            todayPnl: formatCompactNumber(String(item.todayPnl ?? "0")),
-          })),
-        );
-        if (data?.llmOverview) {
-          setLlmOverview({
-            sceneCallTotal: Number(data.llmOverview.sceneCallTotal ?? 0),
-            sceneSuccessTotal: Number(data.llmOverview.sceneSuccessTotal ?? 0),
-            sceneFailTotal: Number(data.llmOverview.sceneFailTotal ?? 0),
-            selectionCallTotal: Number(data.llmOverview.selectionCallTotal ?? 0),
-            selectionSuccessTotal: Number(data.llmOverview.selectionSuccessTotal ?? 0),
-            selectionFailTotal: Number(data.llmOverview.selectionFailTotal ?? 0),
-          });
-        } else {
-          setLlmOverview(null);
-        }
-      })
-      .catch((error: any) => setMessage(`当前实盘选择获取失败：${error?.message || "unknown error"}`));
+    let cancelled = false;
 
-    fetchLiveStrategyList({ limit: 200 })
-      .then((data) => {
-        const items = Array.isArray(data?.items) ? data.items : [];
-        setLiveRows(
-          items.map((item: any) => ({
-            id: String(item.id ?? ""),
-            strategyName: String(item.strategyName ?? ""),
-            strategyVersion: String(item.strategyVersion ?? ""),
-            symbolScope: String(item.symbolScope ?? item.symbol ?? ""),
-            textScope: String(item.textScope ?? item.text ?? ""),
-            scene: String(item.scene ?? ""),
-            status: String(item.status ?? ""),
-            effectiveTime: String(item.effectiveTime ?? item.createdAt ?? ""),
-            retireTime: String(item.retireTime ?? item.offlineTime ?? ""),
-            source: String(item.source ?? ""),
-            todaySignalCount: item.todaySignalCount != null ? String(item.todaySignalCount) : "-",
-            todayOrderCount: item.todayOrderCount != null ? String(item.todayOrderCount) : "-",
-            todayTradeCount: item.todayTradeCount != null ? String(item.todayTradeCount) : "-",
-            todayPnl: item.todayPnl != null ? formatCompactNumber(String(item.todayPnl)) : "-",
-            latestSignalTime: String(item.latestSignalTime ?? ""),
-            latestSignalAction: String(item.latestSignalAction ?? ""),
-            latestSignalSummary: String(item.latestSignalSummary ?? ""),
-          })),
-        );
-      })
-      .catch((error: any) => setMessage(`当前运行实盘策略获取失败：${error?.message || "unknown error"}`));
+    const loadData = () => {
+      fetchLiveSelectionList({ text: "15m", limit: 50 })
+        .then((data) => {
+          if (cancelled) return;
+          const items = Array.isArray(data?.items) ? data.items : [];
+          setSelections(
+            items.map((item: any) => ({
+              symbol: String(item.symbol ?? ""),
+              text: String(item.text ?? ""),
+              scene: String(item.sceneAnalysis?.scene ?? item.scene ?? ""),
+              structure: String(item.sceneAnalysis?.h1Structure ?? item.sceneAnalysis?.structure ?? "-"),
+              confirmation: String(item.sceneAnalysis?.m15Confirmation ?? item.sceneAnalysis?.confidence ?? "-"),
+              risk: String(item.sceneAnalysis?.riskLevel ?? item.sceneAnalysis?.risk ?? "-"),
+              sceneTime: String(item.sceneAnalysis?.runTime ?? ""),
+              strategyName: String(item.selection?.strategyName ?? ""),
+              strategyVersion: String(item.selection?.strategyVersion ?? ""),
+              selectionTime: String(item.selection?.selectionTime ?? ""),
+              decision: String(item.selection?.decision ?? ""),
+              reason: String(item.selection?.reason ?? item.sceneAnalysis?.reason ?? ""),
+              todaySignalCount: String(item.todaySignalCount ?? "-"),
+              todayOrderCount: String(item.todayOrderCount ?? "-"),
+              todayTradeCount: String(item.todayTradeCount ?? "-"),
+              todayPnl: formatCompactNumber(String(item.todayPnl ?? "0")),
+            })),
+          );
+          if (data?.llmOverview) {
+            setLlmOverview({
+              sceneCallTotal: Number(data.llmOverview.sceneCallTotal ?? 0),
+              sceneSuccessTotal: Number(data.llmOverview.sceneSuccessTotal ?? 0),
+              sceneFailTotal: Number(data.llmOverview.sceneFailTotal ?? 0),
+              selectionCallTotal: Number(data.llmOverview.selectionCallTotal ?? 0),
+              selectionSuccessTotal: Number(data.llmOverview.selectionSuccessTotal ?? 0),
+              selectionFailTotal: Number(data.llmOverview.selectionFailTotal ?? 0),
+            });
+          } else {
+            setLlmOverview(null);
+          }
+        })
+        .catch((error: any) => {
+          if (!cancelled) {
+            setMessage(`当前实盘选择获取失败：${error?.message || "unknown error"}`);
+          }
+        });
+
+      fetchLiveStrategyList({ limit: 200 })
+        .then((data) => {
+          if (cancelled) return;
+          const items = Array.isArray(data?.items) ? data.items : [];
+          setLiveRows(
+            items.map((item: any) => ({
+              id: String(item.id ?? ""),
+              strategyName: String(item.strategyName ?? ""),
+              strategyVersion: String(item.strategyVersion ?? ""),
+              symbolScope: String(item.symbolScope ?? item.symbol ?? ""),
+              textScope: String(item.textScope ?? item.text ?? ""),
+              scene: String(item.scene ?? ""),
+              status: String(item.status ?? ""),
+              effectiveTime: String(item.effectiveTime ?? item.createdAt ?? ""),
+              retireTime: String(item.retireTime ?? item.offlineTime ?? ""),
+              source: String(item.source ?? ""),
+              todaySignalCount: item.todaySignalCount != null ? String(item.todaySignalCount) : "-",
+              todayOrderCount: item.todayOrderCount != null ? String(item.todayOrderCount) : "-",
+              todayTradeCount: item.todayTradeCount != null ? String(item.todayTradeCount) : "-",
+              todayPnl: item.todayPnl != null ? formatCompactNumber(String(item.todayPnl)) : "-",
+              latestSignalTime: String(item.latestSignalTime ?? ""),
+              latestSignalAction: String(item.latestSignalAction ?? ""),
+              latestSignalSummary: String(item.latestSignalSummary ?? ""),
+            })),
+          );
+        })
+        .catch((error: any) => {
+          if (!cancelled) {
+            setMessage(`当前运行实盘策略获取失败：${error?.message || "unknown error"}`);
+          }
+        });
+    };
+
+    loadData();
+    const timer = window.setInterval(loadData, 5000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
   }, []);
 
   const fallbackLlmStats = useMemo(() => {

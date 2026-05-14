@@ -74,33 +74,42 @@ export function WorkbenchGeneratePage() {
 
   useEffect(() => {
     let cancelled = false;
-    fetchGenerationList({ date: today, limit: 50 })
-      .then((data) => {
-        if (cancelled) {
-          return;
-        }
-        const items = Array.isArray(data?.items) ? data.items : [];
-        setRows(
-          items.map((item: any) => ({
-            taskId: String(item.taskId ?? ""),
-            submitTime: String(item.submitTime ?? item.createTime ?? ""),
-            strategyName: String(item.strategyName ?? ""),
-            scene: String(item.scene ?? ""),
-            text: String(item.text ?? ""),
-            symbol: String(item.symbol ?? ""),
-            provider: String(item.provider ?? ""),
-            duration: item.durationMs ? `${item.durationMs}ms` : "-",
-            tokens: String(item.totalTokens ?? "-"),
-            status: String(item.status ?? ""),
-            backtestTaskId: String(item.backtestTaskId ?? "-"),
-          })),
-        );
-      })
-      .catch((error: any) => {
-        openNotice("提示", `生成任务列表获取失败：${error?.message || "unknown error"}`);
-      });
+
+    const loadRows = () => {
+      fetchGenerationList({ date: today, limit: 50 })
+        .then((data) => {
+          if (cancelled) {
+            return;
+          }
+          const items = Array.isArray(data?.items) ? data.items : [];
+          setRows(
+            items.map((item: any) => ({
+              taskId: String(item.taskId ?? ""),
+              submitTime: String(item.submitTime ?? item.createTime ?? ""),
+              strategyName: String(item.strategyName ?? ""),
+              scene: String(item.scene ?? ""),
+              text: String(item.text ?? ""),
+              symbol: String(item.symbol ?? ""),
+              provider: String(item.provider ?? ""),
+              duration: item.durationMs ? `${item.durationMs}ms` : "-",
+              tokens: String(item.totalTokens ?? "-"),
+              status: String(item.status ?? ""),
+              backtestTaskId: String(item.backtestTaskId ?? "-"),
+            })),
+          );
+        })
+        .catch((error: any) => {
+          if (!cancelled) {
+            openNotice("提示", `生成任务列表获取失败：${error?.message || "unknown error"}`);
+          }
+        });
+    };
+
+    loadRows();
+    const timer = window.setInterval(loadRows, 5000);
     return () => {
       cancelled = true;
+      window.clearInterval(timer);
     };
   }, []);
 

@@ -119,20 +119,53 @@ export function WorkbenchSystemPage() {
   const [message, setMessage] = useState("");
 
   useEffect(() => {
-    fetchSystemOverview({ date: today })
-      .then((data) => setOverview(data))
-      .catch((error: any) => setMessage(`系统总览获取失败：${error?.message || "unknown error"}`));
+    let cancelled = false;
+    const loadOverview = () => {
+      fetchSystemOverview({ date: today })
+        .then((data) => {
+          if (!cancelled) {
+            setOverview(data);
+          }
+        })
+        .catch((error: any) => {
+          if (!cancelled) {
+            setMessage(`系统总览获取失败：${error?.message || "unknown error"}`);
+          }
+        });
+    };
+    loadOverview();
+    const timer = window.setInterval(loadOverview, 5000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
   }, []);
 
   useEffect(() => {
-    fetchSystemErrorList({ date: today, page: currentPage, pageSize })
-      .then((data) => {
-        const items = Array.isArray(data?.items) ? data.items : [];
-        setErrors(items);
-        setTotal(Number(data?.total ?? 0));
-        setPageCount(Number(data?.pageCount ?? 0));
-      })
-      .catch((error: any) => setMessage(`错误日志获取失败：${error?.message || "unknown error"}`));
+    let cancelled = false;
+    const loadErrors = () => {
+      fetchSystemErrorList({ date: today, page: currentPage, pageSize })
+        .then((data) => {
+          if (cancelled) {
+            return;
+          }
+          const items = Array.isArray(data?.items) ? data.items : [];
+          setErrors(items);
+          setTotal(Number(data?.total ?? 0));
+          setPageCount(Number(data?.pageCount ?? 0));
+        })
+        .catch((error: any) => {
+          if (!cancelled) {
+            setMessage(`错误日志获取失败：${error?.message || "unknown error"}`);
+          }
+        });
+    };
+    loadErrors();
+    const timer = window.setInterval(loadErrors, 5000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
   }, [currentPage]);
 
   const metricCards = useMemo(() => {
