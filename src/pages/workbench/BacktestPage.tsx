@@ -34,7 +34,19 @@ type PublishRecordRow = {
   status: string;
 };
 
+type PaginationState = {
+  page: number;
+  pageSize: number;
+  total: number;
+};
+
 const today = new Date().toISOString().slice(0, 10);
+
+function daysAgo(days: number) {
+  const value = new Date();
+  value.setDate(value.getDate() - days);
+  return value.toISOString().slice(0, 10);
+}
 
 function parseTime(value?: string) {
   return new Date((value || "").replace(" ", "T")).getTime() || 0;
@@ -92,10 +104,26 @@ function statusClass(code: string) {
   return "green";
 }
 
+function PaginationBar({ pagination, onPrev, onNext }: { pagination: PaginationState; onPrev: () => void; onNext: () => void; }) {
+  const totalPages = Math.max(1, Math.ceil((pagination.total || 0) / pagination.pageSize));
+  return (
+    <div className="pagination-bar">
+      <div className="pagination-summary">共 {pagination.total} 条，第 {pagination.page} / {totalPages} 页</div>
+      <div className="pagination-actions">
+        <button className="btn light" onClick={onPrev} disabled={pagination.page <= 1}>上一页</button>
+        <button className="btn light" onClick={onNext} disabled={pagination.page >= totalPages}>下一页</button>
+      </div>
+    </div>
+  );
+}
+
 export function WorkbenchBacktestPage() {
-  const [tab, setTab] = useState<"tasks" | "publish">("tasks");
+  const [tab, setTab] = useState<"tasks" | "historyTasks" | "publish" | "historyPublish">("tasks");
   const [tasks, setTasks] = useState<BacktestTaskRow[]>([]);
   const [records, setRecords] = useState<PublishRecordRow[]>([]);
+  const [historyTasks, setHistoryTasks] = useState<BacktestTaskRow[]>([]);
+  const [historyRecords, setHistoryRecords] = useState<PublishRecordRow[]>([]);
+  const [taskSummary, setTaskSummary] = useState({ total: 0, success: 0, running: 0, suspended: 0, failed: 0 });
   const [symbols, setSymbols] = useState<string[]>([]);
   const [beginDate, setBeginDate] = useState("2026-04-01");
   const [endDate, setEndDate] = useState("2026-05-11");
@@ -104,6 +132,12 @@ export function WorkbenchBacktestPage() {
   const [strategyName, setStrategyName] = useState("");
   const [strategyVersion, setStrategyVersion] = useState("");
   const [selectedTaskId, setSelectedTaskId] = useState("");
+  const [historyStartDate, setHistoryStartDate] = useState(daysAgo(30));
+  const [historyEndDate, setHistoryEndDate] = useState(daysAgo(1));
+  const [historyTaskQuery, setHistoryTaskQuery] = useState({ start: daysAgo(30), end: daysAgo(1) });
+  const [historyPublishQuery, setHistoryPublishQuery] = useState({ start: daysAgo(30), end: daysAgo(1) });
+  const [historyTaskPagination, setHistoryTaskPagination] = useState<PaginationState>({ page: 1, pageSize: 20, total: 0 });
+  const [historyPublishPagination, setHistoryPublishPagination] = useState<PaginationState>({ page: 1, pageSize: 20, total: 0 });
 
   const [reportTitle, setReportTitle] = useState("");
   const [reportHtml, setReportHtml] = useState("");
@@ -128,21 +162,25 @@ export function WorkbenchBacktestPage() {
 
   useEffect(() => {
     let cancelled = false;
-
     const loadData = () => {
-      fetchBacktestList({ date: today, limit: 50 })
+      fetchBacktestList({ date: today, limit: 50, page: 1, pageSize: 50 })
         .then((data) => {
           if (cancelled) return;
           const items = Array.isArray(data?.items) ? data.items : [];
           setTasks(sortByTimeDesc(items.map(normalizeTaskRow)));
+          setTaskSummary({
+            total: Number(data?.summary?.total ?? items.length),
+            success: Number(data?.summary?.success ?? 0),
+            running: Number(data?.summary?.running ?? 0),
+            suspended: Number(data?.summary?.suspended ?? 0),
+            failed: Number(data?.summary?.failed ?? 0),
+          });
         })
         .catch((error: any) => {
-          if (!cancelled) {
-            openNotice("提示", `回测任务列表获取失败：${error?.message || "unknown error"}`);
-          }
+          if (!cancelled) openNotice("提示", `回测任务列表获取失败：${error?.message || "unknown error"}`);
         });
 
-      fetchPublishRecordList({ date: today, limit: 50 })
+      fetchPublishRecordList({ date: today, limit: 50, page: 1, pageSize: 50 })
         .then((data) => {
           if (cancelled) return;
           const items = Array.isArray(data?.items) ? data.items : [];
@@ -150,7 +188,6 @@ export function WorkbenchBacktestPage() {
         })
         .catch(() => undefined);
     };
-
     loadData();
     const timer = window.setInterval(loadData, 5000);
     return () => {
@@ -159,12 +196,64 @@ export function WorkbenchBacktestPage() {
     };
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    fetchBacktestList({
+      dateFrom: historyTaskQuery.start,
+      dateTo: historyTaskQuery.end,
+      page: historyTaskPagination.page,
+      pageSize: historyTaskPagination.pageSize,
+    })
+      .then((data) => {
+        if (cancelled) return;
+        const items = Array.isArray(data?.items) ? data.items : [];
+        setHistoryTasks(sortByTimeDesc(items.map(normalizeTaskRow)));
+        setHistoryTaskPagination((current) => ({
+          ...current,
+          total: Number(data?.total ?? items.length),
+          page: Number(data?.page ?? current.page),
+          pageSize: Number(data?.pageSize ?? current.pageSize),
+        }));
+      })
+      .catch((error: any) => {
+        if (!cancelled) openNotice("提示", `历史回测任务获取失败：${error?.message || "unknown error"}`);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [historyTaskPagination.page, historyTaskPagination.pageSize, historyTaskQuery]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchPublishRecordList({
+      dateFrom: historyPublishQuery.start,
+      dateTo: historyPublishQuery.end,
+      page: historyPublishPagination.page,
+      pageSize: historyPublishPagination.pageSize,
+    })
+      .then((data) => {
+        if (cancelled) return;
+        const items = Array.isArray(data?.items) ? data.items : [];
+        setHistoryRecords(sortByTimeDesc(items.map(normalizePublishRecordRow)));
+        setHistoryPublishPagination((current) => ({
+          ...current,
+          total: Number(data?.total ?? items.length),
+          page: Number(data?.page ?? current.page),
+          pageSize: Number(data?.pageSize ?? current.pageSize),
+        }));
+      })
+      .catch((error: any) => {
+        if (!cancelled) openNotice("提示", `历史发布记录获取失败：${error?.message || "unknown error"}`);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [historyPublishPagination.page, historyPublishPagination.pageSize, historyPublishQuery]);
+
   const strategyOptions = useMemo(() => {
     const names: string[] = [];
     for (const row of tasks) {
-      if (row.strategyName && !names.includes(row.strategyName)) {
-        names.push(row.strategyName);
-      }
+      if (row.strategyName && !names.includes(row.strategyName)) names.push(row.strategyName);
     }
     return names;
   }, [tasks]);
@@ -172,20 +261,16 @@ export function WorkbenchBacktestPage() {
   const versionOptions = useMemo(() => {
     const versions: string[] = [];
     for (const row of tasks) {
-      if (row.strategyName === strategyName && row.strategyVersion && !versions.includes(row.strategyVersion)) {
-        versions.push(row.strategyVersion);
-      }
+      if (row.strategyName === strategyName && row.strategyVersion && !versions.includes(row.strategyVersion)) versions.push(row.strategyVersion);
     }
     return versions;
   }, [tasks, strategyName]);
 
-  const taskOptions = useMemo(() => {
-    return tasks.map((row) => ({
-      value: row.taskId,
-      label: `${(row.time || "").slice(11, 16) || "--:--"} | ${row.strategyName || "-"} | ${row.taskId || "-"}`.trim(),
-      row,
-    }));
-  }, [tasks]);
+  const taskOptions = useMemo(() => tasks.map((row) => ({
+    value: row.taskId,
+    label: `${(row.time || "").slice(11, 16) || "--:--"} | ${row.strategyName || "-"} | ${row.taskId || "-"}`.trim(),
+    row,
+  })), [tasks]);
 
   useEffect(() => {
     if (!selectedTaskId && taskOptions.length > 0) {
@@ -207,19 +292,13 @@ export function WorkbenchBacktestPage() {
     }
   }, [strategyVersion, versionOptions]);
 
-  const metrics = useMemo(() => {
-    const total = tasks.length;
-    const success = tasks.filter((item) => item.statusCode.toUpperCase().includes("SUCCESS")).length;
-    const running = tasks.filter((item) => item.statusCode.toUpperCase().includes("RUN")).length;
-    const suspended = tasks.filter((item) => item.statusCode.toUpperCase().includes("SUSPEND")).length;
-    return [
-      { label: "今天的回测任务", value: String(total), hint: "按提交时间倒序展示" },
-      { label: "回测成功", value: String(success), hint: "可以直接查看报告" },
-      { label: "已挂起", value: String(suspended), hint: "样本窗口不足等任务会显示在这里" },
-      { label: "发布成功", value: String(records.length), hint: "今天已经发布到实盘的记录" },
-      { label: "运行中", value: String(running), hint: "等待任务处理完成" },
-    ];
-  }, [records.length, tasks]);
+  const metrics = useMemo(() => ([
+    { label: "今天的回测任务", value: String(taskSummary.total), hint: "按提交时间倒序展示" },
+    { label: "回测成功", value: String(taskSummary.success), hint: "可以直接查看报告" },
+    { label: "已挂起", value: String(taskSummary.suspended), hint: "样本窗口不足等任务会显示在这里" },
+    { label: "发布成功", value: String(records.length), hint: "今天已经发布到实盘的记录" },
+    { label: "运行中", value: String(taskSummary.running), hint: "等待任务处理完成" },
+  ]), [records.length, taskSummary]);
 
   function openNotice(title: string, content: string) {
     setNoticeTitle(title);
@@ -245,9 +324,7 @@ export function WorkbenchBacktestPage() {
       const data = await fetchBacktestReport({ backtestTaskId: taskId });
       const html = String(data?.htmlContent ?? "");
       setReportHtml(html);
-      if (!html) {
-        openNotice("提示", "当前任务还没有可展示的回测报告。");
-      }
+      if (!html) openNotice("提示", "当前任务还没有可展示的回测报告。");
     } catch (error: any) {
       openNotice("提示", `回测报告获取失败：${error?.message || "unknown error"}`);
     } finally {
@@ -277,9 +354,7 @@ export function WorkbenchBacktestPage() {
       const data = await fetchBacktestReport({ strategyName: row.strategyName, strategyVersion: row.version });
       const html = String(data?.htmlContent ?? "");
       setReportHtml(html);
-      if (!html) {
-        openNotice("提示", "当前发布记录还没有可展示的回测报告。");
-      }
+      if (!html) openNotice("提示", "当前发布记录还没有可展示的回测报告。");
     } catch (error: any) {
       openNotice("提示", `报告获取失败：${error?.message || "unknown error"}`);
     } finally {
@@ -303,21 +378,125 @@ export function WorkbenchBacktestPage() {
 
   async function handleCreateBacktest() {
     try {
-      const data = await createBacktest({
-        strategyName,
-        strategyVersion,
-        symbol,
-        text,
-        beginDate,
-        endDate,
-      });
+      const data = await createBacktest({ strategyName, strategyVersion, symbol, text, beginDate, endDate });
       openNotice("回测任务已创建", `任务号：${data?.backtestTaskId || data?.taskId || "-"}`);
-      const latest = await fetchBacktestList({ date: today, limit: 50 });
+      const latest = await fetchBacktestList({ date: today, limit: 50, page: 1, pageSize: 50 });
       const items = Array.isArray(latest?.items) ? latest.items : [];
       setTasks(sortByTimeDesc(items.map(normalizeTaskRow)));
+      setTaskSummary({
+        total: Number(latest?.summary?.total ?? items.length),
+        success: Number(latest?.summary?.success ?? 0),
+        running: Number(latest?.summary?.running ?? 0),
+        suspended: Number(latest?.summary?.suspended ?? 0),
+        failed: Number(latest?.summary?.failed ?? 0),
+      });
     } catch (error: any) {
       openNotice("回测创建失败", error?.message || "unknown error");
     }
+  }
+
+  function renderTaskTable(rows: BacktestTaskRow[], emptyText: string) {
+    return (
+      <div className="table">
+        <table>
+          <colgroup>
+            <col className="col-l" />
+            <col className="col-m" />
+            <col className="col-s" />
+            <col className="col-s" />
+            <col className="col-s" />
+            <col className="col-s" />
+            <col className="col-s" />
+            <col className="col-l" />
+            <col className="col-xs" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th>提交时间</th>
+              <th>策略名称</th>
+              <th>版本</th>
+              <th>品种</th>
+              <th>周期</th>
+              <th>状态</th>
+              <th>结果数</th>
+              <th>说明</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.length > 0 ? rows.map((row) => (
+              <tr key={row.taskId}>
+                <td>{row.time || "-"}</td>
+                <td title={row.strategyName}>{row.strategyName || "-"}</td>
+                <td>{row.strategyVersion || "-"}</td>
+                <td>{row.symbol || "-"}</td>
+                <td>{row.text || "-"}</td>
+                <td><span className={`tag ${statusClass(row.statusCode)}`}>{row.status || row.statusCode || "-"}</span></td>
+                <td>{row.resultCount}</td>
+                <td className="table-subtext" title={row.statusDetail}>{row.statusDetail || "-"}</td>
+                <td>
+                  <div className="row-actions">
+                    <button className="btn light" onClick={() => openTaskReport(row.taskId)}>查看</button>
+                    <button className="btn light" onClick={() => downloadTaskReport(row.taskId)}>下载</button>
+                  </div>
+                </td>
+              </tr>
+            )) : (
+              <tr><td colSpan={9}>{emptyText}</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+
+  function renderPublishTable(rows: PublishRecordRow[], emptyText: string) {
+    return (
+      <div className="table">
+        <table>
+          <colgroup>
+            <col className="col-l" />
+            <col className="col-m" />
+            <col className="col-s" />
+            <col className="col-s" />
+            <col className="col-s" />
+            <col className="col-m" />
+            <col className="col-xs" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th>发布时间</th>
+              <th>策略名称</th>
+              <th>版本</th>
+              <th>品种</th>
+              <th>周期</th>
+              <th>来源任务</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.length > 0 ? rows.map((row) => (
+              <tr key={row.publishId || `${row.strategyName}-${row.version}-${row.publishTime}`}>
+                <td>{row.publishTime || "-"}</td>
+                <td title={row.strategyName}>{row.strategyName || "-"}</td>
+                <td>{row.version || "-"}</td>
+                <td>{row.symbol || "-"}</td>
+                <td>{row.text || "-"}</td>
+                <td title={row.sourceTask}>{row.sourceTask || "-"}</td>
+                <td>
+                  <div className="row-actions">
+                    <button className="btn light" onClick={() => openPublishReport(row)}>查看</button>
+                    <button className="btn light" onClick={() => downloadPublishReport(row)}>下载</button>
+                  </div>
+                </td>
+              </tr>
+            )) : (
+              <tr><td colSpan={7}>{emptyText}</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    );
   }
 
   return (
@@ -373,24 +552,14 @@ export function WorkbenchBacktestPage() {
                 if (selected) {
                   setStrategyName(selected.strategyName || "");
                   setStrategyVersion(selected.strategyVersion || "");
-                  if (selected.symbol) {
-                    setSymbol(selected.symbol);
-                  }
-                  if (selected.text) {
-                    setText(selected.text);
-                  }
+                  if (selected.symbol) setSymbol(selected.symbol);
+                  if (selected.text) setText(selected.text);
                 }
               }}
             >
-              {taskOptions.length > 0 ? (
-                taskOptions.map((item) => (
-                  <option key={item.value} value={item.value}>
-                    {item.label}
-                  </option>
-                ))
-              ) : (
-                <option value="">今天还没有可选的回测任务</option>
-              )}
+              {taskOptions.length > 0 ? taskOptions.map((item) => (
+                <option key={item.value} value={item.value}>{item.label}</option>
+              )) : <option value="">今天还没有可选的回测任务</option>}
             </select>
           </label>
         </div>
@@ -401,113 +570,76 @@ export function WorkbenchBacktestPage() {
 
       <div className="tabs">
         <button className={`tab ${tab === "tasks" ? "active" : ""}`} onClick={() => setTab("tasks")}>当天提交的回测任务</button>
+        <button className={`tab ${tab === "historyTasks" ? "active" : ""}`} onClick={() => setTab("historyTasks")}>历史提交的回测任务</button>
         <button className={`tab ${tab === "publish" ? "active" : ""}`} onClick={() => setTab("publish")}>当天发布实盘成功记录</button>
+        <button className={`tab ${tab === "historyPublish" ? "active" : ""}`} onClick={() => setTab("historyPublish")}>历史发布实盘成功记录</button>
       </div>
 
-      {tab === "tasks" ? (
+      {tab === "tasks" && <div className="card">{renderTaskTable(tasks, "今天暂无回测任务")}</div>}
+
+      {tab === "historyTasks" && (
         <div className="card">
-          <div className="table">
-            <table>
-              <colgroup>
-                <col className="col-l" />
-                <col className="col-m" />
-                <col className="col-s" />
-                <col className="col-s" />
-                <col className="col-s" />
-                <col className="col-s" />
-                <col className="col-s" />
-                <col className="col-l" />
-                <col className="col-xs" />
-              </colgroup>
-              <thead>
-                <tr>
-                  <th>提交时间</th>
-                  <th>策略名称</th>
-                  <th>版本</th>
-                  <th>品种</th>
-                  <th>周期</th>
-                  <th>状态</th>
-                  <th>结果数</th>
-                  <th>说明</th>
-                  <th>操作</th>
-                </tr>
-              </thead>
-              <tbody>
-                {tasks.map((row) => (
-                  <tr key={row.taskId}>
-                    <td>{row.time || "-"}</td>
-                    <td title={row.strategyName}>{row.strategyName || "-"}</td>
-                    <td>{row.strategyVersion || "-"}</td>
-                    <td>{row.symbol || "-"}</td>
-                    <td>{row.text || "-"}</td>
-                    <td><span className={`tag ${statusClass(row.statusCode)}`}>{row.status || row.statusCode || "-"}</span></td>
-                    <td>{row.resultCount}</td>
-                    <td className="table-subtext" title={row.statusDetail}>{row.statusDetail || "-"}</td>
-                    <td>
-                      <div className="row-actions">
-                        <button className="btn light" onClick={() => openTaskReport(row.taskId)}>查看</button>
-                        <button className="btn light" onClick={() => downloadTaskReport(row.taskId)}>下载</button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="form compact-form">
+            <div className="field">
+              <label>开始日期</label>
+              <input type="date" value={historyStartDate} onChange={(e) => setHistoryStartDate(e.target.value)} />
+            </div>
+            <div className="field">
+              <label>结束日期</label>
+              <input type="date" value={historyEndDate} onChange={(e) => setHistoryEndDate(e.target.value)} />
+            </div>
+            <div className="field field-actions">
+              <button className="btn primary" onClick={() => {
+                setHistoryTaskPagination((current) => ({ ...current, page: 1 }));
+                setHistoryTaskQuery({ start: historyStartDate, end: historyEndDate });
+              }}>查询</button>
+            </div>
           </div>
-        </div>
-      ) : (
-        <div className="card">
-          <div className="table">
-            <table>
-              <colgroup>
-                <col className="col-l" />
-                <col className="col-m" />
-                <col className="col-s" />
-                <col className="col-s" />
-                <col className="col-s" />
-                <col className="col-m" />
-                <col className="col-xs" />
-              </colgroup>
-              <thead>
-                <tr>
-                  <th>发布时间</th>
-                  <th>策略名称</th>
-                  <th>版本</th>
-                  <th>品种</th>
-                  <th>周期</th>
-                  <th>来源任务</th>
-                  <th>操作</th>
-                </tr>
-              </thead>
-              <tbody>
-                {records.map((row) => (
-                  <tr key={row.publishId || `${row.strategyName}-${row.version}-${row.publishTime}`}>
-                    <td>{row.publishTime || "-"}</td>
-                    <td title={row.strategyName}>{row.strategyName || "-"}</td>
-                    <td>{row.version || "-"}</td>
-                    <td>{row.symbol || "-"}</td>
-                    <td>{row.text || "-"}</td>
-                    <td title={row.sourceTask}>{row.sourceTask || "-"}</td>
-                    <td>
-                      <div className="row-actions">
-                        <button className="btn light" onClick={() => openPublishReport(row)}>查看</button>
-                        <button className="btn light" onClick={() => downloadPublishReport(row)}>下载</button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          {renderTaskTable(historyTasks, "所选日期范围内暂无回测任务")}
+          <PaginationBar
+            pagination={historyTaskPagination}
+            onPrev={() => setHistoryTaskPagination((current) => ({ ...current, page: Math.max(1, current.page - 1) }))}
+            onNext={() => setHistoryTaskPagination((current) => {
+              const totalPages = Math.max(1, Math.ceil(current.total / current.pageSize));
+              return { ...current, page: Math.min(totalPages, current.page + 1) };
+            })}
+          />
         </div>
       )}
 
-      <WorkbenchModal
-        open={Boolean(reportTitle)}
-        title={reportTitle}
-        width="xlarge"
-        onClose={closeReport}
-      >
+      {tab === "publish" && <div className="card">{renderPublishTable(records, "今天暂无发布记录")}</div>}
+
+      {tab === "historyPublish" && (
+        <div className="card">
+          <div className="form compact-form">
+            <div className="field">
+              <label>开始日期</label>
+              <input type="date" value={historyStartDate} onChange={(e) => setHistoryStartDate(e.target.value)} />
+            </div>
+            <div className="field">
+              <label>结束日期</label>
+              <input type="date" value={historyEndDate} onChange={(e) => setHistoryEndDate(e.target.value)} />
+            </div>
+            <div className="field field-actions">
+              <button className="btn primary" onClick={() => {
+                setHistoryPublishPagination((current) => ({ ...current, page: 1 }));
+                setHistoryPublishQuery({ start: historyStartDate, end: historyEndDate });
+              }}>查询</button>
+            </div>
+          </div>
+          {renderPublishTable(historyRecords, "所选日期范围内暂无发布记录")}
+          <PaginationBar
+            pagination={historyPublishPagination}
+            onPrev={() => setHistoryPublishPagination((current) => ({ ...current, page: Math.max(1, current.page - 1) }))}
+            onNext={() => setHistoryPublishPagination((current) => {
+              const totalPages = Math.max(1, Math.ceil(current.total / current.pageSize));
+              return { ...current, page: Math.min(totalPages, current.page + 1) };
+            })}
+          />
+        </div>
+      )}
+
+      <WorkbenchModal open={Boolean(reportTitle)} title={reportTitle} width="xlarge" onClose={closeReport}>
         {reportLoading ? (
           <div className="report-loading">正在加载报告...</div>
         ) : reportHtml ? (
