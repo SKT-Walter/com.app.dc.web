@@ -41,6 +41,8 @@ type PaginationState = {
   total: number;
 };
 
+type RecordTab = "task" | "publish";
+
 const today = new Date().toISOString().slice(0, 10);
 const defaultBacktestBeginDate = (() => {
   const value = new Date();
@@ -49,18 +51,24 @@ const defaultBacktestBeginDate = (() => {
 })();
 const defaultBacktestEndDate = today;
 
-function daysAgo(days: number) {
-  const value = new Date();
-  value.setDate(value.getDate() - days);
-  return value.toISOString().slice(0, 10);
-}
-
 function parseTime(value?: string) {
-  return new Date((value || "").replace(" ", "T")).getTime() || 0;
+  return new Date(String(value ?? "").replace(" ", "T")).getTime() || 0;
 }
 
 function sortByTimeDesc<T extends { time?: string; publishTime?: string }>(items: T[]) {
-  return [...items].sort((a, b) => parseTime(b.time || b.publishTime) - parseTime(a.time || a.publishTime));
+  return [...items].sort((left, right) => parseTime(right.time || right.publishTime) - parseTime(left.time || left.publishTime));
+}
+
+function textOrDash(value?: unknown) {
+  const text = String(value ?? "").trim();
+  return text || "-";
+}
+
+function formatCompactNumber(value?: unknown) {
+  const num = Number(value ?? 0);
+  if (!Number.isFinite(num)) return "-";
+  if (Number.isInteger(num)) return String(num);
+  return num.toFixed(6).replace(/\.?0+$/, "");
 }
 
 function downloadHtml(filename: string, html: string) {
@@ -71,6 +79,18 @@ function downloadHtml(filename: string, html: string) {
   anchor.download = filename;
   anchor.click();
   URL.revokeObjectURL(url);
+}
+
+function statusClass(code: string) {
+  const upper = String(code || "").toUpperCase();
+  if (upper.includes("FAIL")) return "red";
+  if (upper.includes("RUN")) return "blue";
+  if (upper.includes("SUSPEND") || upper.includes("PEND") || upper.includes("QUEUE") || upper.includes("RETRY")) return "orange";
+  return "green";
+}
+
+function canShowTaskReport(row: BacktestTaskRow) {
+  return String(row.statusCode || "").toUpperCase().includes("SUCCESS");
 }
 
 function normalizeTaskRow(item: any): BacktestTaskRow {
@@ -84,8 +104,8 @@ function normalizeTaskRow(item: any): BacktestTaskRow {
     status: String(item.status ?? ""),
     statusCode: String(item.statusCode ?? item.status ?? ""),
     statusDetail: String(item.statusDetail ?? ""),
-    totalPnl: String(item.summary?.totalPnl ?? "-"),
-    forwardScore: String(item.summary?.forwardScore ?? "-"),
+    totalPnl: formatCompactNumber(item.summary?.totalPnl ?? "-"),
+    forwardScore: formatCompactNumber(item.summary?.forwardScore ?? "-"),
     resultCount: String(item.summary?.resultCount ?? "-"),
   };
 }
@@ -101,18 +121,6 @@ function normalizePublishRecordRow(item: any): PublishRecordRow {
     sourceTask: String(item.summary?.sid ?? item.summary?.strategyVersion ?? "-"),
     status: String(item.eventType ?? "发布成功"),
   };
-}
-
-function statusClass(code: string) {
-  const upper = String(code || "").toUpperCase();
-  if (upper.includes("FAIL")) return "red";
-  if (upper.includes("RUN")) return "blue";
-  if (upper.includes("SUSPEND") || upper.includes("PEND") || upper.includes("QUEUE")) return "orange";
-  return "green";
-}
-
-function canShowTaskReport(row: BacktestTaskRow) {
-  return String(row.statusCode || "").toUpperCase().includes("SUCCESS");
 }
 
 function PaginationBar({
@@ -141,8 +149,8 @@ function PaginationBar({
 }
 
 export function WorkbenchBacktestPage() {
-  const taskColumns = useResizableColumns([170, 180, 100, 120, 90, 120, 100, 320, 150], 90);
-  const publishColumns = useResizableColumns([170, 180, 110, 120, 90, 220, 140], 90);
+  const taskColumns = useResizableColumns([170, 230, 180, 110, 120, 100, 120, 90, 320, 150], 90);
+  const publishColumns = useResizableColumns([170, 180, 110, 120, 90, 220, 150], 90);
 
   const [tasks, setTasks] = useState<BacktestTaskRow[]>([]);
   const [records, setRecords] = useState<PublishRecordRow[]>([]);
@@ -155,30 +163,31 @@ export function WorkbenchBacktestPage() {
   const [strategyName, setStrategyName] = useState("");
   const [strategyVersion, setStrategyVersion] = useState("");
   const [selectedTaskId, setSelectedTaskId] = useState("");
+
   const [taskStartDate, setTaskStartDate] = useState(today);
   const [taskEndDate, setTaskEndDate] = useState(today);
   const [taskQuery, setTaskQuery] = useState({ start: today, end: today });
   const [taskPagination, setTaskPagination] = useState<PaginationState>({ page: 1, pageSize: 20, total: 0 });
+
   const [publishStartDate, setPublishStartDate] = useState(today);
   const [publishEndDate, setPublishEndDate] = useState(today);
   const [publishQuery, setPublishQuery] = useState({ start: today, end: today });
   const [publishPagination, setPublishPagination] = useState<PaginationState>({ page: 1, pageSize: 20, total: 0 });
 
+  const [recordTab, setRecordTab] = useState<RecordTab>("task");
   const [reportTitle, setReportTitle] = useState("");
   const [reportHtml, setReportHtml] = useState("");
   const [reportLoading, setReportLoading] = useState(false);
   const [noticeTitle, setNoticeTitle] = useState("");
   const [noticeContent, setNoticeContent] = useState("");
-  const [recordTab, setRecordTab] = useState<"task" | "publish">("task");
 
   useEffect(() => {
     let cancelled = false;
     fetchSubscribedSymbols("15m", 200)
       .then((items) => {
-        if (!cancelled) {
-          setSymbols(items);
-          setSymbol((current) => current || items[0] || "");
-        }
+        if (cancelled) return;
+        setSymbols(items);
+        setSymbol((current) => current || items[0] || "");
       })
       .catch(() => undefined);
     return () => {
@@ -188,6 +197,7 @@ export function WorkbenchBacktestPage() {
 
   useEffect(() => {
     let cancelled = false;
+
     const loadData = () => {
       fetchBacktestList({
         dateFrom: taskQuery.start,
@@ -234,12 +244,17 @@ export function WorkbenchBacktestPage() {
             pageSize: Number(data?.pageSize ?? current.pageSize),
           }));
         })
-        .catch(() => undefined);
+        .catch((error: any) => {
+          if (!cancelled) openNotice("提示", `发布记录获取失败：${error?.message || "unknown error"}`);
+        });
     };
+
     loadData();
+
     const isTodayTaskQuery = taskQuery.start === today && taskQuery.end === today;
     const isTodayPublishQuery = publishQuery.start === today && publishQuery.end === today;
     const timer = isTodayTaskQuery || isTodayPublishQuery ? window.setInterval(loadData, 5000) : undefined;
+
     return () => {
       cancelled = true;
       if (timer) window.clearInterval(timer);
@@ -250,27 +265,27 @@ export function WorkbenchBacktestPage() {
     () =>
       tasks.map((row) => ({
         value: row.taskId,
-        label: `${(row.time || "").slice(11, 16) || "--:--"} | ${row.strategyName || "-"} | ${row.taskId || "-"}`.trim(),
+        label: `${(row.time || "").slice(11, 16) || "--:--"} | ${row.strategyName || "-"} | ${row.taskId || "-"}`,
         row,
       })),
     [tasks],
   );
 
   useEffect(() => {
-    if (!selectedTaskId && taskOptions.length > 0) {
-      const first = taskOptions[0].row;
-      setSelectedTaskId(first.taskId);
-      setStrategyName(first.strategyName || "");
-      setStrategyVersion(first.strategyVersion || "");
-      setSymbol((current) => current || first.symbol || "");
-      setText(first.text || "15m");
-    }
+    if (selectedTaskId) return;
+    if (taskOptions.length === 0) return;
+    const first = taskOptions[0].row;
+    setSelectedTaskId(first.taskId);
+    setStrategyName(first.strategyName || "");
+    setStrategyVersion(first.strategyVersion || "");
+    setSymbol((current) => current || first.symbol || "");
+    setText(first.text || "15m");
   }, [selectedTaskId, taskOptions]);
 
   const metrics = useMemo(
     () => [
-      { label: "回测任务数", value: String(taskSummary.total), hint: "按提交时间倒序展示" },
-      { label: "回测成功", value: String(taskSummary.success), hint: "可以直接查看报告" },
+      { label: "回测任务总数", value: String(taskSummary.total), hint: "默认显示今天提交的回测任务" },
+      { label: "回测成功", value: String(taskSummary.success), hint: "可直接查看报告" },
       { label: "已挂起", value: String(taskSummary.suspended), hint: "等待重试等任务会显示在这里" },
       { label: "发布记录", value: String(records.length), hint: "当前查询范围内的发布记录" },
       { label: "运行中", value: String(taskSummary.running), hint: "等待任务处理完成" },
@@ -356,39 +371,42 @@ export function WorkbenchBacktestPage() {
 
   async function handleCreateBacktest() {
     try {
-      const data = await createBacktest({ strategyName, strategyVersion, symbol, text, beginDate, endDate });
-      openNotice("回测任务已创建", `任务号：${data?.backtestTaskId || data?.taskId || "-"}`);
-      const latest = await fetchBacktestList({ date: today, limit: 50, page: 1, pageSize: 50 });
-      const items = Array.isArray(latest?.items) ? latest.items : [];
-      setTasks(sortByTimeDesc(items.map(normalizeTaskRow)));
-      setTaskSummary({
-        total: Number(latest?.summary?.total ?? items.length),
-        success: Number(latest?.summary?.success ?? 0),
-        running: Number(latest?.summary?.running ?? 0),
-        suspended: Number(latest?.summary?.suspended ?? 0),
-        failed: Number(latest?.summary?.failed ?? 0),
+      const data = await createBacktest({
+        strategyName,
+        strategyVersion,
+        symbol,
+        text,
+        beginDate,
+        endDate,
       });
+      openNotice("回测任务已创建", `任务号：${data?.backtestTaskId || data?.taskId || "-"}`);
+      setTaskPagination((current) => ({ ...current, page: 1 }));
+      setTaskQuery({ start: today, end: today });
+      setTaskStartDate(today);
+      setTaskEndDate(today);
+      setRecordTab("task");
     } catch (error: any) {
       openNotice("回测创建失败", error?.message || "unknown error");
     }
   }
 
   function renderTaskTable(rows: BacktestTaskRow[], emptyText: string) {
+    const headers = ["时间", "回测任务", "策略名称", "版本", "品种", "频率", "状态", "结果数", "说明", "操作"];
     return (
       <div className="table">
         <table className="resizable-table">
           <colgroup>
-            {Array.from({ length: 9 }).map((_, index) => (
+            {Array.from({ length: 10 }).map((_, index) => (
               <col key={index} style={taskColumns.colStyle(index)} />
             ))}
           </colgroup>
           <thead>
             <tr>
-              {["时间", "策略名称", "版本", "品种", "频率", "状态", "结果数", "说明", "操作"].map((title, index) => (
+              {headers.map((title, index) => (
                 <th key={title}>
                   <div className="th-content">
                     <span>{title}</span>
-                    {index < 8 ? (
+                    {index < headers.length - 1 ? (
                       <span className="col-resize-handle" onMouseDown={(event) => taskColumns.startResize(index, event)} />
                     ) : null}
                   </div>
@@ -399,8 +417,9 @@ export function WorkbenchBacktestPage() {
           <tbody>
             {rows.length > 0 ? (
               rows.map((row) => (
-                <tr key={row.taskId}>
+                <tr key={row.taskId || `${row.strategyName}-${row.time}`}>
                   <td title={row.time}>{row.time || "-"}</td>
+                  <td title={row.taskId}>{row.taskId || "-"}</td>
                   <td title={row.strategyName}>{row.strategyName || "-"}</td>
                   <td title={row.strategyVersion}>{row.strategyVersion || "-"}</td>
                   <td title={row.symbol}>{row.symbol || "-"}</td>
@@ -428,7 +447,7 @@ export function WorkbenchBacktestPage() {
               ))
             ) : (
               <tr>
-                <td colSpan={9}>{emptyText}</td>
+                <td colSpan={10}>{emptyText}</td>
               </tr>
             )}
           </tbody>
@@ -438,6 +457,7 @@ export function WorkbenchBacktestPage() {
   }
 
   function renderPublishTable(rows: PublishRecordRow[], emptyText: string) {
+    const headers = ["时间", "策略名称", "版本", "品种", "频率", "来源任务", "操作"];
     return (
       <div className="table">
         <table className="resizable-table">
@@ -448,11 +468,11 @@ export function WorkbenchBacktestPage() {
           </colgroup>
           <thead>
             <tr>
-              {["发布时间", "策略名称", "版本", "品种", "频率", "来源任务", "操作"].map((title, index) => (
+              {headers.map((title, index) => (
                 <th key={title}>
                   <div className="th-content">
                     <span>{title}</span>
-                    {index < 6 ? (
+                    {index < headers.length - 1 ? (
                       <span className="col-resize-handle" onMouseDown={(event) => publishColumns.startResize(index, event)} />
                     ) : null}
                   </div>
@@ -536,6 +556,7 @@ export function WorkbenchBacktestPage() {
             </select>
           </label>
         </div>
+
         <div className="backtest-form">
           <label className="field">
             <span>策略名称</span>
@@ -545,12 +566,11 @@ export function WorkbenchBacktestPage() {
                 const nextId = event.target.value;
                 setSelectedTaskId(nextId);
                 const selected = taskOptions.find((item) => item.value === nextId)?.row;
-                if (selected) {
-                  setStrategyName(selected.strategyName || "");
-                  setStrategyVersion(selected.strategyVersion || "");
-                  if (selected.symbol) setSymbol(selected.symbol);
-                  if (selected.text) setText(selected.text);
-                }
+                if (!selected) return;
+                setStrategyName(selected.strategyName || "");
+                setStrategyVersion(selected.strategyVersion || "");
+                if (selected.symbol && selected.symbol !== "-") setSymbol(selected.symbol);
+                if (selected.text && selected.text !== "-") setText(selected.text);
               }}
             >
               {taskOptions.length > 0 ? (
@@ -565,6 +585,7 @@ export function WorkbenchBacktestPage() {
             </select>
           </label>
         </div>
+
         <div className="actions backtest-actions">
           <button className="btn primary" onClick={handleCreateBacktest}>
             开始回测
@@ -587,11 +608,11 @@ export function WorkbenchBacktestPage() {
             <div className="form compact-form">
               <div className="field">
                 <label>开始日期</label>
-                <input type="date" value={taskStartDate} onChange={(e) => setTaskStartDate(e.target.value)} />
+                <input type="date" value={taskStartDate} onChange={(event) => setTaskStartDate(event.target.value)} />
               </div>
               <div className="field">
                 <label>结束日期</label>
-                <input type="date" value={taskEndDate} onChange={(e) => setTaskEndDate(e.target.value)} />
+                <input type="date" value={taskEndDate} onChange={(event) => setTaskEndDate(event.target.value)} />
               </div>
               <div className="field field-actions">
                 <button
@@ -622,11 +643,11 @@ export function WorkbenchBacktestPage() {
             <div className="form compact-form">
               <div className="field">
                 <label>开始日期</label>
-                <input type="date" value={publishStartDate} onChange={(e) => setPublishStartDate(e.target.value)} />
+                <input type="date" value={publishStartDate} onChange={(event) => setPublishStartDate(event.target.value)} />
               </div>
               <div className="field">
                 <label>结束日期</label>
-                <input type="date" value={publishEndDate} onChange={(e) => setPublishEndDate(e.target.value)} />
+                <input type="date" value={publishEndDate} onChange={(event) => setPublishEndDate(event.target.value)} />
               </div>
               <div className="field field-actions">
                 <button
