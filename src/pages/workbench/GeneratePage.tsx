@@ -94,13 +94,11 @@ function PaginationBar({
 }
 
 export function WorkbenchGeneratePage() {
-  const [tab, setTab] = useState<"today" | "history">("today");
-  const [todayRows, setTodayRows] = useState<GenerationRow[]>([]);
-  const [historyRows, setHistoryRows] = useState<GenerationRow[]>([]);
-  const [historyStartDate, setHistoryStartDate] = useState(daysAgo(30));
-  const [historyEndDate, setHistoryEndDate] = useState(daysAgo(1));
-  const [historyQuery, setHistoryQuery] = useState({ start: daysAgo(30), end: daysAgo(1) });
-  const [historyPagination, setHistoryPagination] = useState<PaginationState>({ page: 1, pageSize: 20, total: 0 });
+  const [rows, setRows] = useState<GenerationRow[]>([]);
+  const [queryStartDate, setQueryStartDate] = useState(today);
+  const [queryEndDate, setQueryEndDate] = useState(today);
+  const [queryRange, setQueryRange] = useState({ start: today, end: today });
+  const [pagination, setPagination] = useState<PaginationState>({ page: 1, pageSize: 20, total: 0 });
   const [symbols, setSymbols] = useState<string[]>([]);
   const [detailTitle, setDetailTitle] = useState("");
   const [detailContent, setDetailContent] = useState("");
@@ -131,11 +129,22 @@ export function WorkbenchGeneratePage() {
   useEffect(() => {
     let cancelled = false;
     const loadRows = () => {
-      fetchGenerationList({ date: today, limit: 50, page: 1, pageSize: 50 })
+      fetchGenerationList({
+        dateFrom: queryRange.start,
+        dateTo: queryRange.end,
+        page: pagination.page,
+        pageSize: pagination.pageSize,
+      })
         .then((data) => {
           if (cancelled) return;
           const items = Array.isArray(data?.items) ? data.items : [];
-          setTodayRows(items.map(normalizeRow));
+          setRows(items.map(normalizeRow));
+          setPagination((current) => ({
+            ...current,
+            total: Number(data?.total ?? items.length),
+            page: Number(data?.page ?? current.page),
+            pageSize: Number(data?.pageSize ?? current.pageSize),
+          }));
         })
         .catch((error: any) => {
           if (!cancelled) {
@@ -144,46 +153,18 @@ export function WorkbenchGeneratePage() {
         });
     };
     loadRows();
-    const timer = window.setInterval(loadRows, 5000);
+    const isTodayQuery = queryRange.start === today && queryRange.end === today;
+    const timer = isTodayQuery ? window.setInterval(loadRows, 5000) : undefined;
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      if (timer) window.clearInterval(timer);
     };
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetchGenerationList({
-      dateFrom: historyQuery.start,
-      dateTo: historyQuery.end,
-      page: historyPagination.page,
-      pageSize: historyPagination.pageSize,
-    })
-      .then((data) => {
-        if (cancelled) return;
-        const items = Array.isArray(data?.items) ? data.items : [];
-        setHistoryRows(items.map(normalizeRow));
-        setHistoryPagination((current) => ({
-          ...current,
-          total: Number(data?.total ?? items.length),
-          page: Number(data?.page ?? current.page),
-          pageSize: Number(data?.pageSize ?? current.pageSize),
-        }));
-      })
-      .catch((error: any) => {
-        if (!cancelled) {
-          openNotice("提示", `历史生成任务获取失败：${error?.message || "unknown error"}`);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [historyPagination.page, historyPagination.pageSize, historyQuery]);
+  }, [pagination.page, pagination.pageSize, queryRange]);
 
   const metrics = useMemo(() => {
-    const total = todayRows.length;
-    const success = todayRows.filter((row) => row.status.toUpperCase().includes("SUCCESS")).length;
-    const failed = todayRows.filter((row) => row.status.toUpperCase().includes("FAIL")).length;
+    const total = rows.length;
+    const success = rows.filter((row) => row.status.toUpperCase().includes("SUCCESS")).length;
+    const failed = rows.filter((row) => row.status.toUpperCase().includes("FAIL")).length;
     const running = Math.max(0, total - success - failed);
     return [
       { label: "今日生成任务", value: String(total) },
@@ -191,7 +172,7 @@ export function WorkbenchGeneratePage() {
       { label: "生成失败", value: String(failed) },
       { label: "处理中", value: String(running) },
     ];
-  }, [todayRows]);
+  }, [rows]);
 
   function openNotice(title: string, content: string) {
     setNoticeTitle(title);
@@ -224,23 +205,23 @@ export function WorkbenchGeneratePage() {
 
   async function openPrompt(taskId: string) {
     return openModalAndLoad(
-      `Prompt - ${taskId}`,
+      `大模型请求 - ${taskId}`,
       async () => {
         const data = await fetchGenerationPrompt({ taskId });
-        return String(data?.promptText ?? data?.requestJson ?? "暂无 Prompt 内容");
+        return String(data?.promptText ?? data?.requestJson ?? "暂无大模型请求内容");
       },
-      "Prompt 获取失败",
+      "大模型请求获取失败",
     );
   }
 
   async function openResponse(taskId: string) {
     return openModalAndLoad(
-      `响应 - ${taskId}`,
+      `大模型响应 - ${taskId}`,
       async () => {
         const data = await fetchGenerationResponse({ taskId });
-        return String(data?.responseText ?? data?.responseJson ?? data?.failureReason ?? "暂无响应内容");
+        return String(data?.responseText ?? data?.responseJson ?? data?.failureReason ?? "暂无大模型响应内容");
       },
-      "响应获取失败",
+      "大模型响应获取失败",
     );
   }
 
@@ -324,7 +305,7 @@ export function WorkbenchGeneratePage() {
               <th>Token</th>
               <th>状态</th>
               <th>回测任务</th>
-              <th>Prompt / 响应</th>
+              <th>大模型请求 / 响应</th>
               <th>操作</th>
             </tr>
           </thead>
@@ -343,11 +324,11 @@ export function WorkbenchGeneratePage() {
                 <td><span className={`tag ${statusClass(row.status)}`}>{row.status || "-"}</span></td>
                 <td>{row.backtestTaskId}</td>
                 <td>
-                  <button className="btn light" onClick={() => openPrompt(row.taskId)}>查看 Prompt</button>{" "}
-                  <button className="btn light" onClick={() => openResponse(row.taskId)}>查看响应</button>
+                  <button className="btn light sm" onClick={() => openPrompt(row.taskId)}>查看请求</button>{" "}
+                  <button className="btn light sm" onClick={() => openResponse(row.taskId)}>查看响应</button>
                 </td>
                 <td>
-                  <button className="btn primary" onClick={() => openDetail(row.taskId)}>查看详情</button>
+                  <button className="btn primary sm" onClick={() => openDetail(row.taskId)}>查看详情</button>
                 </td>
               </tr>
             )) : (
@@ -416,41 +397,33 @@ export function WorkbenchGeneratePage() {
 
       <div className="card">
         <div className="tabs">
-          <button type="button" className={`tab ${tab === "today" ? "active" : ""}`} onClick={() => setTab("today")}>生成任务 | 今日</button>
-          <button type="button" className={`tab ${tab === "history" ? "active" : ""}`} onClick={() => setTab("history")}>生成任务 | 历史</button>
+          <button className="tab active" type="button">生成任务记录</button>
         </div>
-
-        {tab === "today" ? (
-          renderRows(todayRows, "暂无生成任务")
-        ) : (
-          <>
-            <div className="form compact-form">
-              <div className="field">
-                <label>开始日期</label>
-                <input type="date" value={historyStartDate} onChange={(e) => setHistoryStartDate(e.target.value)} />
-              </div>
-              <div className="field">
-                <label>结束日期</label>
-                <input type="date" value={historyEndDate} onChange={(e) => setHistoryEndDate(e.target.value)} />
-              </div>
-              <div className="field field-actions">
-                <button className="btn primary" onClick={() => {
-                  setHistoryPagination((current) => ({ ...current, page: 1 }));
-                  setHistoryQuery({ start: historyStartDate, end: historyEndDate });
-                }}>查询</button>
-              </div>
-            </div>
-            {renderRows(historyRows, "所选日期范围内暂无生成任务")}
-            <PaginationBar
-              pagination={historyPagination}
-              onPrev={() => setHistoryPagination((current) => ({ ...current, page: Math.max(1, current.page - 1) }))}
-              onNext={() => setHistoryPagination((current) => {
-                const totalPages = Math.max(1, Math.ceil(current.total / current.pageSize));
-                return { ...current, page: Math.min(totalPages, current.page + 1) };
-              })}
-            />
-          </>
-        )}
+        <div className="form compact-form">
+          <div className="field">
+            <label>开始日期</label>
+            <input type="date" value={queryStartDate} onChange={(e) => setQueryStartDate(e.target.value)} />
+          </div>
+          <div className="field">
+            <label>结束日期</label>
+            <input type="date" value={queryEndDate} onChange={(e) => setQueryEndDate(e.target.value)} />
+          </div>
+          <div className="field field-actions">
+            <button className="btn primary" onClick={() => {
+              setPagination((current) => ({ ...current, page: 1 }));
+              setQueryRange({ start: queryStartDate, end: queryEndDate });
+            }}>查询</button>
+          </div>
+        </div>
+        {renderRows(rows, "所选日期范围内暂无生成任务")}
+        <PaginationBar
+          pagination={pagination}
+          onPrev={() => setPagination((current) => ({ ...current, page: Math.max(1, current.page - 1) }))}
+          onNext={() => setPagination((current) => {
+            const totalPages = Math.max(1, Math.ceil(current.total / current.pageSize));
+            return { ...current, page: Math.min(totalPages, current.page + 1) };
+          })}
+        />
       </div>
 
       <WorkbenchModal open={Boolean(detailTitle)} title={detailTitle} width="xlarge" onClose={closeDetailModal}>

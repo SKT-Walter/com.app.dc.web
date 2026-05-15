@@ -651,7 +651,7 @@ export function WorkbenchLivePage() {
     onToday: () => void,
   ) {
     return (
-      <div className="query-bar">
+      <div className="query-bar live-query-bar">
         <div className="field">
           <label>开始时间</label>
           <input
@@ -668,7 +668,7 @@ export function WorkbenchLivePage() {
             onChange={(event) => setRange({ ...range, endTime: fromDateTimeLocalValue(event.target.value, "59") })}
           />
         </div>
-        <div className="actions">
+        <div className="actions live-query-actions">
           <button className="btn primary" onClick={onQuery}>
             查询
           </button>

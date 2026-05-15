@@ -138,11 +138,8 @@ export function WorkbenchBacktestPage() {
   const taskColumns = useResizableColumns([170, 180, 100, 120, 90, 120, 100, 320, 150], 90);
   const publishColumns = useResizableColumns([170, 180, 110, 120, 90, 220, 140], 90);
 
-  const [tab, setTab] = useState<"tasks" | "historyTasks" | "publish" | "historyPublish">("tasks");
   const [tasks, setTasks] = useState<BacktestTaskRow[]>([]);
   const [records, setRecords] = useState<PublishRecordRow[]>([]);
-  const [historyTasks, setHistoryTasks] = useState<BacktestTaskRow[]>([]);
-  const [historyRecords, setHistoryRecords] = useState<PublishRecordRow[]>([]);
   const [taskSummary, setTaskSummary] = useState({ total: 0, success: 0, running: 0, suspended: 0, failed: 0 });
   const [symbols, setSymbols] = useState<string[]>([]);
   const [beginDate, setBeginDate] = useState("2026-04-01");
@@ -152,18 +149,21 @@ export function WorkbenchBacktestPage() {
   const [strategyName, setStrategyName] = useState("");
   const [strategyVersion, setStrategyVersion] = useState("");
   const [selectedTaskId, setSelectedTaskId] = useState("");
-  const [historyStartDate, setHistoryStartDate] = useState(daysAgo(30));
-  const [historyEndDate, setHistoryEndDate] = useState(daysAgo(1));
-  const [historyTaskQuery, setHistoryTaskQuery] = useState({ start: daysAgo(30), end: daysAgo(1) });
-  const [historyPublishQuery, setHistoryPublishQuery] = useState({ start: daysAgo(30), end: daysAgo(1) });
-  const [historyTaskPagination, setHistoryTaskPagination] = useState<PaginationState>({ page: 1, pageSize: 20, total: 0 });
-  const [historyPublishPagination, setHistoryPublishPagination] = useState<PaginationState>({ page: 1, pageSize: 20, total: 0 });
+  const [taskStartDate, setTaskStartDate] = useState(today);
+  const [taskEndDate, setTaskEndDate] = useState(today);
+  const [taskQuery, setTaskQuery] = useState({ start: today, end: today });
+  const [taskPagination, setTaskPagination] = useState<PaginationState>({ page: 1, pageSize: 20, total: 0 });
+  const [publishStartDate, setPublishStartDate] = useState(today);
+  const [publishEndDate, setPublishEndDate] = useState(today);
+  const [publishQuery, setPublishQuery] = useState({ start: today, end: today });
+  const [publishPagination, setPublishPagination] = useState<PaginationState>({ page: 1, pageSize: 20, total: 0 });
 
   const [reportTitle, setReportTitle] = useState("");
   const [reportHtml, setReportHtml] = useState("");
   const [reportLoading, setReportLoading] = useState(false);
   const [noticeTitle, setNoticeTitle] = useState("");
   const [noticeContent, setNoticeContent] = useState("");
+  const [recordTab, setRecordTab] = useState<"task" | "publish">("task");
 
   useEffect(() => {
     let cancelled = false;
@@ -183,13 +183,24 @@ export function WorkbenchBacktestPage() {
   useEffect(() => {
     let cancelled = false;
     const loadData = () => {
-      fetchBacktestList({ date: today, limit: 50, page: 1, pageSize: 50 })
+      fetchBacktestList({
+        dateFrom: taskQuery.start,
+        dateTo: taskQuery.end,
+        page: taskPagination.page,
+        pageSize: taskPagination.pageSize,
+      })
         .then((data) => {
           if (cancelled) return;
           const items = Array.isArray(data?.items) ? data.items : [];
           setTasks(sortByTimeDesc(items.map(normalizeTaskRow)));
+          setTaskPagination((current) => ({
+            ...current,
+            total: Number(data?.total ?? items.length),
+            page: Number(data?.page ?? current.page),
+            pageSize: Number(data?.pageSize ?? current.pageSize),
+          }));
           setTaskSummary({
-            total: Number(data?.summary?.total ?? items.length),
+            total: Number(data?.summary?.total ?? data?.total ?? items.length),
             success: Number(data?.summary?.success ?? 0),
             running: Number(data?.summary?.running ?? 0),
             suspended: Number(data?.summary?.suspended ?? 0),
@@ -200,75 +211,34 @@ export function WorkbenchBacktestPage() {
           if (!cancelled) openNotice("提示", `回测任务列表获取失败：${error?.message || "unknown error"}`);
         });
 
-      fetchPublishRecordList({ date: today, limit: 50, page: 1, pageSize: 50 })
+      fetchPublishRecordList({
+        dateFrom: publishQuery.start,
+        dateTo: publishQuery.end,
+        page: publishPagination.page,
+        pageSize: publishPagination.pageSize,
+      })
         .then((data) => {
           if (cancelled) return;
           const items = Array.isArray(data?.items) ? data.items : [];
           setRecords(sortByTimeDesc(items.map(normalizePublishRecordRow)));
+          setPublishPagination((current) => ({
+            ...current,
+            total: Number(data?.total ?? items.length),
+            page: Number(data?.page ?? current.page),
+            pageSize: Number(data?.pageSize ?? current.pageSize),
+          }));
         })
         .catch(() => undefined);
     };
     loadData();
-    const timer = window.setInterval(loadData, 5000);
+    const isTodayTaskQuery = taskQuery.start === today && taskQuery.end === today;
+    const isTodayPublishQuery = publishQuery.start === today && publishQuery.end === today;
+    const timer = isTodayTaskQuery || isTodayPublishQuery ? window.setInterval(loadData, 5000) : undefined;
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      if (timer) window.clearInterval(timer);
     };
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetchBacktestList({
-      dateFrom: historyTaskQuery.start,
-      dateTo: historyTaskQuery.end,
-      page: historyTaskPagination.page,
-      pageSize: historyTaskPagination.pageSize,
-    })
-      .then((data) => {
-        if (cancelled) return;
-        const items = Array.isArray(data?.items) ? data.items : [];
-        setHistoryTasks(sortByTimeDesc(items.map(normalizeTaskRow)));
-        setHistoryTaskPagination((current) => ({
-          ...current,
-          total: Number(data?.total ?? items.length),
-          page: Number(data?.page ?? current.page),
-          pageSize: Number(data?.pageSize ?? current.pageSize),
-        }));
-      })
-      .catch((error: any) => {
-        if (!cancelled) openNotice("提示", `历史回测任务获取失败：${error?.message || "unknown error"}`);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [historyTaskPagination.page, historyTaskPagination.pageSize, historyTaskQuery]);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetchPublishRecordList({
-      dateFrom: historyPublishQuery.start,
-      dateTo: historyPublishQuery.end,
-      page: historyPublishPagination.page,
-      pageSize: historyPublishPagination.pageSize,
-    })
-      .then((data) => {
-        if (cancelled) return;
-        const items = Array.isArray(data?.items) ? data.items : [];
-        setHistoryRecords(sortByTimeDesc(items.map(normalizePublishRecordRow)));
-        setHistoryPublishPagination((current) => ({
-          ...current,
-          total: Number(data?.total ?? items.length),
-          page: Number(data?.page ?? current.page),
-          pageSize: Number(data?.pageSize ?? current.pageSize),
-        }));
-      })
-      .catch((error: any) => {
-        if (!cancelled) openNotice("提示", `历史发布记录获取失败：${error?.message || "unknown error"}`);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [historyPublishPagination.page, historyPublishPagination.pageSize, historyPublishQuery]);
+  }, [taskPagination.page, taskPagination.pageSize, taskQuery, publishPagination.page, publishPagination.pageSize, publishQuery]);
 
   const taskOptions = useMemo(
     () =>
@@ -293,10 +263,10 @@ export function WorkbenchBacktestPage() {
 
   const metrics = useMemo(
     () => [
-      { label: "今天的回测任务", value: String(taskSummary.total), hint: "按提交时间倒序展示" },
+      { label: "回测任务数", value: String(taskSummary.total), hint: "按提交时间倒序展示" },
       { label: "回测成功", value: String(taskSummary.success), hint: "可以直接查看报告" },
       { label: "已挂起", value: String(taskSummary.suspended), hint: "等待重试等任务会显示在这里" },
-      { label: "发布成功", value: String(records.length), hint: "今天已经发布到实盘的记录" },
+      { label: "发布记录", value: String(records.length), hint: "当前查询范围内的发布记录" },
       { label: "运行中", value: String(taskSummary.running), hint: "等待任务处理完成" },
     ],
     [records.length, taskSummary],
@@ -596,98 +566,88 @@ export function WorkbenchBacktestPage() {
         </div>
       </div>
 
-      <div className="tabs">
-        <button className={`tab ${tab === "tasks" ? "active" : ""}`} onClick={() => setTab("tasks")}>
-          回测任务 | 今日
-        </button>
-        <button className={`tab ${tab === "historyTasks" ? "active" : ""}`} onClick={() => setTab("historyTasks")}>
-          回测任务 | 历史
-        </button>
-        <button className={`tab ${tab === "publish" ? "active" : ""}`} onClick={() => setTab("publish")}>
-          发布记录 | 今日
-        </button>
-        <button className={`tab ${tab === "historyPublish" ? "active" : ""}`} onClick={() => setTab("historyPublish")}>
-          发布记录 | 历史
-        </button>
+      <div className="card">
+        <div className="tabs">
+          <button className={`tab ${recordTab === "task" ? "active" : ""}`} type="button" onClick={() => setRecordTab("task")}>
+            回测任务记录
+          </button>
+          <button className={`tab ${recordTab === "publish" ? "active" : ""}`} type="button" onClick={() => setRecordTab("publish")}>
+            发布实盘记录
+          </button>
+        </div>
+
+        {recordTab === "task" ? (
+          <>
+            <div className="form compact-form">
+              <div className="field">
+                <label>开始日期</label>
+                <input type="date" value={taskStartDate} onChange={(e) => setTaskStartDate(e.target.value)} />
+              </div>
+              <div className="field">
+                <label>结束日期</label>
+                <input type="date" value={taskEndDate} onChange={(e) => setTaskEndDate(e.target.value)} />
+              </div>
+              <div className="field field-actions">
+                <button
+                  className="btn primary"
+                  onClick={() => {
+                    setTaskPagination((current) => ({ ...current, page: 1 }));
+                    setTaskQuery({ start: taskStartDate, end: taskEndDate });
+                  }}
+                >
+                  查询
+                </button>
+              </div>
+            </div>
+            {renderTaskTable(tasks, "所选日期范围内暂无回测任务")}
+            <PaginationBar
+              pagination={taskPagination}
+              onPrev={() => setTaskPagination((current) => ({ ...current, page: Math.max(1, current.page - 1) }))}
+              onNext={() =>
+                setTaskPagination((current) => {
+                  const totalPages = Math.max(1, Math.ceil(current.total / current.pageSize));
+                  return { ...current, page: Math.min(totalPages, current.page + 1) };
+                })
+              }
+            />
+          </>
+        ) : (
+          <>
+            <div className="form compact-form">
+              <div className="field">
+                <label>开始日期</label>
+                <input type="date" value={publishStartDate} onChange={(e) => setPublishStartDate(e.target.value)} />
+              </div>
+              <div className="field">
+                <label>结束日期</label>
+                <input type="date" value={publishEndDate} onChange={(e) => setPublishEndDate(e.target.value)} />
+              </div>
+              <div className="field field-actions">
+                <button
+                  className="btn primary"
+                  onClick={() => {
+                    setPublishPagination((current) => ({ ...current, page: 1 }));
+                    setPublishQuery({ start: publishStartDate, end: publishEndDate });
+                  }}
+                >
+                  查询
+                </button>
+              </div>
+            </div>
+            {renderPublishTable(records, "所选日期范围内暂无发布记录")}
+            <PaginationBar
+              pagination={publishPagination}
+              onPrev={() => setPublishPagination((current) => ({ ...current, page: Math.max(1, current.page - 1) }))}
+              onNext={() =>
+                setPublishPagination((current) => {
+                  const totalPages = Math.max(1, Math.ceil(current.total / current.pageSize));
+                  return { ...current, page: Math.min(totalPages, current.page + 1) };
+                })
+              }
+            />
+          </>
+        )}
       </div>
-
-      {tab === "tasks" && <div className="card">{renderTaskTable(tasks, "暂无回测任务")}</div>}
-
-      {tab === "historyTasks" && (
-        <div className="card">
-          <div className="form compact-form">
-            <div className="field">
-              <label>开始日期</label>
-              <input type="date" value={historyStartDate} onChange={(e) => setHistoryStartDate(e.target.value)} />
-            </div>
-            <div className="field">
-              <label>结束日期</label>
-              <input type="date" value={historyEndDate} onChange={(e) => setHistoryEndDate(e.target.value)} />
-            </div>
-            <div className="field field-actions">
-              <button
-                className="btn primary"
-                onClick={() => {
-                  setHistoryTaskPagination((current) => ({ ...current, page: 1 }));
-                  setHistoryTaskQuery({ start: historyStartDate, end: historyEndDate });
-                }}
-              >
-                查询
-              </button>
-            </div>
-          </div>
-          {renderTaskTable(historyTasks, "所选日期范围内暂无回测任务")}
-          <PaginationBar
-            pagination={historyTaskPagination}
-            onPrev={() => setHistoryTaskPagination((current) => ({ ...current, page: Math.max(1, current.page - 1) }))}
-            onNext={() =>
-              setHistoryTaskPagination((current) => {
-                const totalPages = Math.max(1, Math.ceil(current.total / current.pageSize));
-                return { ...current, page: Math.min(totalPages, current.page + 1) };
-              })
-            }
-          />
-        </div>
-      )}
-
-      {tab === "publish" && <div className="card">{renderPublishTable(records, "暂无发布记录")}</div>}
-
-      {tab === "historyPublish" && (
-        <div className="card">
-          <div className="form compact-form">
-            <div className="field">
-              <label>开始日期</label>
-              <input type="date" value={historyStartDate} onChange={(e) => setHistoryStartDate(e.target.value)} />
-            </div>
-            <div className="field">
-              <label>结束日期</label>
-              <input type="date" value={historyEndDate} onChange={(e) => setHistoryEndDate(e.target.value)} />
-            </div>
-            <div className="field field-actions">
-              <button
-                className="btn primary"
-                onClick={() => {
-                  setHistoryPublishPagination((current) => ({ ...current, page: 1 }));
-                  setHistoryPublishQuery({ start: historyStartDate, end: historyEndDate });
-                }}
-              >
-                查询
-              </button>
-            </div>
-          </div>
-          {renderPublishTable(historyRecords, "所选日期范围内暂无发布记录")}
-          <PaginationBar
-            pagination={historyPublishPagination}
-            onPrev={() => setHistoryPublishPagination((current) => ({ ...current, page: Math.max(1, current.page - 1) }))}
-            onNext={() =>
-              setHistoryPublishPagination((current) => {
-                const totalPages = Math.max(1, Math.ceil(current.total / current.pageSize));
-                return { ...current, page: Math.min(totalPages, current.page + 1) };
-              })
-            }
-          />
-        </div>
-      )}
 
       <WorkbenchModal open={Boolean(reportTitle)} title={reportTitle} width="xlarge" onClose={closeReport}>
         {reportLoading ? (
