@@ -313,7 +313,7 @@ export function WorkbenchSystemPage() {
                   <tr key={row.module}>
                     <td>{formatModuleName(row.module)}</td>
                     <td><span className={`tag ${normalized.cls}`}>{normalized.text}</span></td>
-                    <td>{row.detail}</td>
+                    <td title={row.detail}>{row.detail}</td>
                   </tr>
                 );
               })}
