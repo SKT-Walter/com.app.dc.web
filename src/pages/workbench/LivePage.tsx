@@ -8,6 +8,7 @@ import {
   fetchLiveSignalList,
   fetchLiveStrategyList,
   fetchLiveTradeList,
+  fetchQuantIdList,
   offlineLiveStrategy,
   onlineLiveStrategy,
 } from "../../lib/workbenchApi";
@@ -71,6 +72,7 @@ type LiveOrderRow = {
   createTime: string;
   eventTime: string;
   symbol: string;
+  quantId: string;
   side: string;
   ordType: string;
   ordStatus: string;
@@ -95,6 +97,7 @@ type LiveTradeRow = {
   createTime: string;
   eventTime: string;
   symbol: string;
+  quantId: string;
   side: string;
   ordType: string;
   execType: string;
@@ -130,6 +133,11 @@ type TimeRangeState = {
   endTime: string;
 };
 
+type OrderTradeFilterState = TimeRangeState & {
+  quantId: string;
+  symbol: string;
+};
+
 type LiveTab = "strategies" | "signals" | "orders" | "trades";
 
 function localDateText(date = new Date()) {
@@ -144,6 +152,14 @@ function todayRange(): TimeRangeState {
   return {
     startTime: `${today} 00:00:00`,
     endTime: `${today} 23:59:59`,
+  };
+}
+
+function todayOrderTradeRange(): OrderTradeFilterState {
+  return {
+    ...todayRange(),
+    quantId: "",
+    symbol: "",
   };
 }
 
@@ -314,6 +330,7 @@ function normalizeOrderRow(item: any): LiveOrderRow {
     createTime: sanitizeDisplayTime(item?.createTime),
     eventTime: sanitizeDisplayTime(item?.eventTime),
     symbol: textOrDash(item?.symbol),
+    quantId: textOrDash(item?.quantId),
     side: textOrDash(item?.side),
     ordType: textOrDash(item?.ordType),
     ordStatus: textOrDash(item?.ordStatus),
@@ -340,6 +357,7 @@ function normalizeTradeRow(item: any): LiveTradeRow {
     createTime: sanitizeDisplayTime(item?.createTime),
     eventTime: sanitizeDisplayTime(item?.eventTime),
     symbol: textOrDash(item?.symbol),
+    quantId: textOrDash(item?.quantId),
     side: textOrDash(item?.side),
     ordType: textOrDash(item?.ordType),
     execType: textOrDash(item?.execType),
@@ -409,6 +427,7 @@ export function WorkbenchLivePage() {
   const tradeColumns = useResizableColumns([170, 170, 120, 90, 110, 110, 160, 100, 100, 170, 170, 170, 100, 100, 100, 110], 90);
 
   const [symbols, setSymbols] = useState<string[]>([]);
+  const [quantIds, setQuantIds] = useState<string[]>([]);
   const [selections, setSelections] = useState<SelectionRow[]>([]);
   const [liveRows, setLiveRows] = useState<LiveStrategyRow[]>([]);
   const [strategyPagination, setStrategyPagination] = useState<PaginationState>({ page: 1, pageSize: 20, total: 0 });
@@ -422,10 +441,10 @@ export function WorkbenchLivePage() {
   const [tradePagination, setTradePagination] = useState<PaginationState>({ page: 1, pageSize: 20, total: 0 });
   const [signalRange, setSignalRange] = useState<TimeRangeState>(todayRange());
   const [signalQueryRange, setSignalQueryRange] = useState<TimeRangeState>(todayRange());
-  const [orderRange, setOrderRange] = useState<TimeRangeState>(todayRange());
-  const [orderQueryRange, setOrderQueryRange] = useState<TimeRangeState>(todayRange());
-  const [tradeRange, setTradeRange] = useState<TimeRangeState>(todayRange());
-  const [tradeQueryRange, setTradeQueryRange] = useState<TimeRangeState>(todayRange());
+  const [orderRange, setOrderRange] = useState<OrderTradeFilterState>(todayOrderTradeRange());
+  const [orderQueryRange, setOrderQueryRange] = useState<OrderTradeFilterState>(todayOrderTradeRange());
+  const [tradeRange, setTradeRange] = useState<OrderTradeFilterState>(todayOrderTradeRange());
+  const [tradeQueryRange, setTradeQueryRange] = useState<OrderTradeFilterState>(todayOrderTradeRange());
   const [message, setMessage] = useState("");
   const [detailTitle, setDetailTitle] = useState("");
   const [detailContent, setDetailContent] = useState("");
@@ -453,6 +472,31 @@ export function WorkbenchLivePage() {
     };
     loadSelections();
     const timer = window.setInterval(loadSelections, 5000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadQuantIds = async () => {
+      try {
+        const data = await fetchQuantIdList({ limit: 500 });
+        if (cancelled) return;
+        const items = Array.isArray(data?.items) ? data.items : [];
+        const ids = items
+          .map((item: any) => String(item?.quantId ?? "").trim())
+          .filter(Boolean);
+        setQuantIds(Array.from(new Set(ids)));
+      } catch (error: any) {
+        if (!cancelled) {
+          setMessage(`QuantId 列表获取失败：${error?.message || "unknown error"}`);
+        }
+      }
+    };
+    loadQuantIds();
+    const timer = window.setInterval(loadQuantIds, 30000);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
@@ -531,7 +575,8 @@ export function WorkbenchLivePage() {
         const data = await fetchLiveOrderList({
           startTime: orderQueryRange.startTime,
           endTime: orderQueryRange.endTime,
-          symbols,
+          symbol: orderQueryRange.symbol,
+          quantId: orderQueryRange.quantId,
           page: orderPagination.page,
           pageSize: orderPagination.pageSize,
         });
@@ -556,7 +601,7 @@ export function WorkbenchLivePage() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [activeTab, symbols, orderQueryRange, orderPagination.page, orderPagination.pageSize]);
+  }, [activeTab, orderQueryRange, orderPagination.page, orderPagination.pageSize]);
 
   useEffect(() => {
     if (activeTab !== "trades") return;
@@ -566,7 +611,8 @@ export function WorkbenchLivePage() {
         const data = await fetchLiveTradeList({
           startTime: tradeQueryRange.startTime,
           endTime: tradeQueryRange.endTime,
-          symbols,
+          symbol: tradeQueryRange.symbol,
+          quantId: tradeQueryRange.quantId,
           page: tradePagination.page,
           pageSize: tradePagination.pageSize,
         });
@@ -591,7 +637,7 @@ export function WorkbenchLivePage() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [activeTab, symbols, tradeQueryRange, tradePagination.page, tradePagination.pageSize]);
+  }, [activeTab, tradeQueryRange, tradePagination.page, tradePagination.pageSize]);
 
   async function openSelectionDetail(row: SelectionRow, target: "scene" | "selection") {
     setDetailTitle(target === "scene" ? `${row.symbol} 场景详情` : `${row.symbol} 策略详情`);
@@ -667,6 +713,64 @@ export function WorkbenchLivePage() {
             value={toDateTimeLocalValue(range.endTime)}
             onChange={(event) => setRange({ ...range, endTime: fromDateTimeLocalValue(event.target.value, "59") })}
           />
+        </div>
+        <div className="actions live-query-actions">
+          <button className="btn primary" onClick={onQuery}>
+            查询
+          </button>
+          <button className="btn light" onClick={onToday}>
+            回到今天
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  function renderOrderTradeQueryBar(
+    range: OrderTradeFilterState,
+    setRange: (value: OrderTradeFilterState) => void,
+    onQuery: () => void,
+    onToday: () => void,
+  ) {
+    return (
+      <div className="query-bar live-query-bar live-query-bar-wide">
+        <div className="field">
+          <label>开始时间</label>
+          <input
+            type="datetime-local"
+            value={toDateTimeLocalValue(range.startTime)}
+            onChange={(event) => setRange({ ...range, startTime: fromDateTimeLocalValue(event.target.value, "00") })}
+          />
+        </div>
+        <div className="field">
+          <label>结束时间</label>
+          <input
+            type="datetime-local"
+            value={toDateTimeLocalValue(range.endTime)}
+            onChange={(event) => setRange({ ...range, endTime: fromDateTimeLocalValue(event.target.value, "59") })}
+          />
+        </div>
+        <div className="field">
+          <label>QuantId</label>
+          <select value={range.quantId} onChange={(event) => setRange({ ...range, quantId: event.target.value })}>
+            <option value="">全部 QuantId</option>
+            {quantIds.map((quantId) => (
+              <option key={quantId} value={quantId}>
+                {quantId}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <label>交易品种</label>
+          <select value={range.symbol} onChange={(event) => setRange({ ...range, symbol: event.target.value })}>
+            <option value="">全部品种</option>
+            {symbols.map((symbol) => (
+              <option key={symbol} value={symbol}>
+                {symbol}
+              </option>
+            ))}
+          </select>
         </div>
         <div className="actions live-query-actions">
           <button className="btn primary" onClick={onQuery}>
@@ -902,15 +1006,15 @@ export function WorkbenchLivePage() {
 
         {activeTab === "orders" ? (
           <>
-            {renderRecordQueryBar(
+            {renderOrderTradeQueryBar(
               orderRange,
               setOrderRange,
               () => {
                 setOrderPagination((current) => ({ ...current, page: 1 }));
-                setOrderQueryRange(orderRange);
+                setOrderQueryRange({ ...orderRange });
               },
               () => {
-                const range = todayRange();
+                const range = todayOrderTradeRange();
                 setOrderRange(range);
                 setOrderPagination((current) => ({ ...current, page: 1 }));
                 setOrderQueryRange(range);
@@ -973,15 +1077,15 @@ export function WorkbenchLivePage() {
 
         {activeTab === "trades" ? (
           <>
-            {renderRecordQueryBar(
+            {renderOrderTradeQueryBar(
               tradeRange,
               setTradeRange,
               () => {
                 setTradePagination((current) => ({ ...current, page: 1 }));
-                setTradeQueryRange(tradeRange);
+                setTradeQueryRange({ ...tradeRange });
               },
               () => {
-                const range = todayRange();
+                const range = todayOrderTradeRange();
                 setTradeRange(range);
                 setTradePagination((current) => ({ ...current, page: 1 }));
                 setTradeQueryRange(range);

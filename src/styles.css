@@ -462,6 +462,10 @@ textarea {
   margin-bottom: 12px;
 }
 
+.live-query-bar-wide {
+  grid-template-columns: minmax(220px, 1fr) minmax(220px, 1fr) minmax(180px, 240px) minmax(180px, 220px) auto;
+}
+
 .live-query-bar .field {
   min-width: 0;
 }
@@ -486,6 +490,10 @@ textarea {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .live-query-bar-wide {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .live-query-actions {
     grid-column: 1 / -1;
   }
@@ -501,6 +509,10 @@ textarea {
   }
 
   .live-query-bar {
+    grid-template-columns: 1fr;
+  }
+
+  .live-query-bar-wide {
     grid-template-columns: 1fr;
   }
 
