@@ -5,6 +5,8 @@ import { fetchSubscribedSymbols, fetchSystemErrorDetail, fetchSystemErrorList, f
 type ErrorRow = {
   index?: number;
   latestIndex?: number;
+  logDate?: string;
+  latestLogDate?: string;
   time?: string;
   latestTime?: string;
   firstTime?: string;
@@ -21,6 +23,7 @@ type ErrorRow = {
 
 const today = new Date().toISOString().slice(0, 10);
 const pageSize = 20;
+const errorDays = 2;
 
 function formatCompactNumber(value: unknown) {
   const num = Number(value ?? 0);
@@ -167,7 +170,7 @@ export function WorkbenchSystemPage() {
   useEffect(() => {
     let cancelled = false;
     const loadErrors = () => {
-      fetchSystemErrorList({ date: today, page: currentPage, pageSize })
+      fetchSystemErrorList({ date: today, days: errorDays, page: currentPage, pageSize })
         .then((data) => {
           if (cancelled) {
             return;
@@ -235,7 +238,12 @@ export function WorkbenchSystemPage() {
     setDetailContent("");
     setDetailLoading(true);
     try {
-      const data = await fetchSystemErrorDetail({ date: today, service: row.service, index: row.latestIndex ?? row.index ?? fallbackIndex });
+      const data = await fetchSystemErrorDetail({
+        date: today,
+        logDate: (row as any).latestLogDate || (row as any).logDate || today,
+        service: row.service,
+        index: row.latestIndex ?? row.index ?? fallbackIndex,
+      });
       const item = data?.item ?? {};
       const payload = {
         时间: item.time ?? row.time ?? "-",
@@ -324,6 +332,7 @@ export function WorkbenchSystemPage() {
 
       <div className="card">
         <h2>错误日志</h2>
+        <p className="desc">仅展示最近 2 天的错误与告警信息。</p>
         <div className="table">
           <table>
             <colgroup>
