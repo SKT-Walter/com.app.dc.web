@@ -36,7 +36,6 @@ const defaultBacktestBeginDate = (() => {
   return value.toISOString().slice(0, 10);
 })();
 const defaultBacktestEndDate = today;
-const defaultStrategyName = "ema_pullback_v1";
 const defaultDescription = "EMA20 大于 EMA60 时只做多，价格回踩 EMA20 后重新收阳再开多；EMA20 小于 EMA60 时只做空。";
 
 function daysAgo(days: number) {
@@ -111,7 +110,7 @@ export function WorkbenchGeneratePage() {
   const [detailLoading, setDetailLoading] = useState(false);
   const [noticeTitle, setNoticeTitle] = useState("");
   const [noticeContent, setNoticeContent] = useState("");
-  const [strategyName, setStrategyName] = useState(defaultStrategyName);
+  const [strategyName, setStrategyName] = useState("");
   const [scene, setScene] = useState("trend");
   const [text, setText] = useState("15m");
   const [symbol, setSymbol] = useState("");
@@ -185,10 +184,6 @@ export function WorkbenchGeneratePage() {
     setNoticeContent(content);
   }
 
-  function clearDefaultStrategyNameOnFocus() {
-    if (strategyName === defaultStrategyName) setStrategyName("");
-  }
-
   function clearDefaultDescriptionOnFocus() {
     if (description === defaultDescription) setDescription("");
   }
@@ -252,7 +247,7 @@ export function WorkbenchGeneratePage() {
         sourceType: "MANUAL",
         scene,
         description,
-        strategyName,
+        strategyName: strategyName.trim(),
         provider: "deepseek",
         generationEngine: "full_java",
         payload: {
@@ -364,7 +359,11 @@ export function WorkbenchGeneratePage() {
         <div className="form">
           <div className="field">
             <label>策略名称</label>
-            <input value={strategyName} onFocus={clearDefaultStrategyNameOnFocus} onChange={(e) => setStrategyName(e.target.value)} />
+            <input
+              value={strategyName}
+              placeholder="可留空，系统会根据策略逻辑自动生成中文语义名"
+              onChange={(e) => setStrategyName(e.target.value)}
+            />
           </div>
           <div className="field">
             <label>策略场景</label>
