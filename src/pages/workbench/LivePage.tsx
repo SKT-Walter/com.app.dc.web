@@ -175,6 +175,14 @@ function sanitizeDisplayTime(value?: string) {
   return text;
 }
 
+function toSortableTime(value?: string) {
+  const text = sanitizeDisplayTime(value);
+  if (!text) return 0;
+  const normalized = text.replace(" ", "T");
+  const time = Date.parse(normalized);
+  return Number.isFinite(time) ? time : 0;
+}
+
 function formatCompactNumber(value?: string | number) {
   const num = Number(value ?? 0);
   if (!Number.isFinite(num)) return "-";
@@ -215,10 +223,16 @@ function normalizeSelectionRow(item: any): SelectionRow {
     symbol: textOrDash(item?.symbol ?? sceneAnalysis?.symbol),
     text: textOrDash(item?.text ?? sceneAnalysis?.text),
     scene: String(item?.scene ?? sceneAnalysis?.scene ?? ""),
-    structure: textOrDash(sceneAnalysis?.structure ?? sceneAnalysis?.marketStructure),
-    confirmation: textOrDash(sceneAnalysis?.confirmation),
+    structure: textOrDash(sceneAnalysis?.h1Structure ?? sceneAnalysis?.structure ?? sceneAnalysis?.marketStructure),
+    confirmation: textOrDash(sceneAnalysis?.m15Confirmation ?? sceneAnalysis?.confirmation),
     risk: textOrDash(selection?.risk ?? selection?.riskLevel),
-    sceneTime: sanitizeDisplayTime(item?.sceneTime ?? sceneAnalysis?.analysisTime ?? sceneAnalysis?.createTime ?? sceneAnalysis?.eventTime),
+    sceneTime: sanitizeDisplayTime(
+      item?.sceneTime
+        ?? sceneAnalysis?.runTime
+        ?? sceneAnalysis?.analysisTime
+        ?? sceneAnalysis?.createTime
+        ?? sceneAnalysis?.eventTime,
+    ),
     strategyName: textOrDash(selection?.strategyName ?? item?.strategyName),
     strategyVersion: textOrDash(selection?.strategyVersion ?? item?.strategyVersion),
     selectionTime: sanitizeDisplayTime(item?.selectionTime ?? selection?.selectionTime ?? selection?.createTime ?? selection?.eventTime),
@@ -229,6 +243,30 @@ function normalizeSelectionRow(item: any): SelectionRow {
     todayTradeCount: String(item?.todayTradeCount ?? 0),
     todayPnl: formatCompactNumber(item?.todayPnl ?? 0),
   };
+}
+
+function sortSelectionRows(rows: SelectionRow[]) {
+  return [...rows].sort((left, right) => {
+    const leftSelectionTime = toSortableTime(left.selectionTime);
+    const rightSelectionTime = toSortableTime(right.selectionTime);
+    if (rightSelectionTime !== leftSelectionTime) {
+      return rightSelectionTime - leftSelectionTime;
+    }
+
+    const leftSceneTime = toSortableTime(left.sceneTime);
+    const rightSceneTime = toSortableTime(right.sceneTime);
+    if (rightSceneTime !== leftSceneTime) {
+      return rightSceneTime - leftSceneTime;
+    }
+
+    const leftLatest = Math.max(leftSelectionTime, leftSceneTime);
+    const rightLatest = Math.max(rightSelectionTime, rightSceneTime);
+    if (rightLatest !== leftLatest) {
+      return rightLatest - leftLatest;
+    }
+
+    return String(left.symbol ?? "").localeCompare(String(right.symbol ?? ""));
+  });
 }
 
 function normalizeStrategyRow(item: any): LiveStrategyRow {
@@ -403,7 +441,7 @@ export function WorkbenchLivePage() {
         const data = await fetchLiveSelectionList({ text: "15m", limit: 200 });
         if (cancelled) return;
         const items = Array.isArray(data?.items) ? data.items : [];
-        const rows = items.map(normalizeSelectionRow);
+        const rows = sortSelectionRows(items.map(normalizeSelectionRow));
         setSelections(rows);
         setSymbols(pickSymbols(rows));
         setLlmOverview(normalizeLlmOverview(data?.llmOverview));
