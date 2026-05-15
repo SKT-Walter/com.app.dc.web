@@ -42,6 +42,12 @@ type PaginationState = {
 };
 
 const today = new Date().toISOString().slice(0, 10);
+const defaultBacktestBeginDate = (() => {
+  const value = new Date();
+  value.setFullYear(value.getFullYear() - 2);
+  return value.toISOString().slice(0, 10);
+})();
+const defaultBacktestEndDate = today;
 
 function daysAgo(days: number) {
   const value = new Date();
@@ -142,8 +148,8 @@ export function WorkbenchBacktestPage() {
   const [records, setRecords] = useState<PublishRecordRow[]>([]);
   const [taskSummary, setTaskSummary] = useState({ total: 0, success: 0, running: 0, suspended: 0, failed: 0 });
   const [symbols, setSymbols] = useState<string[]>([]);
-  const [beginDate, setBeginDate] = useState("2026-04-01");
-  const [endDate, setEndDate] = useState("2026-05-11");
+  const [beginDate, setBeginDate] = useState(defaultBacktestBeginDate);
+  const [endDate, setEndDate] = useState(defaultBacktestEndDate);
   const [text, setText] = useState("15m");
   const [symbol, setSymbol] = useState("");
   const [strategyName, setStrategyName] = useState("");

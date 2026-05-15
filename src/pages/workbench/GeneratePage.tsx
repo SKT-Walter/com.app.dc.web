@@ -30,6 +30,12 @@ type PaginationState = {
 };
 
 const today = new Date().toISOString().slice(0, 10);
+const defaultBacktestBeginDate = (() => {
+  const value = new Date();
+  value.setFullYear(value.getFullYear() - 2);
+  return value.toISOString().slice(0, 10);
+})();
+const defaultBacktestEndDate = today;
 const defaultStrategyName = "ema_pullback_v1";
 const defaultDescription = "EMA20 大于 EMA60 时只做多，价格回踩 EMA20 后重新收阳再开多；EMA20 小于 EMA60 时只做空。";
 
@@ -252,8 +258,8 @@ export function WorkbenchGeneratePage() {
         payload: {
           symbols: symbol,
           text,
-          beginDate: "2026-04-01",
-          endDate: "2026-05-11",
+          beginDate: defaultBacktestBeginDate,
+          endDate: defaultBacktestEndDate,
         },
       });
       openNotice("成功", "策略生成并回测任务已提交。");
