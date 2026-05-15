@@ -13,6 +13,7 @@ type BacktestTaskRow = {
   time: string;
   taskId: string;
   strategyName: string;
+  strategyDescription: string;
   strategyVersion: string;
   symbol: string;
   text: string;
@@ -29,6 +30,7 @@ type PublishRecordRow = {
   publishTime: string;
   publishId: string;
   strategyName: string;
+  strategyDescription: string;
   version: string;
   symbol: string;
   text: string;
@@ -114,6 +116,7 @@ function normalizeTaskRow(item: any): BacktestTaskRow {
     time: String(item.updateTime ?? item.createTime ?? item.task?.updateTime ?? ""),
     taskId: String(item.backtestTaskId ?? item.taskId ?? ""),
     strategyName: String(item.strategyName ?? ""),
+    strategyDescription: String(item.strategyDescription ?? item.candidate?.description ?? ""),
     strategyVersion: String(item.strategyVersion ?? ""),
     symbol: String(item.payloadSummary?.symbol ?? item.payloadSummary?.symbols ?? ""),
     text: String(item.payloadSummary?.text ?? ""),
@@ -132,6 +135,7 @@ function normalizePublishRecordRow(item: any): PublishRecordRow {
     publishTime: String(item.eventTime ?? ""),
     publishId: String(item.id ?? ""),
     strategyName: String(item.strategyName ?? ""),
+    strategyDescription: String(item.strategyDescription ?? ""),
     version: String(item.toVersion ?? ""),
     symbol: String(item.summary?.symbol ?? "-"),
     text: String(item.summary?.text ?? "-"),
@@ -437,7 +441,7 @@ export function WorkbenchBacktestPage() {
                 <tr key={row.taskId || `${row.strategyName}-${row.time}`}>
                   <td title={row.time}>{row.time || "-"}</td>
                   <td title={row.taskId}>{row.taskId || "-"}</td>
-                  <td title={row.strategyName}>{row.strategyName || "-"}</td>
+                  <td title={row.strategyDescription || row.strategyName}>{row.strategyName || "-"}</td>
                   <td title={row.strategyVersion}>{row.strategyVersion || "-"}</td>
                   <td title={row.symbol}>{row.symbol || "-"}</td>
                   <td title={row.text}>{row.text || "-"}</td>
@@ -503,7 +507,7 @@ export function WorkbenchBacktestPage() {
               rows.map((row) => (
                 <tr key={row.publishId || `${row.strategyName}-${row.version}-${row.publishTime}`}>
                   <td title={row.publishTime}>{row.publishTime || "-"}</td>
-                  <td title={row.strategyName}>{row.strategyName || "-"}</td>
+                  <td title={row.strategyDescription || row.strategyName}>{row.strategyName || "-"}</td>
                   <td title={row.version}>{row.version || "-"}</td>
                   <td title={row.symbol}>{row.symbol || "-"}</td>
                   <td title={row.text}>{row.text || "-"}</td>

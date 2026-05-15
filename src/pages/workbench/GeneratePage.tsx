@@ -13,6 +13,7 @@ type GenerationRow = {
   taskId: string;
   submitTime: string;
   strategyName: string;
+  strategyDescription: string;
   scene: string;
   text: string;
   symbol: string;
@@ -57,6 +58,7 @@ function normalizeRow(item: any): GenerationRow {
     taskId: String(item.taskId ?? ""),
     submitTime: String(item.submitTime ?? item.createTime ?? ""),
     strategyName: String(item.strategyName ?? ""),
+    strategyDescription: String(item.strategyDescription ?? item.description ?? ""),
     scene: String(item.scene ?? ""),
     text: String(item.text ?? ""),
     symbol: String(item.symbol ?? ""),
@@ -315,7 +317,7 @@ export function WorkbenchGeneratePage() {
               <tr key={row.taskId}>
                 <td>{row.submitTime || "-"}</td>
                 <td>{row.taskId}</td>
-                <td>{row.strategyName}</td>
+                <td title={row.strategyDescription || row.strategyName}>{row.strategyName}</td>
                 <td>{humanScene(row.scene)}</td>
                 <td>{row.text}</td>
                 <td>{row.symbol}</td>

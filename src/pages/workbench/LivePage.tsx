@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+﻿import { useEffect, useMemo, useState } from "react";
 import { WorkbenchModal } from "../../components/WorkbenchModal";
 import { useResizableColumns } from "../../lib/useResizableColumns";
 import {
@@ -74,6 +74,7 @@ type LiveOrderRow = {
   eventTime: string;
   symbol: string;
   quantId: string;
+  tradeMode: string;
   side: string;
   ordType: string;
   ordStatus: string;
@@ -99,6 +100,7 @@ type LiveTradeRow = {
   eventTime: string;
   symbol: string;
   quantId: string;
+  tradeMode: string;
   side: string;
   ordType: string;
   execType: string;
@@ -148,37 +150,33 @@ function localDateText(date = new Date()) {
   return `${year}-${month}-${day}`;
 }
 
-function todayRange(): TimeRangeState {
-  const today = localDateText();
+function todayRange(baseDate = localDateText()): TimeRangeState {
+  const today = baseDate;
   return {
     startTime: `${today} 00:00:00`,
     endTime: `${today} 23:59:59`,
   };
 }
 
-function todayOrderTradeRange(): OrderTradeFilterState {
+function todayOrderTradeRange(baseDate = localDateText()): OrderTradeFilterState {
   return {
-    ...todayRange(),
+    ...todayRange(baseDate),
     quantId: "",
     symbol: "",
   };
 }
 
-function toDateTimeLocalValue(value: string) {
-  const text = String(value ?? "").trim();
-  if (!text) return "";
-  const normalized = text.replace(" ", "T");
-  return normalized.length >= 16 ? normalized.slice(0, 16) : normalized;
-}
-
-function fromDateTimeLocalValue(value: string, seconds: "00" | "59") {
+function toDateValue(value: string) {
   const text = String(value ?? "").trim();
   if (!text) return "";
   const normalized = text.replace("T", " ");
-  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(normalized)) {
-    return `${normalized}:${seconds}`;
-  }
-  return normalized;
+  return normalized.slice(0, 10);
+}
+
+function fromDateValue(value: string, boundary: "start" | "end") {
+  const text = String(value ?? "").trim();
+  if (!text) return "";
+  return boundary === "start" ? `${text} 00:00:00` : `${text} 23:59:59`;
 }
 
 function textOrDash(value?: string) {
@@ -333,6 +331,7 @@ function normalizeOrderRow(item: any): LiveOrderRow {
     eventTime: sanitizeDisplayTime(item?.eventTime),
     symbol: textOrDash(item?.symbol),
     quantId: textOrDash(item?.quantId),
+    tradeMode: textOrDash(item?.tradeMode),
     side: textOrDash(item?.side),
     ordType: textOrDash(item?.ordType),
     ordStatus: textOrDash(item?.ordStatus),
@@ -360,6 +359,7 @@ function normalizeTradeRow(item: any): LiveTradeRow {
     eventTime: sanitizeDisplayTime(item?.eventTime),
     symbol: textOrDash(item?.symbol),
     quantId: textOrDash(item?.quantId),
+    tradeMode: textOrDash(item?.tradeMode),
     side: textOrDash(item?.side),
     ordType: textOrDash(item?.ordType),
     execType: textOrDash(item?.execType),
@@ -423,10 +423,11 @@ function PaginationBar({
 }
 
 export function WorkbenchLivePage() {
-  const strategyColumns = useResizableColumns([160, 220, 90, 160, 100, 100, 100, 320, 300, 180, 180, 110, 96], 90);
+  const initialReportDate = localDateText();
+  const strategyColumns = useResizableColumns([180, 90, 160, 100, 100, 100, 320, 300, 180, 180, 110, 96], 90);
   const signalColumns = useResizableColumns([170, 120, 80, 90, 90, 90, 100, 160, 100, 100, 100, 100, 220], 90);
-  const orderColumns = useResizableColumns([170, 170, 120, 90, 110, 110, 110, 160, 100, 100, 170, 170, 100, 100, 100, 100, 100, 100, 100, 220], 90);
-  const tradeColumns = useResizableColumns([170, 170, 120, 90, 110, 110, 160, 100, 100, 170, 170, 170, 100, 100, 100, 110], 90);
+  const orderColumns = useResizableColumns([170, 170, 120, 120, 150, 90, 110, 110, 110, 160, 100, 100, 170, 170, 100, 100, 100, 100, 100, 100, 100, 220], 90);
+  const tradeColumns = useResizableColumns([170, 170, 120, 120, 150, 90, 110, 110, 160, 100, 100, 170, 170, 170, 100, 100, 100, 110], 90);
 
   const [symbols, setSymbols] = useState<string[]>([]);
   const [quantIds, setQuantIds] = useState<string[]>([]);
@@ -441,12 +442,13 @@ export function WorkbenchLivePage() {
   const [signalPagination, setSignalPagination] = useState<PaginationState>({ page: 1, pageSize: 20, total: 0 });
   const [orderPagination, setOrderPagination] = useState<PaginationState>({ page: 1, pageSize: 20, total: 0 });
   const [tradePagination, setTradePagination] = useState<PaginationState>({ page: 1, pageSize: 20, total: 0 });
-  const [signalRange, setSignalRange] = useState<TimeRangeState>(todayRange());
-  const [signalQueryRange, setSignalQueryRange] = useState<TimeRangeState>(todayRange());
-  const [orderRange, setOrderRange] = useState<OrderTradeFilterState>(todayOrderTradeRange());
-  const [orderQueryRange, setOrderQueryRange] = useState<OrderTradeFilterState>(todayOrderTradeRange());
-  const [tradeRange, setTradeRange] = useState<OrderTradeFilterState>(todayOrderTradeRange());
-  const [tradeQueryRange, setTradeQueryRange] = useState<OrderTradeFilterState>(todayOrderTradeRange());
+  const [reportDate, setReportDate] = useState(initialReportDate);
+  const [signalRange, setSignalRange] = useState<TimeRangeState>(todayRange(initialReportDate));
+  const [signalQueryRange, setSignalQueryRange] = useState<TimeRangeState>(todayRange(initialReportDate));
+  const [orderRange, setOrderRange] = useState<OrderTradeFilterState>(todayOrderTradeRange(initialReportDate));
+  const [orderQueryRange, setOrderQueryRange] = useState<OrderTradeFilterState>(todayOrderTradeRange(initialReportDate));
+  const [tradeRange, setTradeRange] = useState<OrderTradeFilterState>(todayOrderTradeRange(initialReportDate));
+  const [tradeQueryRange, setTradeQueryRange] = useState<OrderTradeFilterState>(todayOrderTradeRange(initialReportDate));
   const [message, setMessage] = useState("");
   const [detailTitle, setDetailTitle] = useState("");
   const [detailContent, setDetailContent] = useState("");
@@ -454,6 +456,59 @@ export function WorkbenchLivePage() {
 
   const activeText = useMemo(() => firstSymbolText(selections), [selections]);
   const subscribedSymbolsText = useMemo(() => (symbols.length > 0 ? symbols.join(" / ") : "-"), [symbols]);
+
+  function syncReportDate(nextDateRaw: any) {
+    const nextDate = String(nextDateRaw ?? "").trim();
+    if (!nextDate || nextDate === reportDate) return;
+    const previousDate = reportDate;
+    const previousSignalDefault = todayRange(previousDate);
+    const nextSignalDefault = todayRange(nextDate);
+    const previousOrderDefault = todayOrderTradeRange(previousDate);
+    const nextOrderDefault = todayOrderTradeRange(nextDate);
+    setReportDate(nextDate);
+    setSignalRange((current) => (
+      current.startTime === previousSignalDefault.startTime && current.endTime === previousSignalDefault.endTime
+        ? nextSignalDefault
+        : current
+    ));
+    setSignalQueryRange((current) => (
+      current.startTime === previousSignalDefault.startTime && current.endTime === previousSignalDefault.endTime
+        ? nextSignalDefault
+        : current
+    ));
+    setOrderRange((current) => (
+      current.startTime === previousOrderDefault.startTime
+        && current.endTime === previousOrderDefault.endTime
+        && !current.quantId
+        && !current.symbol
+        ? nextOrderDefault
+        : current
+    ));
+    setOrderQueryRange((current) => (
+      current.startTime === previousOrderDefault.startTime
+        && current.endTime === previousOrderDefault.endTime
+        && !current.quantId
+        && !current.symbol
+        ? nextOrderDefault
+        : current
+    ));
+    setTradeRange((current) => (
+      current.startTime === previousOrderDefault.startTime
+        && current.endTime === previousOrderDefault.endTime
+        && !current.quantId
+        && !current.symbol
+        ? nextOrderDefault
+        : current
+    ));
+    setTradeQueryRange((current) => (
+      current.startTime === previousOrderDefault.startTime
+        && current.endTime === previousOrderDefault.endTime
+        && !current.quantId
+        && !current.symbol
+        ? nextOrderDefault
+        : current
+    ));
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -466,6 +521,7 @@ export function WorkbenchLivePage() {
         setSelections(rows);
         setSymbols(pickSymbols(rows));
         setLlmOverview(normalizeLlmOverview(data?.llmOverview));
+        syncReportDate(data?.date);
       } catch (error: any) {
         if (!cancelled) {
           setMessage(`当前实盘选择获取失败：${error?.message || "unknown error"}`);
@@ -509,10 +565,15 @@ export function WorkbenchLivePage() {
     let cancelled = false;
     const loadStrategies = async () => {
       try {
-        const data = await fetchLiveStrategyList({ page: strategyPagination.page, pageSize: strategyPagination.pageSize });
+        const data = await fetchLiveStrategyList({
+          date: reportDate,
+          page: strategyPagination.page,
+          pageSize: strategyPagination.pageSize,
+        });
         if (cancelled) return;
         const items = Array.isArray(data?.items) ? data.items : [];
         setLiveRows(items.map(normalizeStrategyRow));
+        syncReportDate(data?.date);
         setStrategyPagination((current) => ({
           ...current,
           total: Number(data?.total ?? items.length),
@@ -531,7 +592,7 @@ export function WorkbenchLivePage() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [strategyPagination.page, strategyPagination.pageSize]);
+  }, [reportDate, strategyPagination.page, strategyPagination.pageSize]);
 
   useEffect(() => {
     if (activeTab !== "signals") return;
@@ -701,19 +762,19 @@ export function WorkbenchLivePage() {
     return (
       <div className="query-bar live-query-bar">
         <div className="field">
-          <label>开始时间</label>
+          <label>开始日期</label>
           <input
-            type="datetime-local"
-            value={toDateTimeLocalValue(range.startTime)}
-            onChange={(event) => setRange({ ...range, startTime: fromDateTimeLocalValue(event.target.value, "00") })}
+            type="date"
+            value={toDateValue(range.startTime)}
+            onChange={(event) => setRange({ ...range, startTime: fromDateValue(event.target.value, "start") })}
           />
         </div>
         <div className="field">
-          <label>结束时间</label>
+          <label>结束日期</label>
           <input
-            type="datetime-local"
-            value={toDateTimeLocalValue(range.endTime)}
-            onChange={(event) => setRange({ ...range, endTime: fromDateTimeLocalValue(event.target.value, "59") })}
+            type="date"
+            value={toDateValue(range.endTime)}
+            onChange={(event) => setRange({ ...range, endTime: fromDateValue(event.target.value, "end") })}
           />
         </div>
         <div className="actions live-query-actions">
@@ -737,19 +798,19 @@ export function WorkbenchLivePage() {
     return (
       <div className="query-bar live-query-bar live-query-bar-wide">
         <div className="field">
-          <label>开始时间</label>
+          <label>开始日期</label>
           <input
-            type="datetime-local"
-            value={toDateTimeLocalValue(range.startTime)}
-            onChange={(event) => setRange({ ...range, startTime: fromDateTimeLocalValue(event.target.value, "00") })}
+            type="date"
+            value={toDateValue(range.startTime)}
+            onChange={(event) => setRange({ ...range, startTime: fromDateValue(event.target.value, "start") })}
           />
         </div>
         <div className="field">
-          <label>结束时间</label>
+          <label>结束日期</label>
           <input
-            type="datetime-local"
-            value={toDateTimeLocalValue(range.endTime)}
-            onChange={(event) => setRange({ ...range, endTime: fromDateTimeLocalValue(event.target.value, "59") })}
+            type="date"
+            value={toDateValue(range.endTime)}
+            onChange={(event) => setRange({ ...range, endTime: fromDateValue(event.target.value, "end") })}
           />
         </div>
         <div className="field">
@@ -836,7 +897,7 @@ export function WorkbenchLivePage() {
 
                   <div className="live-block">
                     <h4>策略选择</h4>
-                    <div className="kv"><span>策略</span><b>{row.strategyName}</b></div>
+                    <div className="kv"><span>策略名称</span><b>{row.strategyName}</b></div>
                     <div className="kv"><span>动作</span><b>{humanDecision(row.decision)}</b></div>
                     <div className="kv"><span>风险</span><b>{row.risk}</b></div>
                     <div className="kv"><span>时间</span><b>{textOrDash(row.selectionTime)}</b></div>
@@ -880,17 +941,17 @@ export function WorkbenchLivePage() {
             <div className="table">
               <table className="resizable-table">
                 <colgroup>
-                  {Array.from({ length: 13 }).map((_, index) => (
+                  {Array.from({ length: 12 }).map((_, index) => (
                     <col key={index} style={strategyColumns.colStyle(index)} />
                   ))}
                 </colgroup>
                 <thead>
                   <tr>
-                    {["策略", "策略描述", "版本", "交易品种", "频率", "场景", "状态", "今日表现", "最近信号", "上线时间", "下线时间", "来源", "操作"].map((title, index) => (
+                    {["策略名称", "版本", "交易品种", "频率", "场景", "状态", "今日表现", "最近信号", "上线时间", "下线时间", "来源", "操作"].map((title, index) => (
                       <th key={title}>
                         <div className="th-content">
                           <span>{title}</span>
-                          {index < 12 ? <span className="col-resize-handle" onMouseDown={(event) => strategyColumns.startResize(index, event)} /> : null}
+                          {index < 11 ? <span className="col-resize-handle" onMouseDown={(event) => strategyColumns.startResize(index, event)} /> : null}
                         </div>
                       </th>
                     ))}
@@ -903,8 +964,7 @@ export function WorkbenchLivePage() {
                       const latestSignal = [sanitizeDisplayTime(row.latestSignalTime), row.latestSignalAction !== "-" ? row.latestSignalAction : "", row.latestSignalSummary !== "-" ? row.latestSignalSummary : ""].filter(Boolean).join(" / ");
                       return (
                         <tr key={row.id}>
-                          <td title={row.strategyName}>{row.strategyName}</td>
-                          <td title={row.description}>{row.description}</td>
+                          <td title={row.description || row.strategyName}>{row.strategyName}</td>
                           <td title={row.strategyVersion}>{row.strategyVersion}</td>
                           <td title={row.symbolScope}>{row.symbolScope}</td>
                           <td title={row.textScope}>{row.textScope}</td>
@@ -929,7 +989,7 @@ export function WorkbenchLivePage() {
                     })
                   ) : (
                     <tr>
-                      <td colSpan={13}>当前还没有可展示的实盘策略。</td>
+                      <td colSpan={12}>当前还没有可展示的实盘策略。</td>
                     </tr>
                   )}
                 </tbody>
@@ -953,7 +1013,7 @@ export function WorkbenchLivePage() {
                 setSignalQueryRange(signalRange);
               },
               () => {
-                const range = todayRange();
+                const range = todayRange(reportDate);
                 setSignalRange(range);
                 setSignalPagination((current) => ({ ...current, page: 1 }));
                 setSignalQueryRange(range);
@@ -964,7 +1024,7 @@ export function WorkbenchLivePage() {
                 <colgroup>{Array.from({ length: 13 }).map((_, index) => <col key={index} style={signalColumns.colStyle(index)} />)}</colgroup>
                 <thead>
                   <tr>
-                    {["时间", "交易品种", "频率", "方向", "开平", "类型", "场景", "策略", "版本", "价格", "止损价", "止盈价", "备注"].map((title, index) => (
+                    {["时间", "交易品种", "频率", "方向", "开平", "类型", "场景", "策略名称", "版本", "价格", "止损价", "止盈价", "备注"].map((title, index) => (
                       <th key={title}>
                         <div className="th-content">
                           <span>{title}</span>
@@ -1017,7 +1077,7 @@ export function WorkbenchLivePage() {
                 setOrderQueryRange({ ...orderRange });
               },
               () => {
-                const range = todayOrderTradeRange();
+                const range = todayOrderTradeRange(reportDate);
                 setOrderRange(range);
                 setOrderPagination((current) => ({ ...current, page: 1 }));
                 setOrderQueryRange(range);
@@ -1025,14 +1085,14 @@ export function WorkbenchLivePage() {
             )}
             <div className="table">
               <table className="resizable-table">
-                <colgroup>{Array.from({ length: 20 }).map((_, index) => <col key={index} style={orderColumns.colStyle(index)} />)}</colgroup>
+                <colgroup>{Array.from({ length: 22 }).map((_, index) => <col key={index} style={orderColumns.colStyle(index)} />)}</colgroup>
                 <thead>
                   <tr>
-                    {["创建时间", "事件时间", "交易品种", "方向", "订单类型", "订单状态", "执行类型", "策略", "版本", "场景", "本地单号", "订单号", "委托数量", "累计成交", "剩余数量", "委托价格", "均价", "最新价", "最新量", "拒绝原因"].map((title, index) => (
+                    {["创建时间", "事件时间", "交易品种", "交易方式", "QuantId", "方向", "订单类型", "订单状态", "执行类型", "策略名称", "版本", "场景", "本地单号", "订单号", "委托数量", "累计成交", "剩余数量", "委托价格", "均价", "最新价", "最新量", "拒绝原因"].map((title, index) => (
                       <th key={title}>
                         <div className="th-content">
                           <span>{title}</span>
-                          {index < 19 ? <span className="col-resize-handle" onMouseDown={(event) => orderColumns.startResize(index, event)} /> : null}
+                          {index < 21 ? <span className="col-resize-handle" onMouseDown={(event) => orderColumns.startResize(index, event)} /> : null}
                         </div>
                       </th>
                     ))}
@@ -1045,6 +1105,8 @@ export function WorkbenchLivePage() {
                         <td title={row.createTime}>{textOrDash(row.createTime)}</td>
                         <td title={row.eventTime}>{textOrDash(row.eventTime)}</td>
                         <td title={row.symbol}>{row.symbol}</td>
+                        <td title={row.tradeMode}>{row.tradeMode}</td>
+                        <td title={row.quantId}>{row.quantId}</td>
                         <td title={row.side}>{row.side}</td>
                         <td title={row.ordType}>{row.ordType}</td>
                         <td title={row.ordStatus}>{row.ordStatus}</td>
@@ -1065,7 +1127,7 @@ export function WorkbenchLivePage() {
                       </tr>
                     ))
                   ) : (
-                    <tr><td colSpan={20}>当前查询范围内还没有订单记录。</td></tr>
+                    <tr><td colSpan={22}>当前查询范围内还没有订单记录。</td></tr>
                   )}
                 </tbody>
               </table>
@@ -1088,7 +1150,7 @@ export function WorkbenchLivePage() {
                 setTradeQueryRange({ ...tradeRange });
               },
               () => {
-                const range = todayOrderTradeRange();
+                const range = todayOrderTradeRange(reportDate);
                 setTradeRange(range);
                 setTradePagination((current) => ({ ...current, page: 1 }));
                 setTradeQueryRange(range);
@@ -1096,14 +1158,14 @@ export function WorkbenchLivePage() {
             )}
             <div className="table">
               <table className="resizable-table">
-                <colgroup>{Array.from({ length: 16 }).map((_, index) => <col key={index} style={tradeColumns.colStyle(index)} />)}</colgroup>
+                <colgroup>{Array.from({ length: 18 }).map((_, index) => <col key={index} style={tradeColumns.colStyle(index)} />)}</colgroup>
                 <thead>
                   <tr>
-                    {["创建时间", "事件时间", "交易品种", "方向", "订单类型", "执行类型", "策略", "版本", "场景", "本地单号", "订单号", "成交号", "成交价", "成交量", "手续费", "实现盈亏"].map((title, index) => (
+                    {["创建时间", "事件时间", "交易品种", "交易方式", "QuantId", "方向", "订单类型", "执行类型", "策略名称", "版本", "场景", "本地单号", "订单号", "成交号", "成交价", "成交量", "手续费", "实现盈亏"].map((title, index) => (
                       <th key={title}>
                         <div className="th-content">
                           <span>{title}</span>
-                          {index < 15 ? <span className="col-resize-handle" onMouseDown={(event) => tradeColumns.startResize(index, event)} /> : null}
+                          {index < 17 ? <span className="col-resize-handle" onMouseDown={(event) => tradeColumns.startResize(index, event)} /> : null}
                         </div>
                       </th>
                     ))}
@@ -1116,6 +1178,8 @@ export function WorkbenchLivePage() {
                         <td title={row.createTime}>{textOrDash(row.createTime)}</td>
                         <td title={row.eventTime}>{textOrDash(row.eventTime)}</td>
                         <td title={row.symbol}>{row.symbol}</td>
+                        <td title={row.tradeMode}>{row.tradeMode}</td>
+                        <td title={row.quantId}>{row.quantId}</td>
                         <td title={row.side}>{row.side}</td>
                         <td title={row.ordType}>{row.ordType}</td>
                         <td title={row.execType}>{row.execType}</td>
@@ -1132,7 +1196,7 @@ export function WorkbenchLivePage() {
                       </tr>
                     ))
                   ) : (
-                    <tr><td colSpan={16}>当前查询范围内还没有成交记录。</td></tr>
+                    <tr><td colSpan={18}>当前查询范围内还没有成交记录。</td></tr>
                   )}
                 </tbody>
               </table>
