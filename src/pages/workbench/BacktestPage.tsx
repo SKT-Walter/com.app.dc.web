@@ -16,6 +16,7 @@ type BacktestTaskRow = {
   strategyVersion: string;
   symbol: string;
   text: string;
+  elapsed: string;
   status: string;
   statusCode: string;
   statusDetail: string;
@@ -71,6 +72,21 @@ function formatCompactNumber(value?: unknown) {
   return num.toFixed(6).replace(/\.?0+$/, "");
 }
 
+function formatElapsed(value?: unknown) {
+  const ms = Number(value ?? 0);
+  if (!Number.isFinite(ms) || ms <= 0) return "-";
+  const totalMinutes = Math.max(1, Math.round(ms / 60000));
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  if (hours <= 0) {
+    return `${totalMinutes}分钟`;
+  }
+  if (minutes === 0) {
+    return `${hours}小时`;
+  }
+  return `${hours}小时${minutes}分钟`;
+}
+
 function downloadHtml(filename: string, html: string) {
   const blob = new Blob([html], { type: "text/html;charset=utf-8" });
   const url = URL.createObjectURL(blob);
@@ -101,12 +117,13 @@ function normalizeTaskRow(item: any): BacktestTaskRow {
     strategyVersion: String(item.strategyVersion ?? ""),
     symbol: String(item.payloadSummary?.symbol ?? item.payloadSummary?.symbols ?? ""),
     text: String(item.payloadSummary?.text ?? ""),
+    elapsed: formatElapsed(item.elapsedMs),
     status: String(item.status ?? ""),
     statusCode: String(item.statusCode ?? item.status ?? ""),
     statusDetail: String(item.statusDetail ?? ""),
     totalPnl: formatCompactNumber(item.summary?.totalPnl ?? "-"),
     forwardScore: formatCompactNumber(item.summary?.forwardScore ?? "-"),
-    resultCount: String(item.summary?.resultCount ?? "-"),
+    resultCount: String(item.report?.resultCount ?? item.summary?.resultCount ?? "-"),
   };
 }
 
@@ -149,7 +166,7 @@ function PaginationBar({
 }
 
 export function WorkbenchBacktestPage() {
-  const taskColumns = useResizableColumns([170, 230, 180, 110, 120, 100, 120, 90, 320, 150], 90);
+  const taskColumns = useResizableColumns([170, 230, 180, 110, 130, 100, 120, 120, 90, 320, 150], 90);
   const publishColumns = useResizableColumns([170, 180, 110, 120, 90, 220, 150], 90);
 
   const [tasks, setTasks] = useState<BacktestTaskRow[]>([]);
@@ -391,12 +408,12 @@ export function WorkbenchBacktestPage() {
   }
 
   function renderTaskTable(rows: BacktestTaskRow[], emptyText: string) {
-    const headers = ["时间", "回测任务", "策略名称", "版本", "品种", "频率", "状态", "结果数", "说明", "操作"];
+    const headers = ["时间", "回测任务", "策略名称", "版本", "品种", "频率", "回测耗时", "状态", "结果数", "说明", "操作"];
     return (
       <div className="table">
         <table className="resizable-table">
           <colgroup>
-            {Array.from({ length: 10 }).map((_, index) => (
+            {Array.from({ length: 11 }).map((_, index) => (
               <col key={index} style={taskColumns.colStyle(index)} />
             ))}
           </colgroup>
@@ -424,6 +441,7 @@ export function WorkbenchBacktestPage() {
                   <td title={row.strategyVersion}>{row.strategyVersion || "-"}</td>
                   <td title={row.symbol}>{row.symbol || "-"}</td>
                   <td title={row.text}>{row.text || "-"}</td>
+                  <td title={row.elapsed}>{row.elapsed}</td>
                   <td title={row.status || row.statusCode}>
                     <span className={`tag ${statusClass(row.statusCode)}`}>{row.status || row.statusCode || "-"}</span>
                   </td>
@@ -447,7 +465,7 @@ export function WorkbenchBacktestPage() {
               ))
             ) : (
               <tr>
-                <td colSpan={10}>{emptyText}</td>
+                <td colSpan={11}>{emptyText}</td>
               </tr>
             )}
           </tbody>
