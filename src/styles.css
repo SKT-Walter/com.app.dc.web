@@ -761,6 +761,44 @@ th {
   font-weight: 950;
 }
 
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.stat-card {
+  background: #f8fafc;
+  border: 1px solid #dbe5f2;
+  border-radius: 16px;
+  padding: 14px 16px;
+  min-height: 92px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.stat-card .label {
+  font-size: 15px;
+  font-weight: 800;
+  color: #1d4ed8;
+}
+
+.stat-card .value {
+  font-size: 34px;
+  line-height: 1;
+  font-weight: 900;
+  color: #0f172a;
+  margin: 4px 0 8px;
+}
+
+.stat-card .hint {
+  font-size: 12px;
+  line-height: 1.8;
+  color: var(--muted);
+}
+
 .live-sub {
   font-size: 12px;
   color: var(--muted);
@@ -1040,6 +1078,10 @@ th {
   .review-summary-grid,
   .llm-status-grid,
   .live-grid-four {
+    grid-template-columns: 1fr;
+  }
+
+  .stats-grid {
     grid-template-columns: 1fr;
   }
 

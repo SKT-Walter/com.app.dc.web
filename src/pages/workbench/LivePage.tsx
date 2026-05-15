@@ -394,6 +394,7 @@ export function WorkbenchLivePage() {
   const [detailLoading, setDetailLoading] = useState(false);
 
   const activeText = useMemo(() => firstSymbolText(selections), [selections]);
+  const subscribedSymbolsText = useMemo(() => (symbols.length > 0 ? symbols.join(" / ") : "-"), [symbols]);
 
   useEffect(() => {
     let cancelled = false;
@@ -642,48 +643,25 @@ export function WorkbenchLivePage() {
   }
 
   return (
-    <section className="section">
-      <div className="page-header">
-        <div>
-          <h1>实盘运行</h1>
-        </div>
-      </div>
-
-      {message ? <div className="notice">{message}</div> : null}
+    <section className="section active">
+      {message ? <div className="alert error">{message}</div> : null}
 
       <div className="card">
-        <div className="live-head">
-          <div>
-            <div className="live-title">当前实盘选择</div>
+        <h2>当前实盘选择</h2>
+        <div className="llm-status-grid">
+          <div className="live-block">
+            <h4>场景选择</h4>
+            <div className="kv"><span>状态</span><b>正常</b></div>
+            <div className="kv"><span>今日调用</span><b>{llmOverview?.sceneCallTotal ?? 0}</b></div>
+            <div className="kv"><span>成功</span><b>{llmOverview?.sceneSuccessTotal ?? 0}</b></div>
+            <div className="kv"><span>失败</span><b>{llmOverview?.sceneFailTotal ?? 0}</b></div>
           </div>
-        </div>
-
-        <div className="stats-grid">
-          <div className="stat-card">
-            <div className="label">场景选择</div>
-            <div className="value">{llmOverview?.sceneCallTotal ?? 0}</div>
-            <div className="hint">
-              状态正常
-              <br />
-              今日调用：{llmOverview?.sceneCallTotal ?? 0}
-              <br />
-              成功：{llmOverview?.sceneSuccessTotal ?? 0}
-              <br />
-              失败：{llmOverview?.sceneFailTotal ?? 0}
-            </div>
-          </div>
-          <div className="stat-card">
-            <div className="label">策略选择</div>
-            <div className="value">{llmOverview?.selectionCallTotal ?? 0}</div>
-            <div className="hint">
-              状态正常
-              <br />
-              今日调用：{llmOverview?.selectionCallTotal ?? 0}
-              <br />
-              成功：{llmOverview?.selectionSuccessTotal ?? 0}
-              <br />
-              失败：{llmOverview?.selectionFailTotal ?? 0}
-            </div>
+          <div className="live-block">
+            <h4>策略选择</h4>
+            <div className="kv"><span>状态</span><b>正常</b></div>
+            <div className="kv"><span>今日调用</span><b>{llmOverview?.selectionCallTotal ?? 0}</b></div>
+            <div className="kv"><span>成功</span><b>{llmOverview?.selectionSuccessTotal ?? 0}</b></div>
+            <div className="kv"><span>失败</span><b>{llmOverview?.selectionFailTotal ?? 0}</b></div>
           </div>
         </div>
 
@@ -745,17 +723,12 @@ export function WorkbenchLivePage() {
       </div>
 
       <div className="card">
-        <div className="live-head">
-          <div>
-            <div className="live-title">实盘记录</div>
-            <div className="live-sub">支持按时间范围查询信号、订单和成交记录。</div>
-          </div>
-          <div className="tabs">
-            <button className={`tab ${activeTab === "strategies" ? "active" : ""}`} onClick={() => setActiveTab("strategies")}>当前运行实盘策略</button>
-            <button className={`tab ${activeTab === "signals" ? "active" : ""}`} onClick={() => setActiveTab("signals")}>信号记录</button>
-            <button className={`tab ${activeTab === "orders" ? "active" : ""}`} onClick={() => setActiveTab("orders")}>订单记录</button>
-            <button className={`tab ${activeTab === "trades" ? "active" : ""}`} onClick={() => setActiveTab("trades")}>成交记录</button>
-          </div>
+        <h2>实盘记录</h2>
+        <div className="tabs">
+          <button className={`tab ${activeTab === "strategies" ? "active" : ""}`} onClick={() => setActiveTab("strategies")}>当前运行实盘策略</button>
+          <button className={`tab ${activeTab === "signals" ? "active" : ""}`} onClick={() => setActiveTab("signals")}>信号记录</button>
+          <button className={`tab ${activeTab === "orders" ? "active" : ""}`} onClick={() => setActiveTab("orders")}>订单记录</button>
+          <button className={`tab ${activeTab === "trades" ? "active" : ""}`} onClick={() => setActiveTab("trades")}>成交记录</button>
         </div>
 
         {activeTab === "strategies" ? (
