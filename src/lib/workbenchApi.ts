@@ -164,8 +164,8 @@ export async function generateQuantDailyReview(content: Record<string, unknown>)
 export async function fetchSubscribedSymbols(text = "15m", limit = 200): Promise<string[]> {
   const data = await fetchLiveSelectionList({ text, limit });
   const items = Array.isArray(data?.items) ? data.items : [];
-  const symbols = items
+  const selectionSymbols = items
     .map((item: any) => String(item?.symbol ?? "").trim().toUpperCase())
     .filter(Boolean);
-  return Array.from(new Set(symbols));
+  return Array.from(new Set<string>(selectionSymbols));
 }

@@ -8,7 +8,6 @@ import {
   fetchLiveSignalList,
   fetchLiveStrategyList,
   fetchLiveTradeList,
-  fetchSubscribedSymbols,
   offlineLiveStrategy,
   onlineLiveStrategy,
 } from "../../lib/workbenchApi";
@@ -43,13 +42,13 @@ type LiveStrategyRow = {
   effectiveTime: string;
   retireTime: string;
   source: string;
-  todaySignalCount?: string;
-  todayOrderCount?: string;
-  todayTradeCount?: string;
-  todayPnl?: string;
-  latestSignalTime?: string;
-  latestSignalAction?: string;
-  latestSignalSummary?: string;
+  todaySignalCount: string;
+  todayOrderCount: string;
+  todayTradeCount: string;
+  todayPnl: string;
+  latestSignalTime: string;
+  latestSignalAction: string;
+  latestSignalSummary: string;
 };
 
 type LiveSignalRow = {
@@ -133,18 +132,27 @@ type TimeRangeState = {
 
 type LiveTab = "strategies" | "signals" | "orders" | "trades";
 
+function localDateText(date = new Date()) {
+  const year = date.getFullYear();
+  const month = `${date.getMonth() + 1}`.padStart(2, "0");
+  const day = `${date.getDate()}`.padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 function humanDecision(value: string) {
-  if (!value) return "-";
-  if (value === "NO_TRADE") return "暂不交易";
-  if (value === "WATCH") return "继续观察";
-  if (value === "SELECT") return "已选中";
+  const text = String(value ?? "").trim().toUpperCase();
+  if (!text) return "-";
+  if (text === "NO_TRADE") return "暂不交易";
+  if (text === "WATCH") return "继续观察";
+  if (text === "SELECT") return "已选中";
   return value;
 }
 
 function humanStatus(value: string) {
-  if (!value) return "-";
-  if (value === "ACTIVE") return "已上线";
-  if (value === "OFFLINE") return "已下线";
+  const text = String(value ?? "").trim().toUpperCase();
+  if (!text) return "-";
+  if (text === "ACTIVE") return "已上线";
+  if (text === "OFFLINE") return "已下线";
   return value;
 }
 
@@ -164,22 +172,40 @@ function sanitizeDisplayTime(value?: string) {
 }
 
 function textOrDash(value?: string) {
-  return value && value.trim() ? value : "-";
+  const text = String(value ?? "").trim();
+  return text || "-";
 }
 
-function formatCompactNumber(value?: string) {
+function formatCompactNumber(value?: string | number) {
   const num = Number(value ?? 0);
   if (!Number.isFinite(num)) return "-";
   if (Number.isInteger(num)) return String(num);
   return num.toFixed(6).replace(/\.?0+$/, "");
 }
 
-function todayRange() {
-  const today = new Date().toISOString().slice(0, 10);
+function todayRange(): TimeRangeState {
+  const today = localDateText();
   return {
     startTime: `${today} 00:00:00`,
     endTime: `${today} 23:59:59`,
   };
+}
+
+function toDateTimeLocalValue(value: string) {
+  const text = String(value ?? "").trim();
+  if (!text) return "";
+  const normalized = text.replace(" ", "T");
+  return normalized.length >= 16 ? normalized.slice(0, 16) : normalized;
+}
+
+function fromDateTimeLocalValue(value: string, fallbackSeconds: "00" | "59") {
+  const text = String(value ?? "").trim();
+  if (!text) return "";
+  const normalized = text.replace("T", " ");
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(normalized)) {
+    return `${normalized}:${fallbackSeconds}`;
+  }
+  return normalized;
 }
 
 function PaginationBar({
@@ -194,7 +220,9 @@ function PaginationBar({
   const totalPages = Math.max(1, Math.ceil((pagination.total || 0) / pagination.pageSize));
   return (
     <div className="pagination-bar">
-      <div className="pagination-summary">共 {pagination.total} 条，第 {pagination.page} / {totalPages} 页</div>
+      <div className="pagination-summary">
+        共 {pagination.total} 条，第 {pagination.page} / {totalPages} 页
+      </div>
       <div className="pagination-actions">
         <button className="btn light" onClick={onPrev} disabled={pagination.page <= 1}>
           上一页
@@ -207,11 +235,140 @@ function PaginationBar({
   );
 }
 
+function normalizeSelectionRow(item: any): SelectionRow {
+  const sceneAnalysis = item?.sceneAnalysis ?? {};
+  const selection = item?.selection ?? {};
+  return {
+    symbol: textOrDash(item?.symbol ?? sceneAnalysis?.symbol),
+    text: textOrDash(item?.text ?? sceneAnalysis?.text),
+    scene: String(item?.scene ?? sceneAnalysis?.scene ?? ""),
+    structure: textOrDash(sceneAnalysis?.structure ?? sceneAnalysis?.marketStructure),
+    confirmation: textOrDash(sceneAnalysis?.confirmation),
+    risk: textOrDash(selection?.risk ?? selection?.riskLevel),
+    sceneTime: sanitizeDisplayTime(item?.sceneTime ?? sceneAnalysis?.analysisTime ?? sceneAnalysis?.createTime ?? sceneAnalysis?.eventTime),
+    strategyName: textOrDash(selection?.strategyName ?? item?.strategyName),
+    strategyVersion: textOrDash(selection?.strategyVersion ?? item?.strategyVersion),
+    selectionTime: sanitizeDisplayTime(item?.selectionTime ?? selection?.selectionTime ?? selection?.createTime ?? selection?.eventTime),
+    decision: String(selection?.decision ?? item?.decision ?? ""),
+    reason: textOrDash(selection?.reason ?? item?.reason),
+    todaySignalCount: String(item?.todaySignalCount ?? 0),
+    todayOrderCount: String(item?.todayOrderCount ?? 0),
+    todayTradeCount: String(item?.todayTradeCount ?? 0),
+    todayPnl: formatCompactNumber(item?.todayPnl ?? 0),
+  };
+}
+
+function normalizeStrategyRow(item: any): LiveStrategyRow {
+  return {
+    id: String(item?.id ?? `${item?.strategyName ?? ""}-${item?.strategyVersion ?? ""}-${item?.symbolScope ?? ""}-${item?.effectiveTime ?? ""}`),
+    strategyName: textOrDash(item?.strategyName),
+    strategyVersion: textOrDash(item?.strategyVersion),
+    symbolScope: textOrDash(item?.symbolScope),
+    textScope: textOrDash(item?.textScope),
+    scene: String(item?.scene ?? ""),
+    status: String(item?.status ?? ""),
+    effectiveTime: sanitizeDisplayTime(item?.effectiveTime),
+    retireTime: sanitizeDisplayTime(item?.retireTime),
+    source: textOrDash(item?.source),
+    todaySignalCount: String(item?.todaySignalCount ?? 0),
+    todayOrderCount: String(item?.todayOrderCount ?? 0),
+    todayTradeCount: String(item?.todayTradeCount ?? 0),
+    todayPnl: formatCompactNumber(item?.todayPnl ?? 0),
+    latestSignalTime: sanitizeDisplayTime(item?.latestSignalTime),
+    latestSignalAction: textOrDash(item?.latestSignalAction),
+    latestSignalSummary: textOrDash(item?.latestSignalSummary),
+  };
+}
+
+function normalizeSignalRow(item: any): LiveSignalRow {
+  return {
+    createTime: sanitizeDisplayTime(item?.createTime),
+    symbol: textOrDash(item?.symbol),
+    text: textOrDash(item?.text),
+    side: textOrDash(item?.side),
+    ocType: textOrDash(item?.ocType),
+    type: textOrDash(item?.type),
+    scene: String(item?.scene ?? ""),
+    strategyName: textOrDash(item?.strategyName),
+    strategyVersion: textOrDash(item?.strategyVersion),
+    price: textOrDash(item?.price),
+    stopPrice: textOrDash(item?.stopPrice),
+    takerPrice: textOrDash(item?.takerPrice),
+    remark: textOrDash(item?.remark),
+  };
+}
+
+function normalizeOrderRow(item: any): LiveOrderRow {
+  return {
+    createTime: sanitizeDisplayTime(item?.createTime),
+    eventTime: sanitizeDisplayTime(item?.eventTime),
+    symbol: textOrDash(item?.symbol),
+    side: textOrDash(item?.side),
+    ordType: textOrDash(item?.ordType),
+    ordStatus: textOrDash(item?.ordStatus),
+    execType: textOrDash(item?.execType),
+    strategyName: textOrDash(item?.strategyName),
+    strategyVersion: textOrDash(item?.strategyVersion),
+    scene: String(item?.scene ?? ""),
+    clOrdID: textOrDash(item?.clOrdID),
+    orderID: textOrDash(item?.orderID),
+    orderQty: textOrDash(item?.orderQty),
+    cumQty: textOrDash(item?.cumQty),
+    leavesQty: textOrDash(item?.leavesQty),
+    price: textOrDash(item?.price),
+    avgPx: textOrDash(item?.avgPx),
+    lastPx: textOrDash(item?.lastPx),
+    lastQty: textOrDash(item?.lastQty),
+    rejectText: textOrDash(item?.rejectText),
+    realizedPnl: formatCompactNumber(item?.realizedPnl ?? 0),
+  };
+}
+
+function normalizeTradeRow(item: any): LiveTradeRow {
+  return {
+    createTime: sanitizeDisplayTime(item?.createTime),
+    eventTime: sanitizeDisplayTime(item?.eventTime),
+    symbol: textOrDash(item?.symbol),
+    side: textOrDash(item?.side),
+    ordType: textOrDash(item?.ordType),
+    execType: textOrDash(item?.execType),
+    strategyName: textOrDash(item?.strategyName),
+    strategyVersion: textOrDash(item?.strategyVersion),
+    scene: String(item?.scene ?? ""),
+    clOrdID: textOrDash(item?.clOrdID),
+    orderID: textOrDash(item?.orderID),
+    execID: textOrDash(item?.execID),
+    lastPx: textOrDash(item?.lastPx),
+    lastQty: textOrDash(item?.lastQty),
+    fee: formatCompactNumber(item?.fee ?? 0),
+    realizedPnl: formatCompactNumber(item?.realizedPnl ?? 0),
+  };
+}
+
+function normalizeLlmOverview(value: any): LiveLlmOverview {
+  return {
+    sceneCallTotal: Number(value?.sceneCallTotal ?? 0),
+    sceneSuccessTotal: Number(value?.sceneSuccessTotal ?? 0),
+    sceneFailTotal: Number(value?.sceneFailTotal ?? 0),
+    selectionCallTotal: Number(value?.selectionCallTotal ?? 0),
+    selectionSuccessTotal: Number(value?.selectionSuccessTotal ?? 0),
+    selectionFailTotal: Number(value?.selectionFailTotal ?? 0),
+  };
+}
+
+function firstSymbolText(rows: SelectionRow[]) {
+  return rows.find((row) => row.text !== "-")?.text ?? "15m";
+}
+
+function pickSymbols(rows: SelectionRow[]) {
+  return Array.from(new Set(rows.map((row) => row.symbol).filter((value) => value && value !== "-")));
+}
+
 export function WorkbenchLivePage() {
-  const strategyColumns = useResizableColumns([180, 110, 160, 110, 120, 110, 360, 360, 190, 190, 130, 110], 100);
-  const signalColumns = useResizableColumns([170, 120, 80, 90, 90, 90, 100, 180, 100, 110, 110, 110, 260], 90);
-  const orderColumns = useResizableColumns([170, 170, 120, 90, 110, 110, 110, 170, 100, 110, 180, 180, 100, 100, 100, 100, 100, 100, 100, 120], 90);
-  const tradeColumns = useResizableColumns([170, 170, 120, 90, 110, 110, 170, 100, 110, 180, 180, 180, 100, 100, 100, 120], 90);
+  const strategyColumns = useResizableColumns([180, 100, 170, 100, 100, 100, 320, 340, 180, 180, 110, 96], 90);
+  const signalColumns = useResizableColumns([170, 120, 80, 90, 90, 90, 100, 160, 100, 100, 100, 100, 220], 90);
+  const orderColumns = useResizableColumns([170, 170, 120, 90, 110, 110, 110, 160, 100, 100, 170, 170, 100, 100, 100, 100, 100, 100, 100, 220], 90);
+  const tradeColumns = useResizableColumns([170, 170, 120, 90, 110, 110, 160, 100, 100, 170, 170, 170, 100, 100, 100, 110], 90);
 
   const [symbols, setSymbols] = useState<string[]>([]);
   const [selections, setSelections] = useState<SelectionRow[]>([]);
@@ -235,100 +392,27 @@ export function WorkbenchLivePage() {
   const [detailContent, setDetailContent] = useState("");
   const [detailLoading, setDetailLoading] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
-    fetchSubscribedSymbols("15m", 200)
-      .then((items) => {
-        if (!cancelled) {
-          setSymbols(items);
-        }
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const activeText = useMemo(() => firstSymbolText(selections), [selections]);
 
   useEffect(() => {
     let cancelled = false;
-
-    const loadLiveBase = async () => {
+    const loadSelections = async () => {
       try {
-        const data = await fetchLiveSelectionList({ text: "15m", limit: 50 });
+        const data = await fetchLiveSelectionList({ text: "15m", limit: 200 });
         if (cancelled) return;
         const items = Array.isArray(data?.items) ? data.items : [];
-        setSelections(
-          items.map((item: any) => ({
-            symbol: String(item.symbol ?? ""),
-            text: String(item.text ?? ""),
-            scene: String(item.sceneAnalysis?.scene ?? item.scene ?? ""),
-            structure: String(item.sceneAnalysis?.h1Structure ?? item.sceneAnalysis?.structure ?? "-"),
-            confirmation: String(item.sceneAnalysis?.m15Confirmation ?? item.sceneAnalysis?.confidence ?? "-"),
-            risk: String(item.sceneAnalysis?.riskLevel ?? item.sceneAnalysis?.risk ?? "-"),
-            sceneTime: sanitizeDisplayTime(String(item.sceneAnalysis?.runTime ?? "")),
-            strategyName: String(item.selection?.strategyName ?? ""),
-            strategyVersion: String(item.selection?.strategyVersion ?? ""),
-            selectionTime: sanitizeDisplayTime(String(item.selection?.selectionTime ?? "")),
-            decision: String(item.selection?.decision ?? ""),
-            reason: String(item.selection?.reason ?? item.sceneAnalysis?.reason ?? ""),
-            todaySignalCount: String(item.todaySignalCount ?? "-"),
-            todayOrderCount: String(item.todayOrderCount ?? "-"),
-            todayTradeCount: String(item.todayTradeCount ?? "-"),
-            todayPnl: formatCompactNumber(String(item.todayPnl ?? "0")),
-          })),
-        );
-        if (data?.llmOverview) {
-          setLlmOverview({
-            sceneCallTotal: Number(data.llmOverview.sceneCallTotal ?? 0),
-            sceneSuccessTotal: Number(data.llmOverview.sceneSuccessTotal ?? 0),
-            sceneFailTotal: Number(data.llmOverview.sceneFailTotal ?? 0),
-            selectionCallTotal: Number(data.llmOverview.selectionCallTotal ?? 0),
-            selectionSuccessTotal: Number(data.llmOverview.selectionSuccessTotal ?? 0),
-            selectionFailTotal: Number(data.llmOverview.selectionFailTotal ?? 0),
-          });
-        } else {
-          setLlmOverview(null);
-        }
+        const rows = items.map(normalizeSelectionRow);
+        setSelections(rows);
+        setSymbols(pickSymbols(rows));
+        setLlmOverview(normalizeLlmOverview(data?.llmOverview));
       } catch (error: any) {
         if (!cancelled) {
           setMessage(`当前实盘选择获取失败：${error?.message || "unknown error"}`);
         }
       }
-
-      try {
-        const data = await fetchLiveStrategyList({ limit: 200 });
-        if (cancelled) return;
-        const items = Array.isArray(data?.items) ? data.items : [];
-        setLiveRows(
-          items.map((item: any) => ({
-            id: String(item.id ?? ""),
-            strategyName: String(item.strategyName ?? ""),
-            strategyVersion: String(item.strategyVersion ?? ""),
-            symbolScope: String(item.symbolScope ?? item.symbol ?? ""),
-            textScope: String(item.textScope ?? item.text ?? ""),
-            scene: String(item.scene ?? ""),
-            status: String(item.status ?? ""),
-            effectiveTime: sanitizeDisplayTime(String(item.effectiveTime ?? item.createdAt ?? "")),
-            retireTime: sanitizeDisplayTime(String(item.retireTime ?? item.offlineTime ?? "")),
-            source: String(item.source ?? ""),
-            todaySignalCount: item.todaySignalCount != null ? String(item.todaySignalCount) : "-",
-            todayOrderCount: item.todayOrderCount != null ? String(item.todayOrderCount) : "-",
-            todayTradeCount: item.todayTradeCount != null ? String(item.todayTradeCount) : "-",
-            todayPnl: item.todayPnl != null ? formatCompactNumber(String(item.todayPnl)) : "-",
-            latestSignalTime: sanitizeDisplayTime(String(item.latestSignalTime ?? "")),
-            latestSignalAction: String(item.latestSignalAction ?? ""),
-            latestSignalSummary: String(item.latestSignalSummary ?? ""),
-          })),
-        );
-      } catch (error: any) {
-        if (!cancelled) {
-          setMessage(`当前运行实盘策略获取失败：${error?.message || "unknown error"}`);
-        }
-      }
     };
-
-    loadLiveBase();
-    const timer = window.setInterval(loadLiveBase, 5000);
+    loadSelections();
+    const timer = window.setInterval(loadSelections, 5000);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
@@ -337,34 +421,42 @@ export function WorkbenchLivePage() {
 
   useEffect(() => {
     let cancelled = false;
+    const loadStrategies = async () => {
+      try {
+        const data = await fetchLiveStrategyList({ limit: 200 });
+        if (cancelled) return;
+        const items = Array.isArray(data?.items) ? data.items : [];
+        setLiveRows(items.map(normalizeStrategyRow));
+      } catch (error: any) {
+        if (!cancelled) {
+          setMessage(`当前运行实盘策略获取失败：${error?.message || "unknown error"}`);
+        }
+      }
+    };
+    loadStrategies();
+    const timer = window.setInterval(loadStrategies, 5000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (activeTab !== "signals") return;
+    let cancelled = false;
     const loadSignals = async () => {
       try {
         const data = await fetchLiveSignalList({
-          ...signalQueryRange,
+          startTime: signalQueryRange.startTime,
+          endTime: signalQueryRange.endTime,
+          symbols,
+          text: activeText,
           page: signalPagination.page,
           pageSize: signalPagination.pageSize,
-          symbols,
-          text: "15m",
         });
         if (cancelled) return;
         const items = Array.isArray(data?.items) ? data.items : [];
-        setSignalRows(
-          items.map((item: any) => ({
-            createTime: sanitizeDisplayTime(String(item.createTime ?? "")),
-            symbol: String(item.symbol ?? ""),
-            text: String(item.text ?? ""),
-            side: String(item.side ?? ""),
-            ocType: String(item.ocType ?? ""),
-            type: String(item.type ?? ""),
-            scene: String(item.scene ?? ""),
-            strategyName: String(item.strategyName ?? ""),
-            strategyVersion: String(item.strategyVersion ?? ""),
-            price: formatCompactNumber(String(item.price ?? "")),
-            stopPrice: formatCompactNumber(String(item.stopPrice ?? "")),
-            takerPrice: formatCompactNumber(String(item.takerPrice ?? "")),
-            remark: String(item.remark ?? ""),
-          })),
-        );
+        setSignalRows(items.map(normalizeSignalRow));
         setSignalPagination((current) => ({
           ...current,
           total: Number(data?.total ?? items.length),
@@ -373,57 +465,33 @@ export function WorkbenchLivePage() {
         }));
       } catch (error: any) {
         if (!cancelled) {
-          setMessage(`当日信号记录获取失败：${error?.message || "unknown error"}`);
+          setMessage(`信号记录获取失败：${error?.message || "unknown error"}`);
         }
       }
     };
-    if (activeTab !== "signals") return;
     loadSignals();
     const timer = window.setInterval(loadSignals, 5000);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [activeTab, signalPagination.page, signalPagination.pageSize, signalQueryRange, symbols]);
+  }, [activeTab, symbols, activeText, signalQueryRange, signalPagination.page, signalPagination.pageSize]);
 
   useEffect(() => {
+    if (activeTab !== "orders") return;
     let cancelled = false;
     const loadOrders = async () => {
       try {
         const data = await fetchLiveOrderList({
-          ...orderQueryRange,
+          startTime: orderQueryRange.startTime,
+          endTime: orderQueryRange.endTime,
+          symbols,
           page: orderPagination.page,
           pageSize: orderPagination.pageSize,
-          symbols,
-          text: "15m",
         });
         if (cancelled) return;
         const items = Array.isArray(data?.items) ? data.items : [];
-        setOrderRows(
-          items.map((item: any) => ({
-            createTime: sanitizeDisplayTime(String(item.createTime ?? "")),
-            eventTime: sanitizeDisplayTime(String(item.eventTime ?? "")),
-            symbol: String(item.symbol ?? ""),
-            side: String(item.side ?? ""),
-            ordType: String(item.ordType ?? ""),
-            ordStatus: String(item.ordStatus ?? ""),
-            execType: String(item.execType ?? ""),
-            strategyName: String(item.strategyName ?? ""),
-            strategyVersion: String(item.strategyVersion ?? ""),
-            scene: String(item.scene ?? ""),
-            clOrdID: String(item.clOrdID ?? ""),
-            orderID: String(item.orderID ?? ""),
-            orderQty: formatCompactNumber(String(item.orderQty ?? "")),
-            cumQty: formatCompactNumber(String(item.cumQty ?? "")),
-            leavesQty: formatCompactNumber(String(item.leavesQty ?? "")),
-            price: formatCompactNumber(String(item.price ?? "")),
-            avgPx: formatCompactNumber(String(item.avgPx ?? "")),
-            lastPx: formatCompactNumber(String(item.lastPx ?? "")),
-            lastQty: formatCompactNumber(String(item.lastQty ?? "")),
-            rejectText: String(item.rejectText ?? ""),
-            realizedPnl: formatCompactNumber(String(item.realizedPnl ?? "")),
-          })),
-        );
+        setOrderRows(items.map(normalizeOrderRow));
         setOrderPagination((current) => ({
           ...current,
           total: Number(data?.total ?? items.length),
@@ -432,52 +500,33 @@ export function WorkbenchLivePage() {
         }));
       } catch (error: any) {
         if (!cancelled) {
-          setMessage(`当日订单记录获取失败：${error?.message || "unknown error"}`);
+          setMessage(`订单记录获取失败：${error?.message || "unknown error"}`);
         }
       }
     };
-    if (activeTab !== "orders") return;
     loadOrders();
     const timer = window.setInterval(loadOrders, 5000);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [activeTab, orderPagination.page, orderPagination.pageSize, orderQueryRange, symbols]);
+  }, [activeTab, symbols, orderQueryRange, orderPagination.page, orderPagination.pageSize]);
 
   useEffect(() => {
+    if (activeTab !== "trades") return;
     let cancelled = false;
     const loadTrades = async () => {
       try {
         const data = await fetchLiveTradeList({
-          ...tradeQueryRange,
+          startTime: tradeQueryRange.startTime,
+          endTime: tradeQueryRange.endTime,
+          symbols,
           page: tradePagination.page,
           pageSize: tradePagination.pageSize,
-          symbols,
-          text: "15m",
         });
         if (cancelled) return;
         const items = Array.isArray(data?.items) ? data.items : [];
-        setTradeRows(
-          items.map((item: any) => ({
-            createTime: sanitizeDisplayTime(String(item.createTime ?? "")),
-            eventTime: sanitizeDisplayTime(String(item.eventTime ?? "")),
-            symbol: String(item.symbol ?? ""),
-            side: String(item.side ?? ""),
-            ordType: String(item.ordType ?? ""),
-            execType: String(item.execType ?? ""),
-            strategyName: String(item.strategyName ?? ""),
-            strategyVersion: String(item.strategyVersion ?? ""),
-            scene: String(item.scene ?? ""),
-            clOrdID: String(item.clOrdID ?? ""),
-            orderID: String(item.orderID ?? ""),
-            execID: String(item.execID ?? ""),
-            lastPx: formatCompactNumber(String(item.lastPx ?? "")),
-            lastQty: formatCompactNumber(String(item.lastQty ?? "")),
-            fee: formatCompactNumber(String(item.fee ?? "")),
-            realizedPnl: formatCompactNumber(String(item.realizedPnl ?? "")),
-          })),
-        );
+        setTradeRows(items.map(normalizeTradeRow));
         setTradePagination((current) => ({
           ...current,
           total: Number(data?.total ?? items.length),
@@ -486,74 +535,40 @@ export function WorkbenchLivePage() {
         }));
       } catch (error: any) {
         if (!cancelled) {
-          setMessage(`当日成交记录获取失败：${error?.message || "unknown error"}`);
+          setMessage(`成交记录获取失败：${error?.message || "unknown error"}`);
         }
       }
     };
-    if (activeTab !== "trades") return;
     loadTrades();
     const timer = window.setInterval(loadTrades, 5000);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [activeTab, tradePagination.page, tradePagination.pageSize, tradeQueryRange, symbols]);
+  }, [activeTab, symbols, tradeQueryRange, tradePagination.page, tradePagination.pageSize]);
 
-  const fallbackLlmStats = useMemo(() => {
-    const total = selections.length;
-    const sceneSuccess = selections.filter((item) => !!item.scene).length;
-    const selectionSuccess = selections.filter((item) => !!item.strategyName || !!item.decision).length;
-    return {
-      scene: { total, success: sceneSuccess, fail: Math.max(0, total - sceneSuccess) },
-      selection: { total, success: selectionSuccess, fail: Math.max(0, total - selectionSuccess) },
-    };
-  }, [selections]);
-
-  const llmStats = llmOverview
-    ? {
-        scene: {
-          total: llmOverview.sceneCallTotal,
-          success: llmOverview.sceneSuccessTotal,
-          fail: llmOverview.sceneFailTotal,
-        },
-        selection: {
-          total: llmOverview.selectionCallTotal,
-          success: llmOverview.selectionSuccessTotal,
-          fail: llmOverview.selectionFailTotal,
-        },
-      }
-    : fallbackLlmStats;
-
-  async function openSelectionDetail(symbol: string, text: string, mode: "scene" | "selection" | "detail") {
-    setDetailTitle(`${symbol} ${text} - ${mode === "scene" ? "场景内容" : mode === "selection" ? "策略内容" : "选择详情"}`);
+  async function openSelectionDetail(row: SelectionRow, target: "scene" | "selection") {
+    setDetailTitle(target === "scene" ? `${row.symbol} 场景详情` : `${row.symbol} 策略详情`);
     setDetailContent("");
     setDetailLoading(true);
     try {
-      const data = await fetchLiveSelectionDetail({ symbol, text });
-      if (mode === "scene") {
-        setDetailContent(String(data?.sceneAnalysis?.promptText ?? data?.sceneAnalysis?.reason ?? "暂无场景内容"));
-      } else if (mode === "selection") {
-        setDetailContent(String(data?.selection?.payloadJson ?? data?.selection?.reason ?? "暂无策略内容"));
-      } else {
-        setDetailContent(
-          JSON.stringify(
-            {
-              symbol,
-              text,
-              sceneAnalysis: data?.sceneAnalysis ?? {},
-              selection: data?.selection ?? {},
-              activeLiveRows: data?.activeLiveRows ?? [],
-            },
-            null,
-            2,
-          ),
-        );
-      }
+      const data = await fetchLiveSelectionDetail({ symbol: row.symbol, text: row.text === "-" ? "" : row.text });
+      const content =
+        target === "scene"
+          ? JSON.stringify(data?.sceneAnalysis ?? data?.item?.sceneAnalysis ?? {}, null, 2)
+          : JSON.stringify(data?.selection ?? data?.item?.selection ?? {}, null, 2);
+      setDetailContent(content || "暂无内容");
     } catch (error: any) {
-      setDetailContent(`内容获取失败：${error?.message || "unknown error"}`);
+      setDetailContent(`详情获取失败：${error?.message || "unknown error"}`);
     } finally {
       setDetailLoading(false);
     }
+  }
+
+  function closeModal() {
+    setDetailTitle("");
+    setDetailContent("");
+    setDetailLoading(false);
   }
 
   async function handleOnline(row: LiveStrategyRow) {
@@ -561,10 +576,10 @@ export function WorkbenchLivePage() {
       await onlineLiveStrategy({
         strategyName: row.strategyName,
         strategyVersion: row.strategyVersion,
-        symbol: row.symbolScope,
-        text: row.textScope,
+        symbol: row.symbolScope === "-" ? "" : row.symbolScope,
+        text: row.textScope === "-" ? "" : row.textScope,
       });
-      setMessage(`已提交上线请求：${row.strategyName} ${row.strategyVersion}`);
+      setMessage(`已发起上线：${row.strategyName} ${row.strategyVersion}`);
     } catch (error: any) {
       setMessage(`上线失败：${error?.message || "unknown error"}`);
     }
@@ -575,46 +590,40 @@ export function WorkbenchLivePage() {
       await offlineLiveStrategy({
         strategyName: row.strategyName,
         strategyVersion: row.strategyVersion,
-        symbol: row.symbolScope,
-        text: row.textScope,
+        symbol: row.symbolScope === "-" ? "" : row.symbolScope,
+        text: row.textScope === "-" ? "" : row.textScope,
       });
-      setMessage(`已提交下线请求：${row.strategyName} ${row.strategyVersion}`);
+      setMessage(`已发起下线：${row.strategyName} ${row.strategyVersion}`);
     } catch (error: any) {
       setMessage(`下线失败：${error?.message || "unknown error"}`);
     }
   }
 
-  function closeModal() {
-    setDetailTitle("");
-    setDetailContent("");
-    setDetailLoading(false);
-  }
-
   function renderRecordQueryBar(
     range: TimeRangeState,
-    setRange: (value: TimeRangeState) => void,
+    setRange: (next: TimeRangeState) => void,
     onQuery: () => void,
     onResetToday: () => void,
   ) {
     return (
-      <div className="form compact-form">
+      <div className="compact-form">
         <div className="field">
           <label>开始时间</label>
           <input
             type="datetime-local"
-            value={range.startTime.replace(" ", "T")}
-            onChange={(event) => setRange({ ...range, startTime: event.target.value.replace("T", " ") })}
+            value={toDateTimeLocalValue(range.startTime)}
+            onChange={(event) => setRange({ ...range, startTime: fromDateTimeLocalValue(event.target.value, "00") })}
           />
         </div>
         <div className="field">
           <label>结束时间</label>
           <input
             type="datetime-local"
-            value={range.endTime.replace(" ", "T")}
-            onChange={(event) => setRange({ ...range, endTime: event.target.value.replace("T", " ") })}
+            value={toDateTimeLocalValue(range.endTime)}
+            onChange={(event) => setRange({ ...range, endTime: fromDateTimeLocalValue(event.target.value, "59") })}
           />
         </div>
-        <div className="field field-actions">
+        <div className="field-actions">
           <div className="actions compact">
             <button className="btn primary" onClick={onQuery}>
               查询
@@ -628,134 +637,169 @@ export function WorkbenchLivePage() {
     );
   }
 
+  const subscribedText = symbols.length > 0 ? symbols.join(" / ") : "-";
+
   return (
     <section className="section active">
+      <div className="page-top">
+        <div>
+          <h1>实盘运行</h1>
+        </div>
+      </div>
+
+      {message ? <div className="alert error">{message}</div> : null}
+
       <div className="card">
         <h2>当前实盘选择</h2>
-        {message ? <div className="guide">{message}</div> : null}
+        <div className="quick">
+          <span className="tag purple">当前已订阅品种：{subscribedText}</span>
+        </div>
 
         <div className="llm-status-grid">
-          <div className="llm-note">
-            <strong>场景选择</strong>
-            <div className="quick">
-              <span className="tag green">状态正常</span>
-              <span className="tag blue">今日调用：{llmStats.scene.total}</span>
-              <span className="tag green">成功：{llmStats.scene.success}</span>
-              <span className="tag orange">失败：{llmStats.scene.fail}</span>
+          <div className="live-block">
+            <h4>场景选择</h4>
+            <div className="kv">
+              <span>状态</span>
+              <b>正常</b>
+            </div>
+            <div className="kv">
+              <span>今日调用</span>
+              <b>{llmOverview?.sceneCallTotal ?? 0}</b>
+            </div>
+            <div className="kv">
+              <span>成功</span>
+              <b>{llmOverview?.sceneSuccessTotal ?? 0}</b>
+            </div>
+            <div className="kv">
+              <span>失败</span>
+              <b>{llmOverview?.sceneFailTotal ?? 0}</b>
             </div>
           </div>
-          <div className="llm-note">
-            <strong>策略选择</strong>
-            <div className="quick">
-              <span className="tag green">状态正常</span>
-              <span className="tag blue">今日调用：{llmStats.selection.total}</span>
-              <span className="tag green">成功：{llmStats.selection.success}</span>
-              <span className="tag orange">失败：{llmStats.selection.fail}</span>
+
+          <div className="live-block">
+            <h4>策略选择</h4>
+            <div className="kv">
+              <span>状态</span>
+              <b>正常</b>
+            </div>
+            <div className="kv">
+              <span>今日调用</span>
+              <b>{llmOverview?.selectionCallTotal ?? 0}</b>
+            </div>
+            <div className="kv">
+              <span>成功</span>
+              <b>{llmOverview?.selectionSuccessTotal ?? 0}</b>
+            </div>
+            <div className="kv">
+              <span>失败</span>
+              <b>{llmOverview?.selectionFailTotal ?? 0}</b>
             </div>
           </div>
         </div>
 
         <div className="live-list">
-          {selections.map((row) => (
-            <article key={`${row.symbol}-${row.text}`} className="live-item">
-              <div className="live-head">
-                <div>
-                  <div className="live-title">{row.symbol}</div>
-                  <div className="live-sub">
-                    {row.text} / {humanScene(row.scene)}
-                  </div>
-                </div>
-                <div className="strategy-row-actions">
-                  <button className="btn light" onClick={() => openSelectionDetail(row.symbol, row.text, "detail")}>
-                    查看详情
-                  </button>
-                </div>
-              </div>
-
-              <div className="live-grid live-grid-four">
-                <div className="live-block">
-                  <h4>场景选择</h4>
-                  <div className="kv">
-                    <span>场景</span>
-                    <b>{humanScene(row.scene)}</b>
-                  </div>
-                  <div className="kv">
-                    <span>结构</span>
-                    <b>{textOrDash(row.structure)}</b>
-                  </div>
-                  <div className="kv">
-                    <span>确认</span>
-                    <b>{textOrDash(row.confirmation)}</b>
-                  </div>
-                  <div className="kv">
-                    <span>时间</span>
-                    <b>{textOrDash(row.sceneTime)}</b>
-                  </div>
-                  <div className="actions compact">
-                    <button className="btn light" onClick={() => openSelectionDetail(row.symbol, row.text, "scene")}>
-                      查看内容
-                    </button>
+          {selections.length > 0 ? (
+            selections.map((row) => (
+              <div className="live-item" key={`${row.symbol}-${row.text}`}>
+                <div className="live-head">
+                  <div>
+                    <div className="live-title">{row.symbol}</div>
+                    <div className="live-sub">
+                      {textOrDash(row.text)} / {humanDecision(row.decision)}
+                    </div>
                   </div>
                 </div>
 
-                <div className="live-block">
-                  <h4>策略选择</h4>
-                  <div className="kv">
-                    <span>策略</span>
-                    <b>{[row.strategyName, row.strategyVersion].filter(Boolean).join(" ") || "-"}</b>
+                <div className="live-grid live-grid-four">
+                  <div className="live-block">
+                    <h4>场景选择</h4>
+                    <div className="kv">
+                      <span>场景</span>
+                      <b>{humanScene(row.scene)}</b>
+                    </div>
+                    <div className="kv">
+                      <span>结构</span>
+                      <b>{row.structure}</b>
+                    </div>
+                    <div className="kv">
+                      <span>确认</span>
+                      <b>{row.confirmation}</b>
+                    </div>
+                    <div className="kv">
+                      <span>时间</span>
+                      <b>{textOrDash(row.sceneTime)}</b>
+                    </div>
+                    <div className="actions compact">
+                      <button className="btn light" onClick={() => openSelectionDetail(row, "scene")}>
+                        查看内容
+                      </button>
+                    </div>
                   </div>
-                  <div className="kv">
-                    <span>动作</span>
-                    <b>{humanDecision(row.decision)}</b>
-                  </div>
-                  <div className="kv">
-                    <span>风险</span>
-                    <b>{textOrDash(row.risk)}</b>
-                  </div>
-                  <div className="kv">
-                    <span>时间</span>
-                    <b>{textOrDash(row.selectionTime)}</b>
-                  </div>
-                  <div className="actions compact">
-                    <button className="btn light" onClick={() => openSelectionDetail(row.symbol, row.text, "selection")}>
-                      查看内容
-                    </button>
-                  </div>
-                </div>
 
-                <div className="live-block">
-                  <h4>选择原因</h4>
-                  <div className="reason">{row.reason || "-"}</div>
-                </div>
+                  <div className="live-block">
+                    <h4>策略选择</h4>
+                    <div className="kv">
+                      <span>策略</span>
+                      <b>{row.strategyName}</b>
+                    </div>
+                    <div className="kv">
+                      <span>动作</span>
+                      <b>{humanDecision(row.decision)}</b>
+                    </div>
+                    <div className="kv">
+                      <span>风险</span>
+                      <b>{row.risk}</b>
+                    </div>
+                    <div className="kv">
+                      <span>时间</span>
+                      <b>{textOrDash(row.selectionTime)}</b>
+                    </div>
+                    <div className="actions compact">
+                      <button className="btn light" onClick={() => openSelectionDetail(row, "selection")}>
+                        查看内容
+                      </button>
+                    </div>
+                  </div>
 
-                <div className="live-block">
-                  <h4>今日表现</h4>
-                  <div className="kv">
-                    <span>信号</span>
-                    <b>{row.todaySignalCount}</b>
+                  <div className="live-block">
+                    <h4>选择原因</h4>
+                    <div className="reason">{row.reason}</div>
                   </div>
-                  <div className="kv">
-                    <span>订单</span>
-                    <b>{row.todayOrderCount}</b>
-                  </div>
-                  <div className="kv">
-                    <span>成交</span>
-                    <b>{row.todayTradeCount}</b>
-                  </div>
-                  <div className="kv">
-                    <span>盈亏</span>
-                    <b>{row.todayPnl}</b>
+
+                  <div className="live-block">
+                    <h4>今日表现</h4>
+                    <div className="kv">
+                      <span>信号</span>
+                      <b>{row.todaySignalCount}</b>
+                    </div>
+                    <div className="kv">
+                      <span>订单</span>
+                      <b>{row.todayOrderCount}</b>
+                    </div>
+                    <div className="kv">
+                      <span>成交</span>
+                      <b>{row.todayTradeCount}</b>
+                    </div>
+                    <div className="kv">
+                      <span>盈亏</span>
+                      <b>{row.todayPnl}</b>
+                    </div>
                   </div>
                 </div>
               </div>
-            </article>
-          ))}
+            ))
+          ) : (
+            <div className="live-item">当前还没有可展示的场景与策略选择结果。</div>
+          )}
         </div>
       </div>
 
       <div className="card">
-        <div className="section-head">
-          <h2>实盘运行</h2>
+        <div className="live-head">
+          <div>
+            <div className="live-title">实盘记录</div>
+            <div className="live-sub">支持按时间范围查询信号、订单和成交记录。</div>
+          </div>
           <div className="tabs">
             <button className={`tab ${activeTab === "strategies" ? "active" : ""}`} onClick={() => setActiveTab("strategies")}>
               当前运行实盘策略
@@ -782,40 +826,40 @@ export function WorkbenchLivePage() {
               </colgroup>
               <thead>
                 <tr>
-                  {["策略", "版本", "交易品种", "频率", "场景", "状态", "今日表现", "最近信号", "上线时间", "下线时间", "来源", "操作"].map(
-                    (title, index) => (
-                      <th key={title}>
-                        <div className="th-content">
-                          <span>{title}</span>
-                          {index < 11 ? <span className="col-resize-handle" onMouseDown={(event) => strategyColumns.startResize(index, event)} /> : null}
-                        </div>
-                      </th>
-                    ),
-                  )}
+                  {["策略", "版本", "交易品种", "频率", "场景", "状态", "今日表现", "最近信号", "上线时间", "下线时间", "来源", "操作"].map((title, index) => (
+                    <th key={title}>
+                      <div className="th-content">
+                        <span>{title}</span>
+                        {index < 11 ? (
+                          <span className="col-resize-handle" onMouseDown={(event) => strategyColumns.startResize(index, event)} />
+                        ) : null}
+                      </div>
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
                 {liveRows.length > 0 ? (
                   liveRows.map((row) => {
-                    const todaySummary = `信号 ${row.todaySignalCount || "-"} / 订单 ${row.todayOrderCount || "-"} / 成交 ${row.todayTradeCount || "-"} / 盈亏 ${
-                      row.todayPnl || "-"
-                    }`;
-                    const latestSignal = [row.latestSignalTime, row.latestSignalAction, row.latestSignalSummary].filter(Boolean).join(" / ") || "-";
+                    const todaySummary = `信号 ${row.todaySignalCount} / 订单 ${row.todayOrderCount} / 成交 ${row.todayTradeCount} / 盈亏 ${row.todayPnl}`;
+                    const latestSignal = [sanitizeDisplayTime(row.latestSignalTime), row.latestSignalAction !== "-" ? row.latestSignalAction : "", row.latestSignalSummary !== "-" ? row.latestSignalSummary : ""]
+                      .filter(Boolean)
+                      .join(" / ");
                     return (
-                      <tr key={row.id || `${row.strategyName}-${row.strategyVersion}-${row.symbolScope}-${row.effectiveTime}`}>
-                        <td title={row.strategyName}>{row.strategyName || "-"}</td>
-                        <td title={row.strategyVersion}>{row.strategyVersion || "-"}</td>
-                        <td title={row.symbolScope}>{row.symbolScope || "-"}</td>
-                        <td title={row.textScope}>{row.textScope || "-"}</td>
+                      <tr key={row.id}>
+                        <td title={row.strategyName}>{row.strategyName}</td>
+                        <td title={row.strategyVersion}>{row.strategyVersion}</td>
+                        <td title={row.symbolScope}>{row.symbolScope}</td>
+                        <td title={row.textScope}>{row.textScope}</td>
                         <td title={humanScene(row.scene)}>{humanScene(row.scene)}</td>
                         <td>
                           <span className={`tag ${row.status === "ACTIVE" ? "green" : "orange"}`}>{humanStatus(row.status)}</span>
                         </td>
                         <td title={todaySummary}>{todaySummary}</td>
-                        <td title={latestSignal}>{latestSignal}</td>
-                        <td title={row.effectiveTime}>{row.effectiveTime || "-"}</td>
-                        <td title={row.retireTime}>{row.retireTime || "-"}</td>
-                        <td title={row.source}>{row.source || "-"}</td>
+                        <td title={latestSignal || "-"}>{latestSignal || "-"}</td>
+                        <td title={textOrDash(row.effectiveTime)}>{textOrDash(row.effectiveTime)}</td>
+                        <td title={textOrDash(row.retireTime)}>{textOrDash(row.retireTime)}</td>
+                        <td title={row.source}>{row.source}</td>
                         <td>
                           <div className="strategy-row-actions">
                             {row.status === "ACTIVE" ? (
@@ -867,40 +911,40 @@ export function WorkbenchLivePage() {
                 </colgroup>
                 <thead>
                   <tr>
-                    {["时间", "交易品种", "频率", "方向", "开平", "类型", "场景", "策略", "版本", "价格", "止损价", "止盈价", "备注"].map(
-                      (title, index) => (
-                        <th key={title}>
-                          <div className="th-content">
-                            <span>{title}</span>
-                            {index < 12 ? <span className="col-resize-handle" onMouseDown={(event) => signalColumns.startResize(index, event)} /> : null}
-                          </div>
-                        </th>
-                      ),
-                    )}
+                    {["时间", "交易品种", "频率", "方向", "开平", "类型", "场景", "策略", "版本", "价格", "止损价", "止盈价", "备注"].map((title, index) => (
+                      <th key={title}>
+                        <div className="th-content">
+                          <span>{title}</span>
+                          {index < 12 ? (
+                            <span className="col-resize-handle" onMouseDown={(event) => signalColumns.startResize(index, event)} />
+                          ) : null}
+                        </div>
+                      </th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody>
                   {signalRows.length > 0 ? (
                     signalRows.map((row, index) => (
                       <tr key={`${row.createTime}-${row.symbol}-${index}`}>
-                        <td title={row.createTime}>{row.createTime || "-"}</td>
-                        <td title={row.symbol}>{row.symbol || "-"}</td>
-                        <td title={row.text}>{row.text || "-"}</td>
-                        <td title={row.side}>{row.side || "-"}</td>
-                        <td title={row.ocType}>{row.ocType || "-"}</td>
-                        <td title={row.type}>{row.type || "-"}</td>
+                        <td title={row.createTime}>{textOrDash(row.createTime)}</td>
+                        <td title={row.symbol}>{row.symbol}</td>
+                        <td title={row.text}>{row.text}</td>
+                        <td title={row.side}>{row.side}</td>
+                        <td title={row.ocType}>{row.ocType}</td>
+                        <td title={row.type}>{row.type}</td>
                         <td title={humanScene(row.scene)}>{humanScene(row.scene)}</td>
-                        <td title={row.strategyName}>{row.strategyName || "-"}</td>
-                        <td title={row.strategyVersion}>{row.strategyVersion || "-"}</td>
-                        <td title={row.price}>{row.price || "-"}</td>
-                        <td title={row.stopPrice}>{row.stopPrice || "-"}</td>
-                        <td title={row.takerPrice}>{row.takerPrice || "-"}</td>
-                        <td title={row.remark}>{row.remark || "-"}</td>
+                        <td title={row.strategyName}>{row.strategyName}</td>
+                        <td title={row.strategyVersion}>{row.strategyVersion}</td>
+                        <td title={row.price}>{row.price}</td>
+                        <td title={row.stopPrice}>{row.stopPrice}</td>
+                        <td title={row.takerPrice}>{row.takerPrice}</td>
+                        <td title={row.remark}>{row.remark}</td>
                       </tr>
                     ))
                   ) : (
                     <tr>
-                      <td colSpan={13}>今天还没有可展示的信号记录。</td>
+                      <td colSpan={13}>当前查询范围内还没有信号记录。</td>
                     </tr>
                   )}
                 </tbody>
@@ -909,12 +953,7 @@ export function WorkbenchLivePage() {
             <PaginationBar
               pagination={signalPagination}
               onPrev={() => setSignalPagination((current) => ({ ...current, page: Math.max(1, current.page - 1) }))}
-              onNext={() =>
-                setSignalPagination((current) => ({
-                  ...current,
-                  page: current.page + 1,
-                }))
-              }
+              onNext={() => setSignalPagination((current) => ({ ...current, page: current.page + 1 }))}
             />
           </>
         ) : null}
@@ -944,47 +983,47 @@ export function WorkbenchLivePage() {
                 </colgroup>
                 <thead>
                   <tr>
-                    {["创建时间", "事件时间", "交易品种", "方向", "订单类型", "订单状态", "执行类型", "策略", "版本", "场景", "本地单号", "订单号", "委托数量", "累计成交", "剩余数量", "委托价格", "均价", "最新价", "最新量", "拒绝原因"].map(
-                      (title, index) => (
-                        <th key={title}>
-                          <div className="th-content">
-                            <span>{title}</span>
-                            {index < 19 ? <span className="col-resize-handle" onMouseDown={(event) => orderColumns.startResize(index, event)} /> : null}
-                          </div>
-                        </th>
-                      ),
-                    )}
+                    {["创建时间", "事件时间", "交易品种", "方向", "订单类型", "订单状态", "执行类型", "策略", "版本", "场景", "本地单号", "订单号", "委托数量", "累计成交", "剩余数量", "委托价格", "均价", "最新价", "最新量", "拒绝原因"].map((title, index) => (
+                      <th key={title}>
+                        <div className="th-content">
+                          <span>{title}</span>
+                          {index < 19 ? (
+                            <span className="col-resize-handle" onMouseDown={(event) => orderColumns.startResize(index, event)} />
+                          ) : null}
+                        </div>
+                      </th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody>
                   {orderRows.length > 0 ? (
                     orderRows.map((row, index) => (
                       <tr key={`${row.orderID}-${row.createTime}-${index}`}>
-                        <td title={row.createTime}>{row.createTime || "-"}</td>
-                        <td title={row.eventTime}>{row.eventTime || "-"}</td>
-                        <td title={row.symbol}>{row.symbol || "-"}</td>
-                        <td title={row.side}>{row.side || "-"}</td>
-                        <td title={row.ordType}>{row.ordType || "-"}</td>
-                        <td title={row.ordStatus}>{row.ordStatus || "-"}</td>
-                        <td title={row.execType}>{row.execType || "-"}</td>
-                        <td title={row.strategyName}>{row.strategyName || "-"}</td>
-                        <td title={row.strategyVersion}>{row.strategyVersion || "-"}</td>
+                        <td title={row.createTime}>{textOrDash(row.createTime)}</td>
+                        <td title={row.eventTime}>{textOrDash(row.eventTime)}</td>
+                        <td title={row.symbol}>{row.symbol}</td>
+                        <td title={row.side}>{row.side}</td>
+                        <td title={row.ordType}>{row.ordType}</td>
+                        <td title={row.ordStatus}>{row.ordStatus}</td>
+                        <td title={row.execType}>{row.execType}</td>
+                        <td title={row.strategyName}>{row.strategyName}</td>
+                        <td title={row.strategyVersion}>{row.strategyVersion}</td>
                         <td title={humanScene(row.scene)}>{humanScene(row.scene)}</td>
-                        <td title={row.clOrdID}>{row.clOrdID || "-"}</td>
-                        <td title={row.orderID}>{row.orderID || "-"}</td>
-                        <td title={row.orderQty}>{row.orderQty || "-"}</td>
-                        <td title={row.cumQty}>{row.cumQty || "-"}</td>
-                        <td title={row.leavesQty}>{row.leavesQty || "-"}</td>
-                        <td title={row.price}>{row.price || "-"}</td>
-                        <td title={row.avgPx}>{row.avgPx || "-"}</td>
-                        <td title={row.lastPx}>{row.lastPx || "-"}</td>
-                        <td title={row.lastQty}>{row.lastQty || "-"}</td>
-                        <td title={row.rejectText}>{row.rejectText || "-"}</td>
+                        <td title={row.clOrdID}>{row.clOrdID}</td>
+                        <td title={row.orderID}>{row.orderID}</td>
+                        <td title={row.orderQty}>{row.orderQty}</td>
+                        <td title={row.cumQty}>{row.cumQty}</td>
+                        <td title={row.leavesQty}>{row.leavesQty}</td>
+                        <td title={row.price}>{row.price}</td>
+                        <td title={row.avgPx}>{row.avgPx}</td>
+                        <td title={row.lastPx}>{row.lastPx}</td>
+                        <td title={row.lastQty}>{row.lastQty}</td>
+                        <td title={row.rejectText}>{row.rejectText}</td>
                       </tr>
                     ))
                   ) : (
                     <tr>
-                      <td colSpan={20}>今天还没有可展示的订单记录。</td>
+                      <td colSpan={20}>当前查询范围内还没有订单记录。</td>
                     </tr>
                   )}
                 </tbody>
@@ -993,12 +1032,7 @@ export function WorkbenchLivePage() {
             <PaginationBar
               pagination={orderPagination}
               onPrev={() => setOrderPagination((current) => ({ ...current, page: Math.max(1, current.page - 1) }))}
-              onNext={() =>
-                setOrderPagination((current) => ({
-                  ...current,
-                  page: current.page + 1,
-                }))
-              }
+              onNext={() => setOrderPagination((current) => ({ ...current, page: current.page + 1 }))}
             />
           </>
         ) : null}
@@ -1028,43 +1062,43 @@ export function WorkbenchLivePage() {
                 </colgroup>
                 <thead>
                   <tr>
-                    {["创建时间", "事件时间", "交易品种", "方向", "订单类型", "执行类型", "策略", "版本", "场景", "本地单号", "订单号", "成交号", "成交价", "成交量", "手续费", "实现盈亏"].map(
-                      (title, index) => (
-                        <th key={title}>
-                          <div className="th-content">
-                            <span>{title}</span>
-                            {index < 15 ? <span className="col-resize-handle" onMouseDown={(event) => tradeColumns.startResize(index, event)} /> : null}
-                          </div>
-                        </th>
-                      ),
-                    )}
+                    {["创建时间", "事件时间", "交易品种", "方向", "订单类型", "执行类型", "策略", "版本", "场景", "本地单号", "订单号", "成交号", "成交价", "成交量", "手续费", "实现盈亏"].map((title, index) => (
+                      <th key={title}>
+                        <div className="th-content">
+                          <span>{title}</span>
+                          {index < 15 ? (
+                            <span className="col-resize-handle" onMouseDown={(event) => tradeColumns.startResize(index, event)} />
+                          ) : null}
+                        </div>
+                      </th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody>
                   {tradeRows.length > 0 ? (
                     tradeRows.map((row, index) => (
                       <tr key={`${row.execID}-${row.createTime}-${index}`}>
-                        <td title={row.createTime}>{row.createTime || "-"}</td>
-                        <td title={row.eventTime}>{row.eventTime || "-"}</td>
-                        <td title={row.symbol}>{row.symbol || "-"}</td>
-                        <td title={row.side}>{row.side || "-"}</td>
-                        <td title={row.ordType}>{row.ordType || "-"}</td>
-                        <td title={row.execType}>{row.execType || "-"}</td>
-                        <td title={row.strategyName}>{row.strategyName || "-"}</td>
-                        <td title={row.strategyVersion}>{row.strategyVersion || "-"}</td>
+                        <td title={row.createTime}>{textOrDash(row.createTime)}</td>
+                        <td title={row.eventTime}>{textOrDash(row.eventTime)}</td>
+                        <td title={row.symbol}>{row.symbol}</td>
+                        <td title={row.side}>{row.side}</td>
+                        <td title={row.ordType}>{row.ordType}</td>
+                        <td title={row.execType}>{row.execType}</td>
+                        <td title={row.strategyName}>{row.strategyName}</td>
+                        <td title={row.strategyVersion}>{row.strategyVersion}</td>
                         <td title={humanScene(row.scene)}>{humanScene(row.scene)}</td>
-                        <td title={row.clOrdID}>{row.clOrdID || "-"}</td>
-                        <td title={row.orderID}>{row.orderID || "-"}</td>
-                        <td title={row.execID}>{row.execID || "-"}</td>
-                        <td title={row.lastPx}>{row.lastPx || "-"}</td>
-                        <td title={row.lastQty}>{row.lastQty || "-"}</td>
-                        <td title={row.fee}>{row.fee || "-"}</td>
-                        <td title={row.realizedPnl}>{row.realizedPnl || "-"}</td>
+                        <td title={row.clOrdID}>{row.clOrdID}</td>
+                        <td title={row.orderID}>{row.orderID}</td>
+                        <td title={row.execID}>{row.execID}</td>
+                        <td title={row.lastPx}>{row.lastPx}</td>
+                        <td title={row.lastQty}>{row.lastQty}</td>
+                        <td title={row.fee}>{row.fee}</td>
+                        <td title={row.realizedPnl}>{row.realizedPnl}</td>
                       </tr>
                     ))
                   ) : (
                     <tr>
-                      <td colSpan={16}>今天还没有可展示的成交记录。</td>
+                      <td colSpan={16}>当前查询范围内还没有成交记录。</td>
                     </tr>
                   )}
                 </tbody>
@@ -1073,12 +1107,7 @@ export function WorkbenchLivePage() {
             <PaginationBar
               pagination={tradePagination}
               onPrev={() => setTradePagination((current) => ({ ...current, page: Math.max(1, current.page - 1) }))}
-              onNext={() =>
-                setTradePagination((current) => ({
-                  ...current,
-                  page: current.page + 1,
-                }))
-              }
+              onNext={() => setTradePagination((current) => ({ ...current, page: current.page + 1 }))}
             />
           </>
         ) : null}
