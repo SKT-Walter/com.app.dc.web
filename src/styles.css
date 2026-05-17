@@ -599,6 +599,59 @@ textarea {
   border-bottom: 2px solid var(--blue);
 }
 
+.monitor-panel {
+  display: grid;
+  gap: 16px;
+  margin-top: 12px;
+}
+
+.monitor-card-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.monitor-chart-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.monitor-chart-card {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 14px;
+  min-height: 280px;
+  box-shadow: var(--shadow);
+}
+
+.monitor-chart-title {
+  font-size: 15px;
+  font-weight: 900;
+  margin-bottom: 12px;
+}
+
+.monitor-chart-empty {
+  display: grid;
+  place-items: center;
+  min-height: 220px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.monitor-chart-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.monitor-selected-row {
+  background: #f8fbff;
+}
+
+.monitor-selected-row td {
+  color: #12315f;
+}
+
 .table {
   overflow: auto;
   border: 1px solid var(--line);
@@ -1135,6 +1188,11 @@ th {
   }
 
   .stats-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .monitor-card-grid,
+  .monitor-chart-grid {
     grid-template-columns: 1fr;
   }
 

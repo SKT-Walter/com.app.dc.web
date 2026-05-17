@@ -1,7 +1,17 @@
-﻿import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { LineTrendChart } from "../../components/LineTrendChart";
 import { WorkbenchModal } from "../../components/WorkbenchModal";
 import { useResizableColumns } from "../../lib/useResizableColumns";
-import { fetchSubscribedSymbols, fetchSystemErrorDetail, fetchSystemErrorList, fetchSystemOverview } from "../../lib/workbenchApi";
+import {
+  fetchSubscribedSymbols,
+  fetchSystemErrorDetail,
+  fetchSystemErrorList,
+  fetchSystemOverview,
+  fetchSystemProcessMonitorHistory,
+  fetchSystemProcessMonitorSnapshot,
+  fetchSystemServerMonitorHistory,
+  fetchSystemServerMonitorSnapshot,
+} from "../../lib/workbenchApi";
 
 type ErrorRow = {
   index?: number;
@@ -22,7 +32,14 @@ type ErrorRow = {
   tags?: string[];
 };
 
+type MonitorTab = "error" | "server" | "process";
+
 const today = new Date().toISOString().slice(0, 10);
+const tenDaysAgo = (() => {
+  const value = new Date();
+  value.setDate(value.getDate() - 9);
+  return value.toISOString().slice(0, 10);
+})();
 const pageSize = 20;
 const errorDays = 2;
 
@@ -35,6 +52,48 @@ function formatCompactNumber(value: unknown) {
     return String(num);
   }
   return num.toFixed(6).replace(/\.?0+$/, "");
+}
+
+function formatPercent(value: unknown) {
+  const num = Number(value ?? 0);
+  if (!Number.isFinite(num)) {
+    return "0%";
+  }
+  return `${num.toFixed(2).replace(/\.?0+$/, "")}%`;
+}
+
+function formatBytes(value: unknown) {
+  const num = Number(value ?? 0);
+  if (!Number.isFinite(num) || num <= 0) {
+    return "-";
+  }
+  if (num >= 1024 * 1024 * 1024) {
+    return `${(num / (1024 * 1024 * 1024)).toFixed(2).replace(/\.?0+$/, "")} GB`;
+  }
+  if (num >= 1024 * 1024) {
+    return `${(num / (1024 * 1024)).toFixed(2).replace(/\.?0+$/, "")} MB`;
+  }
+  if (num >= 1024) {
+    return `${(num / 1024).toFixed(2).replace(/\.?0+$/, "")} KB`;
+  }
+  return `${num} B`;
+}
+
+function formatUptime(seconds: unknown) {
+  const total = Math.max(0, Math.floor(Number(seconds ?? 0)));
+  if (!Number.isFinite(total) || total <= 0) {
+    return "-";
+  }
+  const days = Math.floor(total / 86400);
+  const hours = Math.floor((total % 86400) / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  if (days > 0) {
+    return `${days}天${hours}小时`;
+  }
+  if (hours > 0) {
+    return `${hours}小时${minutes}分钟`;
+  }
+  return `${Math.max(1, minutes)}分钟`;
 }
 
 function formatModuleName(name: string) {
@@ -56,10 +115,10 @@ function formatModuleName(name: string) {
 function normalizeStatus(status: string) {
   const text = String(status || "");
   if (!text) return { text: "-", cls: "orange" };
-  if (text.includes("正常") || text.includes("已启用")) return { text, cls: "green" };
+  if (text.includes("正常") || text.includes("已启用") || text.includes("READY")) return { text: text.replace("READY", "正常"), cls: "green" };
   if (text.includes("运行中")) return { text, cls: "blue" };
-  if (text.includes("关注") || text.includes("待检查") || text.includes("待接入")) return { text, cls: "orange" };
-  return { text, cls: "red" };
+  if (text.includes("关注") || text.includes("待检查") || text.includes("待接入") || text.includes("MISSING")) return { text: text.replace("MISSING", "缺失"), cls: "orange" };
+  return { text: text.replace("ERROR", "异常"), cls: "red" };
 }
 
 function sanitizeModuleTimeText(value: string) {
@@ -119,9 +178,17 @@ function buildModuleRows(data: any) {
   ];
 }
 
+function toServerPoints(items: any[], key: "cpuUsagePct" | "memoryUsagePct") {
+  return (Array.isArray(items) ? items : []).map((item) => ({
+    time: String(item?.sampleTime ?? ""),
+    value: Number(item?.[key] ?? 0),
+  }));
+}
+
 export function WorkbenchSystemPage() {
   const moduleColumns = useResizableColumns([160, 120, 520], 90);
   const errorColumns = useResizableColumns([170, 100, 120, 520, 90, 100], 90);
+  const processColumns = useResizableColumns([120, 110, 90, 170, 130, 110, 110, 140], 90);
   const [overview, setOverview] = useState<any>(null);
   const [errors, setErrors] = useState<ErrorRow[]>([]);
   const [currentPage, setCurrentPage] = useState(1);
@@ -132,6 +199,13 @@ export function WorkbenchSystemPage() {
   const [detailLoading, setDetailLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [symbols, setSymbols] = useState<string[]>([]);
+  const [activeTab, setActiveTab] = useState<MonitorTab>("error");
+
+  const [serverSnapshot, setServerSnapshot] = useState<any>(null);
+  const [serverHistory, setServerHistory] = useState<any[]>([]);
+  const [processSnapshot, setProcessSnapshot] = useState<any[]>([]);
+  const [processHistory, setProcessHistory] = useState<any[]>([]);
+  const [selectedService, setSelectedService] = useState("GW");
 
   useEffect(() => {
     let cancelled = false;
@@ -171,13 +245,12 @@ export function WorkbenchSystemPage() {
   }, [symbols]);
 
   useEffect(() => {
+    if (activeTab !== "error") return;
     let cancelled = false;
     const loadErrors = () => {
       fetchSystemErrorList({ date: today, days: errorDays, page: currentPage, pageSize })
         .then((data) => {
-          if (cancelled) {
-            return;
-          }
+          if (cancelled) return;
           const items = Array.isArray(data?.items) ? data.items : [];
           setErrors(items);
           setTotal(Number(data?.total ?? 0));
@@ -195,7 +268,70 @@ export function WorkbenchSystemPage() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [currentPage]);
+  }, [activeTab, currentPage]);
+
+  useEffect(() => {
+    if (activeTab !== "server") return;
+    let cancelled = false;
+    const loadSnapshot = () => {
+      fetchSystemServerMonitorSnapshot({})
+        .then((data) => {
+          if (!cancelled) setServerSnapshot(data);
+        })
+        .catch(() => undefined);
+    };
+    const loadHistory = () => {
+      fetchSystemServerMonitorHistory({ dateFrom: tenDaysAgo, dateTo: today })
+        .then((data) => {
+          if (!cancelled) setServerHistory(Array.isArray(data?.items) ? data.items : []);
+        })
+        .catch(() => undefined);
+    };
+    loadSnapshot();
+    loadHistory();
+    const snapshotTimer = window.setInterval(loadSnapshot, 5000);
+    const historyTimer = window.setInterval(loadHistory, 60000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(snapshotTimer);
+      window.clearInterval(historyTimer);
+    };
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (activeTab !== "process") return;
+    let cancelled = false;
+    const loadSnapshot = () => {
+      fetchSystemProcessMonitorSnapshot({})
+        .then((data) => {
+          if (cancelled) return;
+          const items = Array.isArray(data?.items) ? data.items : [];
+          setProcessSnapshot(items);
+          if (items.length > 0 && !items.some((item: any) => String(item?.serviceName ?? "") === selectedService)) {
+            setSelectedService(String(items[0]?.serviceName ?? "GW"));
+          }
+        })
+        .catch(() => undefined);
+    };
+    const loadHistory = () => {
+      fetchSystemProcessMonitorHistory({ dateFrom: tenDaysAgo, dateTo: today })
+        .then((data) => {
+          if (!cancelled) {
+            setProcessHistory(Array.isArray(data?.items) ? data.items : []);
+          }
+        })
+        .catch(() => undefined);
+    };
+    loadSnapshot();
+    loadHistory();
+    const snapshotTimer = window.setInterval(loadSnapshot, 5000);
+    const historyTimer = window.setInterval(loadHistory, 60000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(snapshotTimer);
+      window.clearInterval(historyTimer);
+    };
+  }, [activeTab, selectedService]);
 
   const metricCards = useMemo(() => {
     const info = overview?.overview ?? {};
@@ -235,6 +371,11 @@ export function WorkbenchSystemPage() {
   }, [overview]);
 
   const moduleRows = useMemo(() => buildModuleRows(overview), [overview]);
+
+  const processHistorySeries = useMemo(() => {
+    const hit = processHistory.find((item: any) => String(item?.serviceName ?? "") === selectedService);
+    return Array.isArray(hit?.series) ? hit.series : [];
+  }, [processHistory, selectedService]);
 
   async function openErrorDetail(row: ErrorRow, fallbackIndex: number) {
     setDetailTitle(`错误详情 - ${row.service || "-"}`);
@@ -330,40 +471,126 @@ export function WorkbenchSystemPage() {
       </div>
 
       <div className="card">
-        <h2>错误日志</h2>
-        <p className="desc">仅展示最近 2 天的错误与告警信息。</p>
-        <div className="table">
-          <table className="resizable-table">
-            <colgroup>{Array.from({ length: 6 }).map((_, index) => <col key={index} style={errorColumns.colStyle(index)} />)}</colgroup>
-            <thead>
-              <tr>
-                <th><div className="th-content"><span>时间</span><span className="col-resize-handle" onMouseDown={(event) => errorColumns.startResize(0, event)} /></div></th>
-                <th><div className="th-content"><span>级别</span><span className="col-resize-handle" onMouseDown={(event) => errorColumns.startResize(1, event)} /></div></th>
-                <th><div className="th-content"><span>服务</span><span className="col-resize-handle" onMouseDown={(event) => errorColumns.startResize(2, event)} /></div></th>
-                <th><div className="th-content"><span>摘要</span><span className="col-resize-handle" onMouseDown={(event) => errorColumns.startResize(3, event)} /></div></th>
-                <th><div className="th-content"><span>次数</span><span className="col-resize-handle" onMouseDown={(event) => errorColumns.startResize(4, event)} /></div></th>
-                <th><div className="th-content"><span>操作</span></div></th>
-              </tr>
-            </thead>
-            <tbody>
-              {errors.map((row, index) => (
-                <tr key={`${row.service}-${row.time}-${index}`}>
-                  <td title={row.latestTime || row.time}>{row.latestTime || row.time || "-"}</td>
-                  <td><span className={`tag ${String(row.level).toUpperCase() === "ERROR" ? "red" : "orange"}`}>{row.level || "-"}</span></td>
-                  <td>{row.service || "-"}</td>
-                  <td className="table-subtext" title={row.summary}>{row.summary || "-"}</td>
-                  <td>{row.count ?? 1}</td>
-                  <td><button className="btn light" onClick={() => openErrorDetail(row, index)}>查看</button></td>
-                </tr>
+        <h2>系统监控</h2>
+        <div className="tabs">
+          <button className={`tab ${activeTab === "error" ? "active" : ""}`} onClick={() => setActiveTab("error")}>错误日志</button>
+          <button className={`tab ${activeTab === "server" ? "active" : ""}`} onClick={() => setActiveTab("server")}>服务器监控</button>
+          <button className={`tab ${activeTab === "process" ? "active" : ""}`} onClick={() => setActiveTab("process")}>进程监控</button>
+        </div>
+
+        {activeTab === "error" ? (
+          <>
+            <p className="desc">仅展示最近 2 天的错误与告警信息。</p>
+            <div className="table">
+              <table className="resizable-table">
+                <colgroup>{Array.from({ length: 6 }).map((_, index) => <col key={index} style={errorColumns.colStyle(index)} />)}</colgroup>
+                <thead>
+                  <tr>
+                    <th><div className="th-content"><span>时间</span><span className="col-resize-handle" onMouseDown={(event) => errorColumns.startResize(0, event)} /></div></th>
+                    <th><div className="th-content"><span>级别</span><span className="col-resize-handle" onMouseDown={(event) => errorColumns.startResize(1, event)} /></div></th>
+                    <th><div className="th-content"><span>服务</span><span className="col-resize-handle" onMouseDown={(event) => errorColumns.startResize(2, event)} /></div></th>
+                    <th><div className="th-content"><span>摘要</span><span className="col-resize-handle" onMouseDown={(event) => errorColumns.startResize(3, event)} /></div></th>
+                    <th><div className="th-content"><span>次数</span><span className="col-resize-handle" onMouseDown={(event) => errorColumns.startResize(4, event)} /></div></th>
+                    <th><div className="th-content"><span>操作</span></div></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {errors.map((row, index) => (
+                    <tr key={`${row.service}-${row.time}-${index}`}>
+                      <td title={row.latestTime || row.time}>{row.latestTime || row.time || "-"}</td>
+                      <td><span className={`tag ${String(row.level).toUpperCase() === "ERROR" ? "red" : "orange"}`}>{row.level || "-"}</span></td>
+                      <td>{row.service || "-"}</td>
+                      <td className="table-subtext" title={row.summary}>{row.summary || "-"}</td>
+                      <td>{row.count ?? 1}</td>
+                      <td><button className="btn light" onClick={() => openErrorDetail(row, index)}>查看</button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="pagination">
+              <button className="btn light" disabled={currentPage <= 1} onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}>上一页</button>
+              <span className="pagination-text">第 {currentPage} / {Math.max(pageCount, 1)} 页，共 {total} 条</span>
+              <button className="btn light" disabled={pageCount > 0 ? currentPage >= pageCount : errors.length < pageSize} onClick={() => setCurrentPage((page) => page + 1)}>下一页</button>
+            </div>
+          </>
+        ) : null}
+
+        {activeTab === "server" ? (
+          <div className="monitor-panel">
+            <div className="grid monitor-card-grid">
+              <div className="metric">
+                <div className="label">当前 CPU</div>
+                <div className="num">{formatPercent(serverSnapshot?.cpuUsagePct)}</div>
+                <div className="hint">{serverSnapshot?.serverTime || "-"}</div>
+              </div>
+              <div className="metric">
+                <div className="label">当前内存</div>
+                <div className="num">{formatPercent(serverSnapshot?.memoryUsagePct)}</div>
+                <div className="hint">{`${formatBytes(serverSnapshot?.memoryUsedBytes)} / ${formatBytes(serverSnapshot?.memoryTotalBytes)}`}</div>
+              </div>
+            </div>
+            <div className="monitor-chart-grid">
+              <LineTrendChart title="最近 10 天 CPU 使用率" points={toServerPoints(serverHistory, "cpuUsagePct")} />
+              <LineTrendChart title="最近 10 天内存使用率" points={toServerPoints(serverHistory, "memoryUsagePct")} color="#16a34a" />
+            </div>
+          </div>
+        ) : null}
+
+        {activeTab === "process" ? (
+          <div className="monitor-panel">
+            <div className="table">
+              <table className="resizable-table">
+                <colgroup>{Array.from({ length: 8 }).map((_, index) => <col key={index} style={processColumns.colStyle(index)} />)}</colgroup>
+                <thead>
+                  <tr>
+                    <th><div className="th-content"><span>服务</span><span className="col-resize-handle" onMouseDown={(event) => processColumns.startResize(0, event)} /></div></th>
+                    <th><div className="th-content"><span>状态</span><span className="col-resize-handle" onMouseDown={(event) => processColumns.startResize(1, event)} /></div></th>
+                    <th><div className="th-content"><span>PID</span><span className="col-resize-handle" onMouseDown={(event) => processColumns.startResize(2, event)} /></div></th>
+                    <th><div className="th-content"><span>启动时间</span><span className="col-resize-handle" onMouseDown={(event) => processColumns.startResize(3, event)} /></div></th>
+                    <th><div className="th-content"><span>运行时长</span><span className="col-resize-handle" onMouseDown={(event) => processColumns.startResize(4, event)} /></div></th>
+                    <th><div className="th-content"><span>重启次数</span><span className="col-resize-handle" onMouseDown={(event) => processColumns.startResize(5, event)} /></div></th>
+                    <th><div className="th-content"><span>当前 CPU</span><span className="col-resize-handle" onMouseDown={(event) => processColumns.startResize(6, event)} /></div></th>
+                    <th><div className="th-content"><span>当前内存</span></div></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {processSnapshot.map((row: any) => {
+                    const normalized = normalizeStatus(String(row?.status ?? ""));
+                    const selected = String(row?.serviceName ?? "") === selectedService;
+                    return (
+                      <tr key={row?.serviceName} className={selected ? "monitor-selected-row" : ""} onClick={() => setSelectedService(String(row?.serviceName ?? ""))}>
+                        <td title={`容器状态：${row?.containerStatus || "-"}`}>{row?.serviceName || "-"}</td>
+                        <td><span className={`tag ${normalized.cls}`} title={`容器状态：${row?.containerStatus || "-"}`}>{normalized.text}</span></td>
+                        <td>{row?.pid || "-"}</td>
+                        <td>{row?.startTime || "-"}</td>
+                        <td>{formatUptime(row?.uptimeSeconds)}</td>
+                        <td>{row?.restartCount ?? 0}</td>
+                        <td>{formatPercent(row?.cpuUsagePct)}</td>
+                        <td>{formatBytes(row?.memoryUsedBytes)} / {formatPercent(row?.memoryUsagePct)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <div className="quick">
+              {processSnapshot.map((row: any) => (
+                <button
+                  key={row?.serviceName}
+                  className={`tab ${selectedService === row?.serviceName ? "active" : ""}`}
+                  onClick={() => setSelectedService(String(row?.serviceName ?? ""))}
+                >
+                  {row?.serviceName || "-"}
+                </button>
               ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="pagination">
-          <button className="btn light" disabled={currentPage <= 1} onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}>上一页</button>
-          <span className="pagination-text">第 {currentPage} / {Math.max(pageCount, 1)} 页，共 {total} 条</span>
-          <button className="btn light" disabled={pageCount > 0 ? currentPage >= pageCount : errors.length < pageSize} onClick={() => setCurrentPage((page) => page + 1)}>下一页</button>
-        </div>
+            </div>
+            <div className="monitor-chart-grid">
+              <LineTrendChart title={`${selectedService} 最近 10 天 CPU 使用率`} points={toServerPoints(processHistorySeries, "cpuUsagePct")} />
+              <LineTrendChart title={`${selectedService} 最近 10 天内存使用率`} points={toServerPoints(processHistorySeries, "memoryUsagePct")} color="#f59e0b" />
+            </div>
+          </div>
+        ) : null}
       </div>
 
       <WorkbenchModal open={Boolean(detailTitle)} title={detailTitle} width="large" onClose={closeModal}>

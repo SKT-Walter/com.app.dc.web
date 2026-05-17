@@ -31,6 +31,10 @@ export const workbenchMethods = {
   systemErrorList: { serverName: "BatchSvr", method: "dc.batch.workbench.system.error.list.query" },
   systemErrorDetail: { serverName: "BatchSvr", method: "dc.batch.workbench.system.error.detail.query" },
   systemErrorFile: { serverName: "BatchSvr", method: "dc.batch.workbench.system.error.file.query" },
+  systemServerMonitorSnapshot: { serverName: "BatchSvr", method: "dc.batch.workbench.system.server.monitor.snapshot.query" },
+  systemServerMonitorHistory: { serverName: "BatchSvr", method: "dc.batch.workbench.system.server.monitor.history.query" },
+  systemProcessMonitorSnapshot: { serverName: "BatchSvr", method: "dc.batch.workbench.system.process.monitor.snapshot.query" },
+  systemProcessMonitorHistory: { serverName: "BatchSvr", method: "dc.batch.workbench.system.process.monitor.history.query" },
 
   quantDailyReviewQuantIds: { serverName: "QuantSvr", method: "dc.quant.daily.review.quantid.list" },
   quantDailyReviewQuery: { serverName: "QuantSvr", method: "dc.quant.daily.review.query" },
@@ -152,6 +156,22 @@ export async function fetchSystemErrorDetail(content: Record<string, unknown>) {
 
 export async function fetchSystemErrorFile(content: Record<string, unknown>) {
   return unwrap<any>(await postWorkbench("systemErrorFile", content));
+}
+
+export async function fetchSystemServerMonitorSnapshot(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("systemServerMonitorSnapshot", content));
+}
+
+export async function fetchSystemServerMonitorHistory(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("systemServerMonitorHistory", content));
+}
+
+export async function fetchSystemProcessMonitorSnapshot(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("systemProcessMonitorSnapshot", content));
+}
+
+export async function fetchSystemProcessMonitorHistory(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("systemProcessMonitorHistory", content));
 }
 
 export async function fetchQuantDailyReviewQuantIds(content: Record<string, unknown>) {
