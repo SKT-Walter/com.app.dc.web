@@ -88,6 +88,9 @@ function humanScene(value: string) {
   if (scene === "trend") return "趋势";
   if (scene === "range") return "震荡";
   if (scene === "channel") return "通道";
+  if (scene === "breakout") return "突破";
+  if (scene === "reversal") return "反转";
+  if (scene === "no_trade") return "暂不交易";
   return value;
 }
 
@@ -257,10 +260,6 @@ export function WorkbenchGeneratePage() {
       openNotice("提示", "当前没有可用的交易品种。");
       return;
     }
-    if (!scene) {
-      openNotice("提示", "请先选择策略场景。");
-      return;
-    }
     try {
       await createGeneration({
         sourceType: "MANUAL",
@@ -380,6 +379,8 @@ export function WorkbenchGeneratePage() {
               <option value="trend">趋势</option>
               <option value="range">震荡</option>
               <option value="channel">通道</option>
+              <option value="breakout">突破</option>
+              <option value="reversal">反转</option>
             </select>
           </div>
           <div className="field">

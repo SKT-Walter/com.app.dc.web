@@ -23,6 +23,7 @@ type BacktestTaskRow = {
   statusDetail: string;
   resultCount: string;
   runningProgress: string;
+  runningProgressDetail: string;
 };
 
 type PublishRecordRow = {
@@ -71,6 +72,44 @@ function formatElapsed(value?: unknown) {
   return `${hours}小时${minutes}分钟`;
 }
 
+function parseDisplayTime(value?: string) {
+  const text = String(value ?? "").trim();
+  if (!text) return 0;
+  const normalized = text.replace(" ", "T");
+  const time = Date.parse(normalized);
+  return Number.isFinite(time) ? time : 0;
+}
+
+function isFinishedStatus(code?: string) {
+  const upper = String(code ?? "").toUpperCase();
+  return upper.includes("SUCCESS") || upper.includes("FAIL");
+}
+
+function resolveElapsedText(
+  elapsedMs: unknown,
+  createTime?: string,
+  updateTime?: string,
+  statusCode?: string,
+  serverTime?: string,
+) {
+  const finishedElapsed = formatElapsed(elapsedMs);
+  if (finishedElapsed !== "-") {
+    return finishedElapsed;
+  }
+  if (isFinishedStatus(statusCode)) {
+    return "-";
+  }
+  const startedAt = parseDisplayTime(updateTime) || parseDisplayTime(createTime);
+  if (!startedAt) {
+    return "-";
+  }
+  const now = parseDisplayTime(serverTime) || Date.now();
+  if (now <= startedAt) {
+    return "1分钟";
+  }
+  return formatElapsed(now - startedAt);
+}
+
 function statusClass(code: string) {
   const upper = String(code || "").toUpperCase();
   if (upper.includes("FAIL")) return "red";
@@ -83,38 +122,63 @@ function canShowTaskReport(row: BacktestTaskRow) {
   return String(row.statusCode || "").toUpperCase().includes("SUCCESS");
 }
 
-function formatRunningProgress(progress?: Record<string, any>) {
-  if (!progress || typeof progress !== "object") return "-";
-  const parts: string[] = [];
+function buildRunningProgress(progress?: Record<string, any>) {
+  if (!progress || typeof progress !== "object") {
+    return { display: "-", detail: "-" };
+  }
   const phase = String(progress.phase ?? "").trim().toUpperCase();
   const completed = Number(progress.completedTrialCount ?? 0);
   const planned = Number(progress.plannedTrialCount ?? 0);
   const currentTrial = Number(progress.currentTrialNo ?? 0);
   const coarse = Number(progress.coarseCandidateCount ?? 0);
   const fine = Number(progress.fineCandidateCount ?? 0);
-  if (phase) parts.push(`阶段 ${phase === "FINE" ? "细筛" : "粗筛"}`);
-  if (coarse > 0 || fine > 0) parts.push(`参数组合 ${coarse}${fine > 0 ? ` + ${fine}` : ""}`);
-  if (planned > 0) parts.push(`进度 ${Math.max(0, completed)} / ${planned}`);
-  if (currentTrial > 0) parts.push(`当前试算 ${currentTrial}`);
-  return parts.length > 0 ? parts.join("，") : "-";
+  const trialBudget = Number(progress.trialBudget ?? 0);
+
+  const detailParts: string[] = [];
+  if (phase) detailParts.push(`阶段 ${phase === "FINE" ? "细筛" : "粗筛"}`);
+  if (coarse > 0 || fine > 0) detailParts.push(`参数组合 ${coarse}${fine > 0 ? ` + ${fine}` : ""}`);
+  if (planned > 0) detailParts.push(`进度 ${Math.max(0, completed)} / ${planned}`);
+  if (currentTrial > 0) detailParts.push(`当前试算 ${currentTrial}`);
+  if (trialBudget > 0) detailParts.push(`试算预算 ${trialBudget}`);
+
+  let percent = 0;
+  if (planned > 0) {
+    percent = Math.floor((Math.max(0, completed) * 100) / planned);
+  } else if (trialBudget > 0) {
+    percent = Math.floor((Math.max(0, currentTrial) * 100) / trialBudget);
+  }
+  if (percent > 100) percent = 100;
+
+  return {
+    display: detailParts.length > 0 ? `${percent}%` : "-",
+    detail: detailParts.length > 0 ? detailParts.join("，") : "-",
+  };
 }
 
-function normalizeTaskRow(item: any): BacktestTaskRow {
+function normalizeTaskRow(item: any, serverTime?: string): BacktestTaskRow {
   const payloadSummary = item?.payloadSummary ?? {};
+  const runningProgress = buildRunningProgress(payloadSummary?.runningProgress);
   return {
     time: String(item.updateTime ?? item.createTime ?? item.task?.updateTime ?? ""),
     taskId: String(item.backtestTaskId ?? item.taskId ?? ""),
     strategyName: String(item.strategyName ?? ""),
     strategyDescription: String(item.strategyDescription ?? item.candidate?.description ?? ""),
     strategyVersion: String(item.strategyVersion ?? ""),
-    symbol: String(payloadSummary?.symbol ?? payloadSummary?.symbols ?? ""),
+    symbol: String(payloadSummary?.symbol || payloadSummary?.symbols || ""),
     text: String(payloadSummary?.text ?? ""),
-    elapsed: formatElapsed(item.elapsedMs),
+    elapsed: resolveElapsedText(
+      item.elapsedMs,
+      item.createTime ?? item.task?.createTime,
+      item.updateTime ?? item.task?.updateTime,
+      item.statusCode ?? item.status,
+      serverTime,
+    ),
     status: String(item.status ?? ""),
     statusCode: String(item.statusCode ?? item.status ?? ""),
     statusDetail: String(item.statusDetail ?? ""),
     resultCount: String(item.report?.resultCount ?? item.summary?.resultCount ?? "-"),
-    runningProgress: formatRunningProgress(payloadSummary?.runningProgress),
+    runningProgress: runningProgress.display,
+    runningProgressDetail: runningProgress.detail,
   };
 }
 
@@ -225,7 +289,7 @@ export function WorkbenchBacktestPage() {
         .then((data) => {
           if (cancelled) return;
           const items = Array.isArray(data?.items) ? data.items : [];
-          setTasks(sortByTimeDesc(items.map(normalizeTaskRow)));
+          setTasks(sortByTimeDesc(items.map((item: any) => normalizeTaskRow(item, String(data?.serverTime ?? "")))));
           setTaskPagination((current) => ({
             ...current,
             total: Number(data?.total ?? items.length),
@@ -444,7 +508,7 @@ export function WorkbenchBacktestPage() {
                   <td title={row.status || row.statusCode}>
                     <span className={`tag ${statusClass(row.statusCode)}`}>{row.status || row.statusCode || "-"}</span>
                   </td>
-                  <td title={row.runningProgress}>{row.runningProgress}</td>
+                  <td title={row.runningProgressDetail}>{row.runningProgress}</td>
                   <td className="table-subtext" title={row.statusDetail}>{row.statusDetail || "-"}</td>
                   <td>
                     {canShowTaskReport(row) ? (

@@ -228,6 +228,9 @@ function humanScene(value: string) {
   if (scene === "trend") return "趋势";
   if (scene === "range") return "震荡";
   if (scene === "channel") return "通道";
+  if (scene === "breakout") return "突破";
+  if (scene === "reversal") return "反转";
+  if (scene === "no_trade") return "暂不交易";
   return value;
 }
 
