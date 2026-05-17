@@ -424,7 +424,7 @@ function PaginationBar({
 
 export function WorkbenchLivePage() {
   const initialReportDate = localDateText();
-  const strategyColumns = useResizableColumns([180, 90, 160, 100, 100, 100, 320, 300, 180, 180, 110, 96], 90);
+  const strategyColumns = useResizableColumns([180, 260, 90, 160, 100, 100, 100, 320, 300, 180, 180, 110, 96], 90);
   const signalColumns = useResizableColumns([170, 120, 80, 90, 90, 90, 100, 160, 100, 100, 100, 100, 220], 90);
   const orderColumns = useResizableColumns([170, 170, 120, 120, 150, 90, 110, 110, 110, 160, 100, 100, 170, 170, 100, 100, 100, 100, 100, 100, 100, 220], 90);
   const tradeColumns = useResizableColumns([170, 170, 120, 120, 150, 90, 110, 110, 160, 100, 100, 170, 170, 170, 100, 100, 100, 110], 90);
@@ -941,17 +941,17 @@ export function WorkbenchLivePage() {
             <div className="table">
               <table className="resizable-table">
                 <colgroup>
-                  {Array.from({ length: 12 }).map((_, index) => (
+                  {Array.from({ length: 13 }).map((_, index) => (
                     <col key={index} style={strategyColumns.colStyle(index)} />
                   ))}
                 </colgroup>
                 <thead>
                   <tr>
-                    {["策略名称", "版本", "交易品种", "频率", "场景", "状态", "今日表现", "最近信号", "上线时间", "下线时间", "来源", "操作"].map((title, index) => (
+                    {["策略名称", "策略描述", "版本", "交易品种", "频率", "场景", "状态", "今日表现", "最近信号", "上线时间", "下线时间", "来源", "操作"].map((title, index) => (
                       <th key={title}>
                         <div className="th-content">
                           <span>{title}</span>
-                          {index < 11 ? <span className="col-resize-handle" onMouseDown={(event) => strategyColumns.startResize(index, event)} /> : null}
+                          {index < 12 ? <span className="col-resize-handle" onMouseDown={(event) => strategyColumns.startResize(index, event)} /> : null}
                         </div>
                       </th>
                     ))}
@@ -965,6 +965,7 @@ export function WorkbenchLivePage() {
                       return (
                         <tr key={row.id}>
                           <td title={row.description || row.strategyName}>{row.strategyName}</td>
+                          <td title={row.description || "-"}>{row.description || "-"}</td>
                           <td title={row.strategyVersion}>{row.strategyVersion}</td>
                           <td title={row.symbolScope}>{row.symbolScope}</td>
                           <td title={row.textScope}>{row.textScope}</td>
@@ -989,7 +990,7 @@ export function WorkbenchLivePage() {
                     })
                   ) : (
                     <tr>
-                      <td colSpan={12}>当前还没有可展示的实盘策略。</td>
+                      <td colSpan={13}>当前还没有可展示的实盘策略。</td>
                     </tr>
                   )}
                 </tbody>
@@ -1222,3 +1223,4 @@ export function WorkbenchLivePage() {
     </section>
   );
 }
+

@@ -1,5 +1,6 @@
 ﻿import { useEffect, useMemo, useState } from "react";
 import { WorkbenchModal } from "../../components/WorkbenchModal";
+import { useResizableColumns } from "../../lib/useResizableColumns";
 import { fetchSubscribedSymbols, fetchSystemErrorDetail, fetchSystemErrorList, fetchSystemOverview } from "../../lib/workbenchApi";
 
 type ErrorRow = {
@@ -119,6 +120,8 @@ function buildModuleRows(data: any) {
 }
 
 export function WorkbenchSystemPage() {
+  const moduleColumns = useResizableColumns([160, 120, 520], 90);
+  const errorColumns = useResizableColumns([170, 100, 120, 520, 90, 100], 90);
   const [overview, setOverview] = useState<any>(null);
   const [errors, setErrors] = useState<ErrorRow[]>([]);
   const [currentPage, setCurrentPage] = useState(1);
@@ -301,17 +304,13 @@ export function WorkbenchSystemPage() {
         <h2>系统运行情况</h2>
         {message ? <p className="desc">{message}</p> : null}
         <div className="table">
-          <table>
-            <colgroup>
-              <col className="col-m" />
-              <col className="col-s" />
-              <col className="col-xl" />
-            </colgroup>
+          <table className="resizable-table">
+            <colgroup>{Array.from({ length: 3 }).map((_, index) => <col key={index} style={moduleColumns.colStyle(index)} />)}</colgroup>
             <thead>
               <tr>
-                <th>模块</th>
-                <th>状态</th>
-                <th>说明</th>
+                <th><div className="th-content"><span>模块</span><span className="col-resize-handle" onMouseDown={(event) => moduleColumns.startResize(0, event)} /></div></th>
+                <th><div className="th-content"><span>状态</span><span className="col-resize-handle" onMouseDown={(event) => moduleColumns.startResize(1, event)} /></div></th>
+                <th><div className="th-content"><span>说明</span></div></th>
               </tr>
             </thead>
             <tbody>
@@ -334,23 +333,16 @@ export function WorkbenchSystemPage() {
         <h2>错误日志</h2>
         <p className="desc">仅展示最近 2 天的错误与告警信息。</p>
         <div className="table">
-          <table>
-            <colgroup>
-              <col className="col-m" />
-              <col className="col-s" />
-              <col className="col-s" />
-              <col className="col-xl" />
-              <col className="col-xs" />
-              <col className="col-xs" />
-            </colgroup>
+          <table className="resizable-table">
+            <colgroup>{Array.from({ length: 6 }).map((_, index) => <col key={index} style={errorColumns.colStyle(index)} />)}</colgroup>
             <thead>
               <tr>
-                <th>时间</th>
-                <th>级别</th>
-                <th>服务</th>
-                <th>摘要</th>
-                <th>次数</th>
-                <th>操作</th>
+                <th><div className="th-content"><span>时间</span><span className="col-resize-handle" onMouseDown={(event) => errorColumns.startResize(0, event)} /></div></th>
+                <th><div className="th-content"><span>级别</span><span className="col-resize-handle" onMouseDown={(event) => errorColumns.startResize(1, event)} /></div></th>
+                <th><div className="th-content"><span>服务</span><span className="col-resize-handle" onMouseDown={(event) => errorColumns.startResize(2, event)} /></div></th>
+                <th><div className="th-content"><span>摘要</span><span className="col-resize-handle" onMouseDown={(event) => errorColumns.startResize(3, event)} /></div></th>
+                <th><div className="th-content"><span>次数</span><span className="col-resize-handle" onMouseDown={(event) => errorColumns.startResize(4, event)} /></div></th>
+                <th><div className="th-content"><span>操作</span></div></th>
               </tr>
             </thead>
             <tbody>

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { WorkbenchModal } from "../../components/WorkbenchModal";
+import { useResizableColumns } from "../../lib/useResizableColumns";
 import {
   fetchQuantDailyReview,
   fetchQuantDailyReviewList,
@@ -41,11 +42,12 @@ function readHtmlPayload(data: any): { html: string; path: string } {
 }
 
 export function WorkbenchReviewPage() {
+  const reviewColumns = useResizableColumns([120, 170, 260, 170, 120, 110, 150], 90);
   const [dailyRows, setDailyRows] = useState<QuantReviewRow[]>([]);
   const [cards, setCards] = useState<ReportCard[]>([
     {
       title: "最近 10 天日末复盘报告",
-      desc: "这里展示最近 10 天可查看的日末复盘报告，点击查看时再加载 HTML 页面。",
+      desc: "列表先展示摘要信息，点击查看或下载时再读取完整 HTML 报告。",
       values: [],
     },
     {
@@ -59,7 +61,7 @@ export function WorkbenchReviewPage() {
       values: [],
     },
   ]);
-  const [message, setMessage] = useState("复盘页只先加载摘要信息，查看或下载时再请求对应的 HTML 报告。");
+  const [message, setMessage] = useState("复盘页会先加载摘要信息，查看或下载时再请求对应的 HTML 报告。");
   const [viewerTitle, setViewerTitle] = useState("");
   const [viewerHtml, setViewerHtml] = useState("");
   const [viewerLoading, setViewerLoading] = useState(false);
@@ -74,7 +76,7 @@ export function WorkbenchReviewPage() {
         const rows: QuantReviewRow[] = items.map((item: any) => ({
           tradeDate: String(item.tradeDate ?? "-"),
           quantId: String(item.quantId ?? "-"),
-          strategySummary: String(item.strategySummary ?? "- / -"),
+          strategySummary: String(item.strategySummary ?? "-"),
           generatedAt: String(item.generatedAt ?? "-"),
           realizedPnl: String(item.realizedPnl ?? "-"),
           tradeCount: String(item.tradeCount ?? "-"),
@@ -85,7 +87,7 @@ export function WorkbenchReviewPage() {
           setCards([
             {
               title: "最近 10 天日末复盘报告",
-              desc: "列表先显示摘要信息，点击查看或下载时再读取完整 HTML 报告。",
+              desc: "列表先展示摘要信息，点击查看或下载时再读取完整 HTML 报告。",
               values: [
                 `报告数量：${rows.length}`,
                 rows[0]?.generatedAt ? `最近生成：${rows[0].generatedAt}` : "最近生成：-",
@@ -258,21 +260,13 @@ export function WorkbenchReviewPage() {
                 </>
               ) : index === 1 ? (
                 <>
-                  <button className="btn primary" onClick={openYesterday}>
-                    查看
-                  </button>
-                  <button className="btn light" onClick={downloadYesterday}>
-                    下载
-                  </button>
+                  <button className="btn primary" onClick={openYesterday}>查看</button>
+                  <button className="btn light" onClick={downloadYesterday}>下载</button>
                 </>
               ) : (
                 <>
-                  <button className="btn primary" onClick={openRuntime}>
-                    查看
-                  </button>
-                  <button className="btn light" onClick={downloadRuntime}>
-                    下载
-                  </button>
+                  <button className="btn primary" onClick={openRuntime}>查看</button>
+                  <button className="btn light" onClick={downloadRuntime}>下载</button>
                 </>
               )}
             </div>
@@ -280,63 +274,65 @@ export function WorkbenchReviewPage() {
         ))}
       </div>
 
-      <div className="grid review-summary-grid">
+      <div className="grid">
         <div className="metric">
-          <div className="label">最近 10 天报告数</div>
+          <div className="label">复盘报告数</div>
           <div className="num">{summary.reportCount}</div>
-          <div className="hint">按最近 10 天可查看的复盘报告统计</div>
         </div>
         <div className="metric">
-          <div className="label">已实现盈亏合计</div>
+          <div className="label">累计实现盈亏</div>
           <div className="num">{summary.pnlTotal}</div>
-          <div className="hint">按最近 10 天复盘结果汇总</div>
         </div>
         <div className="metric">
-          <div className="label">成交笔数合计</div>
+          <div className="label">累计成交笔数</div>
           <div className="num">{summary.tradeTotal}</div>
-          <div className="hint">按最近 10 天复盘结果汇总</div>
         </div>
       </div>
 
       <div className="card">
         <h2>最近 10 天日末复盘报告</h2>
-        <p className="desc">{message}</p>
         <div className="table">
-          <table>
+          <table className="resizable-table">
+            <colgroup>
+              {Array.from({ length: 7 }).map((_, index) => (
+                <col key={index} style={reviewColumns.colStyle(index)} />
+              ))}
+            </colgroup>
             <thead>
               <tr>
-                <th>日期</th>
-                <th>QuantId</th>
-                <th>策略 / 周期</th>
-                <th>生成时间</th>
-                <th>已实现盈亏</th>
-                <th>成交笔数</th>
-                <th>操作</th>
+                {["日期", "QuantId", "策略摘要", "生成时间", "实现盈亏", "成交笔数", "操作"].map((title, index, all) => (
+                  <th key={title}>
+                    <div className="th-content">
+                      <span>{title}</span>
+                      {index < all.length - 1 ? (
+                        <span className="col-resize-handle" onMouseDown={(event) => reviewColumns.startResize(index, event)} />
+                      ) : null}
+                    </div>
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
               {dailyRows.length > 0 ? (
                 dailyRows.map((row) => (
-                  <tr key={`${row.tradeDate}-${row.quantId}-${row.generatedAt}`}>
+                  <tr key={`${row.tradeDate}-${row.quantId}`}>
                     <td>{row.tradeDate}</td>
-                    <td className="mono">{row.quantId}</td>
-                    <td>{row.strategySummary}</td>
+                    <td>{row.quantId}</td>
+                    <td title={row.strategySummary}>{row.strategySummary}</td>
                     <td>{row.generatedAt}</td>
                     <td>{row.realizedPnl}</td>
                     <td>{row.tradeCount}</td>
-                    <td className="report-actions-inline">
-                      <button className="btn primary" onClick={() => openDailyReview(row)}>
-                        查看
-                      </button>
-                      <button className="btn light" onClick={() => downloadDailyReview(row)}>
-                        下载
-                      </button>
+                    <td>
+                      <div className="row-actions">
+                        <button className="btn light" onClick={() => openDailyReview(row)}>查看</button>
+                        <button className="btn light" onClick={() => downloadDailyReview(row)}>下载</button>
+                      </div>
                     </td>
                   </tr>
                 ))
               ) : (
                 <tr>
-                  <td colSpan={7}>最近 10 天还没有可展示的复盘报告</td>
+                  <td colSpan={7}>最近 10 天暂无可展示的复盘报告。</td>
                 </tr>
               )}
             </tbody>
@@ -346,11 +342,15 @@ export function WorkbenchReviewPage() {
 
       <WorkbenchModal open={Boolean(viewerTitle)} title={viewerTitle} width="xlarge" onClose={closeModal}>
         {viewerLoading ? (
-          <div className="reason">正在加载报告...</div>
+          <div className="reason">内容加载中...</div>
         ) : viewerHtml ? (
-          <iframe title={viewerTitle} className="report-frame" srcDoc={viewerHtml} />
+          <iframe
+            title={viewerTitle}
+            srcDoc={viewerHtml}
+            style={{ width: "100%", minHeight: "72vh", border: 0, borderRadius: 12, background: "#fff" }}
+          />
         ) : (
-          <div className="reason">当前没有可展示的报告内容。</div>
+          <div className="reason">{message}</div>
         )}
       </WorkbenchModal>
     </section>

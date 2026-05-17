@@ -21,9 +21,8 @@ type BacktestTaskRow = {
   status: string;
   statusCode: string;
   statusDetail: string;
-  totalPnl: string;
-  forwardScore: string;
   resultCount: string;
+  runningProgress: string;
 };
 
 type PublishRecordRow = {
@@ -35,7 +34,6 @@ type PublishRecordRow = {
   symbol: string;
   text: string;
   sourceTask: string;
-  status: string;
 };
 
 type PaginationState = {
@@ -62,41 +60,15 @@ function sortByTimeDesc<T extends { time?: string; publishTime?: string }>(items
   return [...items].sort((left, right) => parseTime(right.time || right.publishTime) - parseTime(left.time || left.publishTime));
 }
 
-function textOrDash(value?: unknown) {
-  const text = String(value ?? "").trim();
-  return text || "-";
-}
-
-function formatCompactNumber(value?: unknown) {
-  const num = Number(value ?? 0);
-  if (!Number.isFinite(num)) return "-";
-  if (Number.isInteger(num)) return String(num);
-  return num.toFixed(6).replace(/\.?0+$/, "");
-}
-
 function formatElapsed(value?: unknown) {
   const ms = Number(value ?? 0);
   if (!Number.isFinite(ms) || ms <= 0) return "-";
   const totalMinutes = Math.max(1, Math.round(ms / 60000));
   const hours = Math.floor(totalMinutes / 60);
   const minutes = totalMinutes % 60;
-  if (hours <= 0) {
-    return `${totalMinutes}分钟`;
-  }
-  if (minutes === 0) {
-    return `${hours}小时`;
-  }
+  if (hours <= 0) return `${totalMinutes}分钟`;
+  if (minutes === 0) return `${hours}小时`;
   return `${hours}小时${minutes}分钟`;
-}
-
-function downloadHtml(filename: string, html: string) {
-  const blob = new Blob([html], { type: "text/html;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  URL.revokeObjectURL(url);
 }
 
 function statusClass(code: string) {
@@ -111,22 +83,38 @@ function canShowTaskReport(row: BacktestTaskRow) {
   return String(row.statusCode || "").toUpperCase().includes("SUCCESS");
 }
 
+function formatRunningProgress(progress?: Record<string, any>) {
+  if (!progress || typeof progress !== "object") return "-";
+  const parts: string[] = [];
+  const phase = String(progress.phase ?? "").trim().toUpperCase();
+  const completed = Number(progress.completedTrialCount ?? 0);
+  const planned = Number(progress.plannedTrialCount ?? 0);
+  const currentTrial = Number(progress.currentTrialNo ?? 0);
+  const coarse = Number(progress.coarseCandidateCount ?? 0);
+  const fine = Number(progress.fineCandidateCount ?? 0);
+  if (phase) parts.push(`阶段 ${phase === "FINE" ? "细筛" : "粗筛"}`);
+  if (coarse > 0 || fine > 0) parts.push(`参数组合 ${coarse}${fine > 0 ? ` + ${fine}` : ""}`);
+  if (planned > 0) parts.push(`进度 ${Math.max(0, completed)} / ${planned}`);
+  if (currentTrial > 0) parts.push(`当前试算 ${currentTrial}`);
+  return parts.length > 0 ? parts.join("，") : "-";
+}
+
 function normalizeTaskRow(item: any): BacktestTaskRow {
+  const payloadSummary = item?.payloadSummary ?? {};
   return {
     time: String(item.updateTime ?? item.createTime ?? item.task?.updateTime ?? ""),
     taskId: String(item.backtestTaskId ?? item.taskId ?? ""),
     strategyName: String(item.strategyName ?? ""),
     strategyDescription: String(item.strategyDescription ?? item.candidate?.description ?? ""),
     strategyVersion: String(item.strategyVersion ?? ""),
-    symbol: String(item.payloadSummary?.symbol ?? item.payloadSummary?.symbols ?? ""),
-    text: String(item.payloadSummary?.text ?? ""),
+    symbol: String(payloadSummary?.symbol ?? payloadSummary?.symbols ?? ""),
+    text: String(payloadSummary?.text ?? ""),
     elapsed: formatElapsed(item.elapsedMs),
     status: String(item.status ?? ""),
     statusCode: String(item.statusCode ?? item.status ?? ""),
     statusDetail: String(item.statusDetail ?? ""),
-    totalPnl: formatCompactNumber(item.summary?.totalPnl ?? "-"),
-    forwardScore: formatCompactNumber(item.summary?.forwardScore ?? "-"),
     resultCount: String(item.report?.resultCount ?? item.summary?.resultCount ?? "-"),
+    runningProgress: formatRunningProgress(payloadSummary?.runningProgress),
   };
 }
 
@@ -140,8 +128,17 @@ function normalizePublishRecordRow(item: any): PublishRecordRow {
     symbol: String(item.summary?.symbol ?? "-"),
     text: String(item.summary?.text ?? "-"),
     sourceTask: String(item.summary?.sid ?? item.summary?.strategyVersion ?? "-"),
-    status: String(item.eventType ?? "发布成功"),
   };
+}
+
+function downloadHtml(filename: string, html: string) {
+  const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  URL.revokeObjectURL(url);
 }
 
 function PaginationBar({
@@ -170,9 +167,8 @@ function PaginationBar({
 }
 
 export function WorkbenchBacktestPage() {
-  const taskColumns = useResizableColumns([170, 230, 180, 110, 130, 100, 120, 120, 90, 320, 150], 90);
-  const publishColumns = useResizableColumns([170, 180, 110, 120, 90, 220, 150], 90);
-
+  const taskColumns = useResizableColumns([170, 220, 180, 240, 100, 120, 100, 120, 110, 240, 320, 150], 90);
+  const publishColumns = useResizableColumns([170, 180, 240, 100, 120, 120, 170, 150], 90);
   const [tasks, setTasks] = useState<BacktestTaskRow[]>([]);
   const [records, setRecords] = useState<PublishRecordRow[]>([]);
   const [taskSummary, setTaskSummary] = useState({ total: 0, success: 0, running: 0, suspended: 0, failed: 0 });
@@ -271,11 +267,9 @@ export function WorkbenchBacktestPage() {
     };
 
     loadData();
-
     const isTodayTaskQuery = taskQuery.start === today && taskQuery.end === today;
     const isTodayPublishQuery = publishQuery.start === today && publishQuery.end === today;
     const timer = isTodayTaskQuery || isTodayPublishQuery ? window.setInterval(loadData, 5000) : undefined;
-
     return () => {
       cancelled = true;
       if (timer) window.clearInterval(timer);
@@ -306,7 +300,7 @@ export function WorkbenchBacktestPage() {
   const metrics = useMemo(
     () => [
       { label: "回测任务总数", value: String(taskSummary.total), hint: "默认显示今天提交的回测任务" },
-      { label: "回测成功", value: String(taskSummary.success), hint: "可直接查看报告" },
+      { label: "回测成功", value: String(taskSummary.success), hint: "可以直接查看报告" },
       { label: "已挂起", value: String(taskSummary.suspended), hint: "等待重试等任务会显示在这里" },
       { label: "发布记录", value: String(records.length), hint: "当前查询范围内的发布记录" },
       { label: "运行中", value: String(taskSummary.running), hint: "等待任务处理完成" },
@@ -392,7 +386,7 @@ export function WorkbenchBacktestPage() {
 
   async function handleCreateBacktest() {
     try {
-      const data = await createBacktest({
+      await createBacktest({
         strategyName,
         strategyVersion,
         symbol,
@@ -400,7 +394,7 @@ export function WorkbenchBacktestPage() {
         beginDate,
         endDate,
       });
-      openNotice("回测任务已创建", `任务号：${data?.backtestTaskId || data?.taskId || "-"}`);
+      openNotice("回测任务已创建", "任务已提交，稍后会出现在回测任务记录里。");
       setTaskPagination((current) => ({ ...current, page: 1 }));
       setTaskQuery({ start: today, end: today });
       setTaskStartDate(today);
@@ -412,12 +406,12 @@ export function WorkbenchBacktestPage() {
   }
 
   function renderTaskTable(rows: BacktestTaskRow[], emptyText: string) {
-    const headers = ["时间", "回测任务", "策略名称", "版本", "品种", "频率", "回测耗时", "状态", "结果数", "说明", "操作"];
+    const headers = ["时间", "回测任务", "策略名称", "策略描述", "版本", "品种", "频率", "回测耗时", "状态", "运行进度", "说明", "操作"];
     return (
       <div className="table">
         <table className="resizable-table">
           <colgroup>
-            {Array.from({ length: 11 }).map((_, index) => (
+            {Array.from({ length: headers.length }).map((_, index) => (
               <col key={index} style={taskColumns.colStyle(index)} />
             ))}
           </colgroup>
@@ -442,6 +436,7 @@ export function WorkbenchBacktestPage() {
                   <td title={row.time}>{row.time || "-"}</td>
                   <td title={row.taskId}>{row.taskId || "-"}</td>
                   <td title={row.strategyDescription || row.strategyName}>{row.strategyName || "-"}</td>
+                  <td title={row.strategyDescription || "-"}>{row.strategyDescription || "-"}</td>
                   <td title={row.strategyVersion}>{row.strategyVersion || "-"}</td>
                   <td title={row.symbol}>{row.symbol || "-"}</td>
                   <td title={row.text}>{row.text || "-"}</td>
@@ -449,10 +444,8 @@ export function WorkbenchBacktestPage() {
                   <td title={row.status || row.statusCode}>
                     <span className={`tag ${statusClass(row.statusCode)}`}>{row.status || row.statusCode || "-"}</span>
                   </td>
-                  <td title={row.resultCount}>{row.resultCount}</td>
-                  <td className="table-subtext" title={row.statusDetail}>
-                    {row.statusDetail || "-"}
-                  </td>
+                  <td title={row.runningProgress}>{row.runningProgress}</td>
+                  <td className="table-subtext" title={row.statusDetail}>{row.statusDetail || "-"}</td>
                   <td>
                     {canShowTaskReport(row) ? (
                       <div className="row-actions">
@@ -469,7 +462,7 @@ export function WorkbenchBacktestPage() {
               ))
             ) : (
               <tr>
-                <td colSpan={11}>{emptyText}</td>
+                <td colSpan={headers.length}>{emptyText}</td>
               </tr>
             )}
           </tbody>
@@ -479,12 +472,12 @@ export function WorkbenchBacktestPage() {
   }
 
   function renderPublishTable(rows: PublishRecordRow[], emptyText: string) {
-    const headers = ["时间", "策略名称", "版本", "品种", "频率", "来源任务", "操作"];
+    const headers = ["时间", "策略名称", "策略描述", "版本", "品种", "频率", "来源任务", "操作"];
     return (
       <div className="table">
         <table className="resizable-table">
           <colgroup>
-            {Array.from({ length: 7 }).map((_, index) => (
+            {Array.from({ length: headers.length }).map((_, index) => (
               <col key={index} style={publishColumns.colStyle(index)} />
             ))}
           </colgroup>
@@ -508,6 +501,7 @@ export function WorkbenchBacktestPage() {
                 <tr key={row.publishId || `${row.strategyName}-${row.version}-${row.publishTime}`}>
                   <td title={row.publishTime}>{row.publishTime || "-"}</td>
                   <td title={row.strategyDescription || row.strategyName}>{row.strategyName || "-"}</td>
+                  <td title={row.strategyDescription || "-"}>{row.strategyDescription || "-"}</td>
                   <td title={row.version}>{row.version || "-"}</td>
                   <td title={row.symbol}>{row.symbol || "-"}</td>
                   <td title={row.text}>{row.text || "-"}</td>
@@ -526,7 +520,7 @@ export function WorkbenchBacktestPage() {
               ))
             ) : (
               <tr>
-                <td colSpan={7}>{emptyText}</td>
+                <td colSpan={headers.length}>{emptyText}</td>
               </tr>
             )}
           </tbody>
@@ -537,7 +531,7 @@ export function WorkbenchBacktestPage() {
 
   return (
     <section className="section active">
-      <div className="grid system-metrics-grid">
+      <div className="grid">
         {metrics.map((metric) => (
           <div key={metric.label} className="metric">
             <div className="label">{metric.label}</div>
@@ -549,66 +543,65 @@ export function WorkbenchBacktestPage() {
 
       <div className="card">
         <h2>回测条件</h2>
-        <div className="backtest-condition-grid">
-          <label className="field">
-            <span>开始日期</span>
-            <input type="date" value={beginDate} onChange={(event) => setBeginDate(event.target.value)} />
-          </label>
-          <label className="field">
-            <span>结束日期</span>
-            <input type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} />
-          </label>
-          <label className="field">
-            <span>频率</span>
-            <select value={text} onChange={(event) => setText(event.target.value)}>
-              <option value="15m">15m</option>
-              <option value="30m">30m</option>
-              <option value="1h">1h</option>
-              <option value="4h">4h</option>
-            </select>
-          </label>
-          <label className="field">
-            <span>交易品种</span>
-            <select value={symbol} onChange={(event) => setSymbol(event.target.value)}>
-              {symbols.map((item) => (
-                <option key={item} value={item}>
-                  {item}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-
         <div className="backtest-form">
-          <label className="field">
-            <span>策略名称</span>
+          <div className="backtest-condition-grid">
+            <div className="field">
+              <label>开始日期</label>
+              <input type="date" value={beginDate} onChange={(event) => setBeginDate(event.target.value)} />
+            </div>
+            <div className="field">
+              <label>结束日期</label>
+              <input type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} />
+            </div>
+            <div className="field">
+              <label>频率</label>
+              <select value={text} onChange={(event) => setText(event.target.value)}>
+                <option value="15m">15m</option>
+                <option value="30m">30m</option>
+                <option value="1h">1h</option>
+                <option value="1d">1d</option>
+              </select>
+            </div>
+            <div className="field">
+              <label>交易品种</label>
+              <select value={symbol} onChange={(event) => setSymbol(event.target.value)} disabled={symbols.length <= 0}>
+                {symbols.length > 0 ? (
+                  symbols.map((item) => (
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
+                  ))
+                ) : (
+                  <option value="">暂无可用品种</option>
+                )}
+              </select>
+            </div>
+          </div>
+          <div className="field">
+            <label>策略名称</label>
             <select
               value={selectedTaskId}
               onChange={(event) => {
-                const nextId = event.target.value;
-                setSelectedTaskId(nextId);
-                const selected = taskOptions.find((item) => item.value === nextId)?.row;
-                if (!selected) return;
-                setStrategyName(selected.strategyName || "");
-                setStrategyVersion(selected.strategyVersion || "");
-                if (selected.symbol && selected.symbol !== "-") setSymbol(selected.symbol);
-                if (selected.text && selected.text !== "-") setText(selected.text);
+                const value = event.target.value;
+                setSelectedTaskId(value);
+                const option = taskOptions.find((item) => item.value === value)?.row;
+                if (!option) return;
+                setStrategyName(option.strategyName || "");
+                setStrategyVersion(option.strategyVersion || "");
+                setSymbol(option.symbol || "");
+                setText(option.text || "15m");
               }}
             >
-              {taskOptions.length > 0 ? (
-                taskOptions.map((item) => (
-                  <option key={item.value} value={item.value}>
-                    {item.label}
-                  </option>
-                ))
-              ) : (
-                <option value="">今天还没有可选的回测任务</option>
-              )}
+              <option value="">今天还没有可选的回测任务</option>
+              {taskOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
             </select>
-          </label>
+          </div>
         </div>
-
-        <div className="actions backtest-actions">
+        <div className="backtest-actions">
           <button className="btn primary" onClick={handleCreateBacktest}>
             开始回测
           </button>
@@ -627,7 +620,7 @@ export function WorkbenchBacktestPage() {
 
         {recordTab === "task" ? (
           <>
-            <div className="form compact-form">
+            <div className="compact-form">
               <div className="field">
                 <label>开始日期</label>
                 <input type="date" value={taskStartDate} onChange={(event) => setTaskStartDate(event.target.value)} />
@@ -648,7 +641,7 @@ export function WorkbenchBacktestPage() {
                 </button>
               </div>
             </div>
-            {renderTaskTable(tasks, "所选日期范围内暂无回测任务")}
+            {renderTaskTable(tasks, "当前查询范围内还没有回测任务。")}
             <PaginationBar
               pagination={taskPagination}
               onPrev={() => setTaskPagination((current) => ({ ...current, page: Math.max(1, current.page - 1) }))}
@@ -662,7 +655,7 @@ export function WorkbenchBacktestPage() {
           </>
         ) : (
           <>
-            <div className="form compact-form">
+            <div className="compact-form">
               <div className="field">
                 <label>开始日期</label>
                 <input type="date" value={publishStartDate} onChange={(event) => setPublishStartDate(event.target.value)} />
@@ -683,7 +676,7 @@ export function WorkbenchBacktestPage() {
                 </button>
               </div>
             </div>
-            {renderPublishTable(records, "所选日期范围内暂无发布记录")}
+            {renderPublishTable(records, "当前查询范围内还没有发布记录。")}
             <PaginationBar
               pagination={publishPagination}
               onPrev={() => setPublishPagination((current) => ({ ...current, page: Math.max(1, current.page - 1) }))}
@@ -700,16 +693,20 @@ export function WorkbenchBacktestPage() {
 
       <WorkbenchModal open={Boolean(reportTitle)} title={reportTitle} width="xlarge" onClose={closeReport}>
         {reportLoading ? (
-          <div className="report-loading">正在加载报告...</div>
+          <div className="reason">内容加载中...</div>
         ) : reportHtml ? (
-          <iframe title={reportTitle} className="report-frame" srcDoc={reportHtml} />
+          <iframe
+            title={reportTitle}
+            srcDoc={reportHtml}
+            style={{ width: "100%", minHeight: "72vh", border: 0, borderRadius: 12, background: "#fff" }}
+          />
         ) : (
-          <div className="report-empty">当前还没有可展示的报告。</div>
+          <div className="reason">暂无可展示内容。</div>
         )}
       </WorkbenchModal>
 
       <WorkbenchModal open={Boolean(noticeTitle)} title={noticeTitle} width="medium" onClose={closeNotice}>
-        <pre className="code-block">{noticeContent}</pre>
+        <div className="reason" style={{ marginTop: 0 }}>{noticeContent}</div>
       </WorkbenchModal>
     </section>
   );

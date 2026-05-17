@@ -1,5 +1,6 @@
 ﻿import { useEffect, useMemo, useState } from "react";
 import { WorkbenchModal } from "../../components/WorkbenchModal";
+import { useResizableColumns } from "../../lib/useResizableColumns";
 import {
   createGeneration,
   fetchGenerationDetail,
@@ -53,6 +54,17 @@ function statusClass(status: string) {
   return "green";
 }
 
+function formatDuration(value?: unknown) {
+  const ms = Number(value ?? 0);
+  if (!Number.isFinite(ms) || ms <= 0) return "-";
+  const totalMinutes = Math.max(1, Math.round(ms / 60000));
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  if (hours <= 0) return `${totalMinutes}分钟`;
+  if (minutes === 0) return `${hours}小时`;
+  return `${hours}小时${minutes}分钟`;
+}
+
 function normalizeRow(item: any): GenerationRow {
   return {
     taskId: String(item.taskId ?? ""),
@@ -63,7 +75,7 @@ function normalizeRow(item: any): GenerationRow {
     text: String(item.text ?? ""),
     symbol: String(item.symbol ?? ""),
     provider: String(item.provider ?? ""),
-    duration: item.durationMs ? `${item.durationMs}ms` : "-",
+    duration: formatDuration(item.durationMs),
     tokens: String(item.totalTokens ?? "-"),
     status: String(item.status ?? ""),
     backtestTaskId: String(item.backtestTaskId ?? "-"),
@@ -101,6 +113,7 @@ function PaginationBar({
 }
 
 export function WorkbenchGeneratePage() {
+  const generationColumns = useResizableColumns([170, 230, 170, 260, 100, 100, 120, 110, 110, 110, 180, 220, 150, 130], 90);
   const [rows, setRows] = useState<GenerationRow[]>([]);
   const [queryStartDate, setQueryStartDate] = useState(today);
   const [queryEndDate, setQueryEndDate] = useState(today);
@@ -113,7 +126,7 @@ export function WorkbenchGeneratePage() {
   const [noticeTitle, setNoticeTitle] = useState("");
   const [noticeContent, setNoticeContent] = useState("");
   const [strategyName, setStrategyName] = useState("");
-  const [scene, setScene] = useState("trend");
+  const [scene, setScene] = useState("");
   const [text, setText] = useState("15m");
   const [symbol, setSymbol] = useState("");
   const [description, setDescription] = useState(defaultDescription);
@@ -244,6 +257,10 @@ export function WorkbenchGeneratePage() {
       openNotice("提示", "当前没有可用的交易品种。");
       return;
     }
+    if (!scene) {
+      openNotice("提示", "请先选择策略场景。");
+      return;
+    }
     try {
       await createGeneration({
         sourceType: "MANUAL",
@@ -277,39 +294,27 @@ export function WorkbenchGeneratePage() {
   }
 
   function renderRows(rows: GenerationRow[], emptyText: string) {
+    const headers = ["提交时间", "任务 ID", "策略名称", "策略描述", "场景", "频率", "品种", "模型", "大模型耗时", "Token", "状态", "回测任务", "大模型请求 / 响应", "操作"];
     return (
       <div className="table">
-        <table>
+        <table className="resizable-table">
           <colgroup>
-            <col className="col-l" />
-            <col className="col-xl" />
-            <col className="col-m" />
-            <col className="col-s" />
-            <col className="col-s" />
-            <col className="col-m" />
-            <col className="col-s" />
-            <col className="col-s" />
-            <col className="col-s" />
-            <col className="col-m" />
-            <col className="col-l" />
-            <col className="col-xl" />
-            <col className="col-m" />
+            {Array.from({ length: headers.length }).map((_, index) => (
+              <col key={index} style={generationColumns.colStyle(index)} />
+            ))}
           </colgroup>
           <thead>
             <tr>
-              <th>提交时间</th>
-              <th>任务 ID</th>
-              <th>策略名称</th>
-              <th>场景</th>
-              <th>频率</th>
-              <th>品种</th>
-              <th>模型</th>
-              <th>耗时</th>
-              <th>Token</th>
-              <th>状态</th>
-              <th>回测任务</th>
-              <th>大模型请求 / 响应</th>
-              <th>操作</th>
+              {headers.map((title, index) => (
+                <th key={title}>
+                  <div className="th-content">
+                    <span>{title}</span>
+                    {index < headers.length - 1 ? (
+                      <span className="col-resize-handle" onMouseDown={(event) => generationColumns.startResize(index, event)} />
+                    ) : null}
+                  </div>
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
@@ -318,6 +323,7 @@ export function WorkbenchGeneratePage() {
                 <td>{row.submitTime || "-"}</td>
                 <td>{row.taskId}</td>
                 <td title={row.strategyDescription || row.strategyName}>{row.strategyName}</td>
+                <td title={row.strategyDescription || "-"}>{row.strategyDescription || "-"}</td>
                 <td>{humanScene(row.scene)}</td>
                 <td>{row.text}</td>
                 <td>{row.symbol}</td>
@@ -336,7 +342,7 @@ export function WorkbenchGeneratePage() {
               </tr>
             )) : (
               <tr>
-                <td colSpan={13}>{emptyText}</td>
+                <td colSpan={14}>{emptyText}</td>
               </tr>
             )}
           </tbody>
@@ -370,6 +376,7 @@ export function WorkbenchGeneratePage() {
           <div className="field">
             <label>策略场景</label>
             <select value={scene} onChange={(e) => setScene(e.target.value)}>
+              <option value="">请选择</option>
               <option value="trend">趋势</option>
               <option value="range">震荡</option>
               <option value="channel">通道</option>
@@ -447,3 +454,4 @@ export function WorkbenchGeneratePage() {
     </section>
   );
 }
+
