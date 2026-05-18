@@ -5,8 +5,8 @@ import { isAuthed, loginByPassword } from "../lib/auth";
 export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const [username, setUsername] = useState("admin");
-  const [password, setPassword] = useState("123456");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState("");
 
   if (isAuthed()) {

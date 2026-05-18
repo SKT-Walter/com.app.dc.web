@@ -4,7 +4,6 @@ import { useResizableColumns } from "../../lib/useResizableColumns";
 import {
   analyzeExternalStrategyQuality,
   createGeneration,
-  exportExternalStrategyQuality,
   fetchExternalStrategyQualityDetail,
   fetchExternalStrategyQualityList,
   fetchExternalStrategyQualityPrompt,
@@ -55,6 +54,7 @@ type QualityRow = {
   status: string;
   submitStatus: string;
   canonicalUrl: string;
+  content: string;
   contentPreview: string;
 };
 
@@ -129,41 +129,46 @@ function normalizeRow(item: any): GenerationRow {
 }
 
 function normalizePrefilterReason(value: string) {
-  const text = String(value ?? "").trim();
-  if (!text) return "";
-  if (text.includes("??>=150") || text.includes("??>=150")) {
-    return "??>=150 / ???? / ????";
-  }
-  if (text.includes("??>=300") || text.includes("??>=300")) {
-    return "??>=300 / ???? / ????";
-  }
-  if (text.includes("???????") || text.includes("???????:")) {
-    return text.replace("???????:", "???????:");
-  }
-  if (text == "????") return "????";
-  if (text == "????") return text;
-  return text;
+  const valueText = String(value ?? "").trim();
+  if (!valueText) return "";
+  return valueText
+    .replaceAll("??>=150", "\u6b63\u6587>=150")
+    .replaceAll("??>=300", "\u6b63\u6587>=300")
+    .replaceAll("?????:", "\u547d\u4e2d\u4f4e\u8d28\u5173\u952e\u8bcd:")
+    .replaceAll("GitHub??", "\u6765\u6e90GitHub")
+    .replaceAll("TradingView??", "\u6765\u6e90TradingView")
+    .replaceAll("????/??", "\u5305\u542b\u5f00\u4ed3/\u5165\u573a")
+    .replaceAll("\u6807\u9898\u8fc7\u77ed", "\u6807\u9898\u8fc7\u77ed")
+    .replaceAll("\u6b63\u6587\u8fc7\u77ed", "\u6b63\u6587\u8fc7\u77ed")
+    .replaceAll("\u5305\u542b\u98ce\u63a7", "\u5305\u542b\u98ce\u63a7")
+    .replaceAll("\u5305\u542b\u6307\u6807", "\u5305\u542b\u6307\u6807")
+    .replaceAll("\u5305\u542b\u9891\u7387", "\u5305\u542b\u9891\u7387")
+    .replaceAll("\u5305\u542b\u54c1\u79cd", "\u5305\u542b\u54c1\u79cd");
 }
 
 function normalizeDedupeReason(value: string, dedupeStatus: string) {
-  const text = String(value ?? "").trim();
-  if (!text || text === "???" || text === "unique") {
-    return dedupeStatus === "DEDUPED" ? "??????????" : "???";
+  const valueText = String(value ?? "").trim();
+  if (!valueText || valueText === "???" || valueText === "??" || valueText === "unique") {
+    return dedupeStatus === "DEDUPED" ? "\u4e0e\u4e3b\u8bb0\u5f55\u91cd\u590d\uff0c\u5df2\u6298\u53e0" : "\u4e3b\u8bb0\u5f55";
   }
-  if (text === "pending") return "???";
-  if (text === "same fingerprint/url/title cluster") return "??????????";
-  return text;
+  if (valueText === "pending") return "\u4e3b\u8bb0\u5f55";
+  if (valueText === "same fingerprint/url/title cluster") return "\u4e0e\u4e3b\u8bb0\u5f55\u91cd\u590d\uff0c\u5df2\u6298\u53e0";
+  return valueText
+    .replaceAll("???", "\u4e3b\u8bb0\u5f55")
+    .replaceAll("\u4f18\u8d28\u7b56\u7565\u63cf\u8ff0????", "\u4e0e\u4e3b\u8bb0\u5f55\u91cd\u590d\uff0c\u5df2\u6298\u53e0");
 }
 
 function normalizeQualityRow(item: any): QualityRow {
+  const contentText = String(item.content ?? item.contentPreview ?? "");
+  const strategyLogic = String(item.strategyDescription ?? item.originalTitle ?? item.normalizedTitle ?? "");
   return {
     id: String(item.id ?? ""),
     updateTime: String(item.updateTime ?? item.createTime ?? ""),
     sourceType: String(item.sourceType ?? "-"),
     originalTitle: String(item.originalTitle ?? ""),
     normalizedTitle: String(item.normalizedTitle ?? ""),
-    strategyTitle: String(item.strategyTitle ?? item.normalizedTitle ?? item.originalTitle ?? ""),
-    strategyDescription: String(item.strategyDescription ?? ""),
+    strategyTitle: strategyLogic,
+    strategyDescription: contentText,
     scene: String(item.scene ?? ""),
     recommendedText: String(item.recommendedText ?? ""),
     recommendedSymbol: String(item.recommendedSymbol ?? ""),
@@ -179,8 +184,40 @@ function normalizeQualityRow(item: any): QualityRow {
     status: String(item.status ?? ""),
     submitStatus: String(item.submitStatus ?? ""),
     canonicalUrl: String(item.canonicalUrl ?? ""),
-    contentPreview: String(item.contentPreview ?? ""),
+    content: contentText,
+    contentPreview: contentText,
   };
+}
+
+function resolveAnalyzeBlockReason(row: QualityRow) {
+  if (row.status === "PREFILTER_REJECTED") {
+    return "这条预筛结果已被拒绝，不会进入大模型分析。";
+  }
+  if (row.dedupeStatus === "DEDUPED" || row.status === "DEDUPED") {
+    return "这条内容已被折叠为重复记录，请使用主记录发起分析。";
+  }
+  if (row.status === "ANALYZED") {
+    return "这条策略已经完成过大模型分析了。";
+  }
+  if (row.status !== "PREFILTER_READY") {
+    if (row.status === "ANALYZE_FAILED") {
+      return "";
+    }
+    return `当前状态为 ${row.status || "-"}，暂时不能调用大模型。`;
+  }
+  return "";
+}
+
+function resolveSubmitBlockReason(row: QualityRow) {
+  if (row.status !== "ANALYZED") {
+    return "这条策略还没有完成大模型分析，暂时不能执行“策略生成并回测”。";
+  }
+  if (row.submitStatus !== "PENDING_REVIEW") {
+    return row.submitStatus
+      ? `当前提交状态为 ${row.submitStatus}，暂时不能再次提交。`
+      : "当前提交状态不可用，暂时不能执行“策略生成并回测”。";
+  }
+  return "";
 }
 
 function PaginationBar({
@@ -195,13 +232,13 @@ function PaginationBar({
   const totalPages = Math.max(1, Math.ceil((pagination.total || 0) / pagination.pageSize));
   return (
     <div className="pagination-bar">
-      <div className="pagination-summary">共 {pagination.total} 条，第 {pagination.page} / {totalPages} 页</div>
+      <div className="pagination-summary">{`\u5171 ${pagination.total} \u6761\uff0c\u7b2c ${pagination.page} / ${totalPages} \u9875`}</div>
       <div className="pagination-actions">
         <button className="btn light" onClick={onPrev} disabled={pagination.page <= 1}>
-          上一页
+          {"\u4e0a\u4e00\u9875"}
         </button>
         <button className="btn light" onClick={onNext} disabled={pagination.page >= totalPages}>
-          下一页
+          {"\u4e0b\u4e00\u9875"}
         </button>
       </div>
     </div>
@@ -498,30 +535,9 @@ export function WorkbenchGeneratePage() {
       );
       openNotice("成功", "优质策略已提交到策略生成与回测链路。");
     } catch (error: any) {
-      openNotice("失败", `提交生成并回测失败：${error?.message || "unknown error"}`);
+      openNotice("失败", `策略生成并回测失败：${error?.message || "unknown error"}`);
     } finally {
       setQualityBusyId("");
-    }
-  }
-
-  async function handleExportQuality() {
-    try {
-      const data = await exportExternalStrategyQuality({
-        dateFrom: qualityRange.start,
-        dateTo: qualityRange.end,
-        onlyHighScore: false,
-      });
-      const fileName = String(data?.fileName ?? `external-strategy-quality-review-${today}.csv`);
-      const content = String(data?.content ?? "");
-      const blob = new Blob([content], { type: "text/csv;charset=utf-8" });
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = fileName;
-      link.click();
-      window.URL.revokeObjectURL(url);
-    } catch (error: any) {
-      openNotice("失败", `导出评审清单失败：${error?.message || "unknown error"}`);
     }
   }
 
@@ -540,6 +556,8 @@ export function WorkbenchGeneratePage() {
     const headers = [
       "提交时间",
       "任务 ID",
+      "状态",
+      "操作",
       "策略名称",
       "策略描述",
       "场景",
@@ -548,10 +566,8 @@ export function WorkbenchGeneratePage() {
       "模型",
       "大模型耗时",
       "Token",
-      "状态",
       "回测任务",
       "大模型请求 / 响应",
-      "操作",
     ];
     return (
       <div className="table">
@@ -581,6 +597,12 @@ export function WorkbenchGeneratePage() {
                 <tr key={row.taskId}>
                   <td>{row.submitTime || "-"}</td>
                   <td>{row.taskId}</td>
+                  <td>
+                    <span className={`tag ${statusClass(row.status)}`}>{row.status || "-"}</span>
+                  </td>
+                  <td>
+                    <button className="btn primary sm" onClick={() => openDetail(row.taskId)}>{"查看详情"}</button>
+                  </td>
                   <td title={row.strategyDescription || row.strategyName}>{row.strategyName}</td>
                   <td title={row.strategyDescription || "-"}>{row.strategyDescription || "-"}</td>
                   <td>{humanScene(row.scene)}</td>
@@ -591,22 +613,12 @@ export function WorkbenchGeneratePage() {
                   </td>
                   <td>{row.duration}</td>
                   <td>{row.tokens}</td>
-                  <td>
-                    <span className={`tag ${statusClass(row.status)}`}>{row.status || "-"}</span>
-                  </td>
                   <td>{row.backtestTaskId}</td>
                   <td>
-                    <button className="btn light sm" onClick={() => openPrompt(row.taskId)}>
-                      查看请求
-                    </button>{" "}
-                    <button className="btn light sm" onClick={() => openResponse(row.taskId)}>
-                      查看响应
-                    </button>
-                  </td>
-                  <td>
-                    <button className="btn primary sm" onClick={() => openDetail(row.taskId)}>
-                      查看详情
-                    </button>
+                    <div className="table-actions-wrap">
+                      <button className="btn light sm" onClick={() => openPrompt(row.taskId)}>{"查看请求"}</button>
+                      <button className="btn light sm" onClick={() => openResponse(row.taskId)}>{"查看响应"}</button>
+                    </div>
                   </td>
                 </tr>
               ))
@@ -625,6 +637,8 @@ export function WorkbenchGeneratePage() {
     const headers = [
       "分析时间",
       "来源",
+      "状态",
+      "操作",
       "策略标题",
       "策略描述",
       "场景",
@@ -634,9 +648,8 @@ export function WorkbenchGeneratePage() {
       "预筛分",
       "风险",
       "预筛/去重结论",
-      "状态",
+      "原始策略",
       "大模型请求 / 响应",
-      "操作",
     ];
     return (
       <div className="table">
@@ -663,14 +676,55 @@ export function WorkbenchGeneratePage() {
           <tbody>
             {rows.length > 0 ? (
               rows.map((row) => {
-                const canAnalyze = row.status === "PREFILTER_READY" && row.dedupeStatus !== "DEDUPED";
+                const canAnalyze = (row.status === "PREFILTER_READY" || row.status === "ANALYZE_FAILED") && row.dedupeStatus !== "DEDUPED";
                 const canSubmit = row.status === "ANALYZED" && row.submitStatus === "PENDING_REVIEW";
                 return (
                   <tr key={row.id}>
                     <td>{row.updateTime || "-"}</td>
                     <td>{row.sourceType || "-"}</td>
-                    <td title={row.contentPreview || row.originalTitle || row.strategyTitle}>{row.strategyTitle || row.normalizedTitle || row.originalTitle || "-"}</td>
-                    <td title={row.strategyDescription || row.contentPreview || "-"}>{row.strategyDescription || row.contentPreview || "-"}</td>
+                    <td>
+                      <span className={`tag ${statusClass(row.status === "ANALYZED" ? row.submitStatus || row.status : row.status)}`}>
+                        {row.status === "ANALYZED" ? `${row.status}${row.submitStatus ? ` / ${row.submitStatus}` : ""}` : row.status}
+                      </span>
+                    </td>
+                    <td>
+                      <div className="table-actions-wrap">
+                        <button
+                          className="btn primary sm"
+                          onClick={() => {
+                            if (qualityBusyId === row.id) return;
+                            const reason = resolveAnalyzeBlockReason(row);
+                            if (reason) {
+                              openNotice("提示", reason);
+                              return;
+                            }
+                            void handleAnalyze(row.id);
+                          }}
+                          disabled={qualityBusyId === row.id}
+                          title={canAnalyze ? "调用大模型分析这条优质策略" : resolveAnalyzeBlockReason(row) || "当前不可调用大模型"}
+                        >
+                          {"调用大模型"}
+                        </button>
+                        <button
+                          className="btn success sm"
+                          onClick={() => {
+                            if (qualityBusyId === row.id) return;
+                            const reason = resolveSubmitBlockReason(row);
+                            if (reason) {
+                              openNotice("提示", reason);
+                              return;
+                            }
+                            void handleSubmitQuality(row.id);
+                          }}
+                          disabled={qualityBusyId === row.id}
+                          title={canSubmit ? "把这条优质策略提交到策略生成与回测链路" : resolveSubmitBlockReason(row) || "当前不可策略生成并回测"}
+                        >
+                          {"策略生成并回测"}
+                        </button>
+                      </div>
+                    </td>
+                    <td title={row.strategyTitle || row.originalTitle || row.normalizedTitle || "-"}>{row.strategyTitle || row.originalTitle || row.normalizedTitle || "-"}</td>
+                    <td title={row.content || row.strategyDescription || "-"}>{row.strategyDescription || row.content || "-"}</td>
                     <td>{humanScene(row.scene)}</td>
                     <td>{row.recommendedText || "-"}</td>
                     <td>{row.recommendedSymbol || "-"}</td>
@@ -681,35 +735,20 @@ export function WorkbenchGeneratePage() {
                       {row.prefilterReason || "-"} / {row.dedupeStatus === "DEDUPED" ? "已折叠" : "主记录"}
                     </td>
                     <td>
-                      <span className={`tag ${statusClass(row.status === "ANALYZED" ? row.submitStatus || row.status : row.status)}`}>
-                        {row.status === "ANALYZED" ? `${row.status}${row.submitStatus ? ` / ${row.submitStatus}` : ""}` : row.status}
-                      </span>
+                      <button className="btn light sm" onClick={() => openQualityDetail(row.id)}>{"原始策略"}</button>
                     </td>
                     <td>
-                      <button className="btn light sm" onClick={() => openQualityPrompt(row.id)} disabled={!row.llmCallLogId && !row.status.includes("ANALYZ")}>
-                        查看请求
-                      </button>{" "}
-                      <button className="btn light sm" onClick={() => openQualityResponse(row.id)} disabled={!row.llmCallLogId && !row.status.includes("ANALYZ")}>
-                        查看响应
-                      </button>
-                    </td>
-                    <td>
-                      <button className="btn light sm" onClick={() => openQualityDetail(row.id)}>
-                        原始策略
-                      </button>{" "}
-                      <button className="btn primary sm" onClick={() => handleAnalyze(row.id)} disabled={!canAnalyze || qualityBusyId === row.id}>
-                        调用大模型
-                      </button>{" "}
-                      <button className="btn success sm" onClick={() => handleSubmitQuality(row.id)} disabled={!canSubmit || qualityBusyId === row.id}>
-                        提交生成并回测
-                      </button>
+                      <div className="table-actions-wrap">
+                        <button className="btn light sm" onClick={() => openQualityPrompt(row.id)} disabled={!row.llmCallLogId && !row.status.includes("ANALYZ")}>{"查看请求"}</button>
+                        <button className="btn light sm" onClick={() => openQualityResponse(row.id)} disabled={!row.llmCallLogId && !row.status.includes("ANALYZ")}>{"查看响应"}</button>
+                      </div>
                     </td>
                   </tr>
                 );
               })
             ) : (
               <tr>
-                <td colSpan={14}>{emptyText}</td>
+                <td colSpan={headers.length} className="empty">{emptyText}</td>
               </tr>
             )}
           </tbody>
@@ -794,7 +833,7 @@ export function WorkbenchGeneratePage() {
             生成任务记录
           </button>
           <button className={`tab ${activeTab === "quality" ? "active" : ""}`} type="button" onClick={() => setActiveTab("quality")}>
-            优质策略描述
+            自动采集的策略
           </button>
         </div>
 
@@ -860,9 +899,6 @@ export function WorkbenchGeneratePage() {
                   }}
                 >
                   查询
-                </button>{" "}
-                <button className="btn light" onClick={handleExportQuality}>
-                  导出评审清单
                 </button>
               </div>
             </div>

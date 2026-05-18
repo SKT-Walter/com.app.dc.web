@@ -944,6 +944,13 @@ th {
   font-size: 12px;
 }
 
+.table-actions-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
 .llm-note {
   background: #f8fafc;
   border: 1px solid var(--line);
