@@ -6,6 +6,13 @@ export const workbenchMethods = {
   generationDetail: { serverName: "INDSvr", method: "dc.ind.workbench.generation.detail.query" },
   generationPrompt: { serverName: "INDSvr", method: "dc.ind.workbench.generation.prompt.query" },
   generationResponse: { serverName: "INDSvr", method: "dc.ind.workbench.generation.response.query" },
+  externalStrategyQualityList: { serverName: "BatchSvr", method: "dc.batch.workbench.external.strategy.quality.list.query" },
+  externalStrategyQualityDetail: { serverName: "BatchSvr", method: "dc.batch.workbench.external.strategy.quality.detail.query" },
+  externalStrategyQualityPrompt: { serverName: "BatchSvr", method: "dc.batch.workbench.external.strategy.quality.prompt.query" },
+  externalStrategyQualityResponse: { serverName: "BatchSvr", method: "dc.batch.workbench.external.strategy.quality.response.query" },
+  externalStrategyQualityAnalyze: { serverName: "BatchSvr", method: "dc.batch.workbench.external.strategy.quality.analyze.query" },
+  externalStrategyQualitySubmit: { serverName: "BatchSvr", method: "dc.batch.workbench.external.strategy.quality.submit.query" },
+  externalStrategyQualityExport: { serverName: "BatchSvr", method: "dc.batch.workbench.external.strategy.quality.export.query" },
 
   backtestCreate: { serverName: "SIMSvr", method: "dc.sim.workbench.backtest.create" },
   backtestList: { serverName: "SIMSvr", method: "dc.sim.workbench.backtest.list.query" },
@@ -72,6 +79,34 @@ export async function fetchGenerationResponse(content: Record<string, unknown>) 
 
 export async function createGeneration(content: Record<string, unknown>) {
   return unwrap<any>(await postWorkbench("generationCreate", content));
+}
+
+export async function fetchExternalStrategyQualityList(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("externalStrategyQualityList", content));
+}
+
+export async function fetchExternalStrategyQualityDetail(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("externalStrategyQualityDetail", content));
+}
+
+export async function fetchExternalStrategyQualityPrompt(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("externalStrategyQualityPrompt", content));
+}
+
+export async function fetchExternalStrategyQualityResponse(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("externalStrategyQualityResponse", content));
+}
+
+export async function analyzeExternalStrategyQuality(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("externalStrategyQualityAnalyze", content));
+}
+
+export async function submitExternalStrategyQuality(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("externalStrategyQualitySubmit", content));
+}
+
+export async function exportExternalStrategyQuality(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("externalStrategyQualityExport", content));
 }
 
 export async function fetchBacktestList(content: Record<string, unknown>) {
