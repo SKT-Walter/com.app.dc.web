@@ -256,6 +256,7 @@ export function WorkbenchGeneratePage() {
   const [queryRange, setQueryRange] = useState({ start: today, end: today });
   const [qualityStartDate, setQualityStartDate] = useState(daysAgo(30));
   const [qualityEndDate, setQualityEndDate] = useState(today);
+  const [qualitySourceType, setQualitySourceType] = useState("");
   const [qualityRange, setQualityRange] = useState({ start: daysAgo(30), end: today });
   const [pagination, setPagination] = useState<PaginationState>({ page: 1, pageSize: 20, total: 0 });
   const [qualityPagination, setQualityPagination] = useState<PaginationState>({ page: 1, pageSize: 20, total: 0 });
@@ -332,6 +333,7 @@ export function WorkbenchGeneratePage() {
       fetchExternalStrategyQualityList({
         dateFrom: qualityRange.start,
         dateTo: qualityRange.end,
+        sourceType: qualitySourceType,
         page: qualityPagination.page,
         pageSize: qualityPagination.pageSize,
         onlyHighScore: false,
@@ -359,7 +361,7 @@ export function WorkbenchGeneratePage() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [activeTab, qualityPagination.page, qualityPagination.pageSize, qualityRange]);
+  }, [activeTab, qualityPagination.page, qualityPagination.pageSize, qualityRange, qualitySourceType]);
 
   useEffect(() => {
     if (!autoAnalyze || activeTab !== "quality" || qualityBusyId) {
@@ -615,10 +617,10 @@ export function WorkbenchGeneratePage() {
                   <td>{row.tokens}</td>
                   <td>{row.backtestTaskId}</td>
                   <td>
-                    <div className="table-actions-wrap">
-                      <button className="btn light sm" onClick={() => openPrompt(row.taskId)}>{"查看请求"}</button>
-                      <button className="btn light sm" onClick={() => openResponse(row.taskId)}>{"查看响应"}</button>
-                    </div>
+                      <div className="table-actions-wrap table-actions-nowrap">
+                        <button className="btn light sm" onClick={() => openPrompt(row.taskId)}>{"查看请求"}</button>
+                        <button className="btn light sm" onClick={() => openResponse(row.taskId)}>{"查看响应"}</button>
+                      </div>
                   </td>
                 </tr>
               ))
@@ -738,7 +740,7 @@ export function WorkbenchGeneratePage() {
                       <button className="btn light sm" onClick={() => openQualityDetail(row.id)}>{"原始策略"}</button>
                     </td>
                     <td>
-                      <div className="table-actions-wrap">
+                      <div className="table-actions-wrap table-actions-nowrap">
                         <button className="btn light sm" onClick={() => openQualityPrompt(row.id)} disabled={!row.llmCallLogId && !row.status.includes("ANALYZ")}>{"查看请求"}</button>
                         <button className="btn light sm" onClick={() => openQualityResponse(row.id)} disabled={!row.llmCallLogId && !row.status.includes("ANALYZ")}>{"查看响应"}</button>
                       </div>
@@ -888,6 +890,15 @@ export function WorkbenchGeneratePage() {
                 <select value={autoAnalyze ? "on" : "off"} onChange={(e) => setAutoAnalyze(e.target.value === "on")}>
                   <option value="off">关闭</option>
                   <option value="on">开启</option>
+                </select>
+              </div>
+              <div className="field">
+                <label>来源</label>
+                <select value={qualitySourceType} onChange={(e) => setQualitySourceType(e.target.value)}>
+                  <option value="">全部来源</option>
+                  <option value="GITHUB">GITHUB</option>
+                  <option value="TRADINGVIEW">TRADINGVIEW</option>
+                  <option value="FMZ">FMZ</option>
                 </select>
               </div>
               <div className="field field-actions">

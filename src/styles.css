@@ -951,6 +951,11 @@ th {
   align-items: center;
 }
 
+.table-actions-nowrap {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+
 .llm-note {
   background: #f8fafc;
   border: 1px solid var(--line);
