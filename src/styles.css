@@ -448,6 +448,8 @@ textarea {
 .field-actions {
   display: flex;
   align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
 .field-actions .btn {

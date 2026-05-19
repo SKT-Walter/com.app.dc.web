@@ -189,6 +189,58 @@ function normalizeQualityRow(item: any): QualityRow {
   };
 }
 
+function canAnalyzeQualityRow(row: QualityRow) {
+  return (row.status === "PREFILTER_READY" || row.status === "ANALYZE_FAILED") && row.dedupeStatus !== "DEDUPED";
+}
+
+function canSubmitQualityRow(row: QualityRow) {
+  return row.status === "ANALYZED" && row.submitStatus === "PENDING_REVIEW";
+}
+
+function mergeQualityRowsPreserveOrder(current: QualityRow[], next: QualityRow[]) {
+  if (current.length === 0) return next;
+  const nextIds = new Set(next.map((row) => row.id));
+  const sameIds = current.length === next.length && current.every((row) => nextIds.has(row.id));
+  if (!sameIds) return next;
+  const nextById = new Map(next.map((row) => [row.id, row] as const));
+  return current.map((row) => nextById.get(row.id) ?? row);
+}
+
+function mergeQualityRow(current: QualityRow, next: QualityRow) {
+  const prefer = (value: string, fallback: string) => {
+    const text = String(value ?? "");
+    return text && text !== "-" ? text : fallback;
+  };
+  return {
+    ...current,
+    ...next,
+    id: prefer(next.id, current.id),
+    updateTime: prefer(next.updateTime, current.updateTime),
+    sourceType: prefer(next.sourceType, current.sourceType),
+    originalTitle: prefer(next.originalTitle, current.originalTitle),
+    normalizedTitle: prefer(next.normalizedTitle, current.normalizedTitle),
+    strategyTitle: prefer(next.strategyTitle, current.strategyTitle),
+    strategyDescription: prefer(next.strategyDescription, current.strategyDescription),
+    scene: prefer(next.scene, current.scene),
+    recommendedText: prefer(next.recommendedText, current.recommendedText),
+    recommendedSymbol: prefer(next.recommendedSymbol, current.recommendedSymbol),
+    qualityScore: prefer(next.qualityScore, current.qualityScore),
+    riskLevel: prefer(next.riskLevel, current.riskLevel),
+    prefilterScore: prefer(next.prefilterScore, current.prefilterScore),
+    prefilterReason: prefer(next.prefilterReason, current.prefilterReason),
+    dedupeStatus: prefer(next.dedupeStatus, current.dedupeStatus),
+    dedupeReason: prefer(next.dedupeReason, current.dedupeReason),
+    llmCallLogId: prefer(next.llmCallLogId, current.llmCallLogId),
+    totalTokens: prefer(next.totalTokens, current.totalTokens),
+    duration: prefer(next.duration, current.duration),
+    status: prefer(next.status, current.status),
+    submitStatus: prefer(next.submitStatus, current.submitStatus),
+    canonicalUrl: prefer(next.canonicalUrl, current.canonicalUrl),
+    content: prefer(next.content, current.content),
+    contentPreview: prefer(next.contentPreview, current.contentPreview),
+  };
+}
+
 function resolveAnalyzeBlockReason(row: QualityRow) {
   if (row.status === "PREFILTER_REJECTED") {
     return "这条预筛结果已被拒绝，不会进入大模型分析。";
@@ -247,7 +299,7 @@ function PaginationBar({
 
 export function WorkbenchGeneratePage() {
   const generationColumns = useResizableColumns([168, 176, 108, 120, 180, 300, 96, 88, 120, 96, 108, 88, 176, 136], 88);
-  const qualityColumns = useResizableColumns([168, 96, 120, 160, 240, 320, 96, 96, 120, 92, 92, 92, 220, 120, 140], 88);
+  const qualityColumns = useResizableColumns([168, 108, 220, 280, 240, 320, 96, 96, 120, 92, 92, 92, 220, 120, 140], 88);
   const [activeTab, setActiveTab] = useState<"generation" | "quality">("generation");
   const [rows, setRows] = useState<GenerationRow[]>([]);
   const [qualityRows, setQualityRows] = useState<QualityRow[]>([]);
@@ -271,8 +323,9 @@ export function WorkbenchGeneratePage() {
   const [text, setText] = useState("15m");
   const [symbol, setSymbol] = useState("");
   const [description, setDescription] = useState("");
-  const [autoAnalyze, setAutoAnalyze] = useState(false);
   const [qualityBusyId, setQualityBusyId] = useState("");
+  const [qualityBusyAction, setQualityBusyAction] = useState<"" | "analyze" | "submit">("");
+  const [batchAnalyzeQueue, setBatchAnalyzeQueue] = useState<string[]>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -341,7 +394,7 @@ export function WorkbenchGeneratePage() {
         .then((data) => {
           if (cancelled) return;
           const items = Array.isArray(data?.items) ? data.items : [];
-          setQualityRows(items.map(normalizeQualityRow));
+          setQualityRows((current) => mergeQualityRowsPreserveOrder(current, items.map(normalizeQualityRow)));
           setQualityPagination((current) => ({
             ...current,
             total: Number(data?.total ?? items.length),
@@ -364,15 +417,18 @@ export function WorkbenchGeneratePage() {
   }, [activeTab, qualityPagination.page, qualityPagination.pageSize, qualityRange, qualitySourceType]);
 
   useEffect(() => {
-    if (!autoAnalyze || activeTab !== "quality" || qualityBusyId) {
+    if (activeTab !== "quality" || qualityBusyId || batchAnalyzeQueue.length <= 0) {
       return;
     }
-    const next = qualityRows.find((row) => row.status === "PREFILTER_READY" && row.dedupeStatus !== "DEDUPED");
-    if (!next?.id) {
-      return;
-    }
-    void handleAnalyze(next.id, true);
-  }, [autoAnalyze, activeTab, qualityBusyId, qualityRows]);
+    const nextId = batchAnalyzeQueue[0];
+    void (async () => {
+      try {
+        await handleAnalyze(nextId, true);
+      } finally {
+        setBatchAnalyzeQueue((current) => (current[0] === nextId ? current.slice(1) : current.filter((item) => item !== nextId)));
+      }
+    })();
+  }, [activeTab, batchAnalyzeQueue, qualityBusyId]);
 
   const metrics = useMemo(() => {
     const total = rows.length;
@@ -506,40 +562,55 @@ export function WorkbenchGeneratePage() {
 
   async function handleAnalyze(id: string, silent = false) {
     setQualityBusyId(id);
+    setQualityBusyAction("analyze");
     try {
       const data = await analyzeExternalStrategyQuality({ id });
+      const normalized = normalizeQualityRow(data);
       setQualityRows((current) =>
-        current.map((row) => (row.id === id ? normalizeQualityRow(data) : row)),
+        current.map((row) => (row.id === id ? mergeQualityRow(row, normalized) : row)),
       );
       if (!silent) {
         openNotice("成功", "优质策略大模型分析已完成。");
       }
     } catch (error: any) {
-      if (silent) {
-        setAutoAnalyze(false);
-      }
       if (!silent) {
         openNotice("失败", `调用大模型分析失败：${error?.message || "unknown error"}`);
-      } else {
-        openNotice("提示", `自动调用大模型已暂停：${error?.message || "unknown error"}`);
       }
     } finally {
       setQualityBusyId("");
+      setQualityBusyAction("");
     }
+  }
+
+  function handleBatchAnalyze() {
+    if (qualityBusyId || batchAnalyzeQueue.length > 0) {
+      openNotice("提示", "当前正在批量调用大模型分析，请等待当前队列完成。");
+      return;
+    }
+    const pendingIds = qualityRows.filter(canAnalyzeQualityRow).map((row) => row.id);
+    if (pendingIds.length <= 0) {
+      openNotice("提示", "当前列表中没有需要调用大模型分析的策略。");
+      return;
+    }
+    setBatchAnalyzeQueue(pendingIds);
+    openNotice("提示", `已开始批量调用大模型分析，共 ${pendingIds.length} 条。`);
   }
 
   async function handleSubmitQuality(id: string) {
     setQualityBusyId(id);
+    setQualityBusyAction("submit");
     try {
       const data = await submitExternalStrategyQuality({ id });
+      const normalized = normalizeQualityRow(data);
       setQualityRows((current) =>
-        current.map((row) => (row.id === id ? normalizeQualityRow(data) : row)),
+        current.map((row) => (row.id === id ? mergeQualityRow(row, normalized) : row)),
       );
       openNotice("成功", "优质策略已提交到策略生成与回测链路。");
     } catch (error: any) {
       openNotice("失败", `策略生成并回测失败：${error?.message || "unknown error"}`);
     } finally {
       setQualityBusyId("");
+      setQualityBusyAction("");
     }
   }
 
@@ -678,15 +749,23 @@ export function WorkbenchGeneratePage() {
           <tbody>
             {rows.length > 0 ? (
               rows.map((row) => {
-                const canAnalyze = (row.status === "PREFILTER_READY" || row.status === "ANALYZE_FAILED") && row.dedupeStatus !== "DEDUPED";
-                const canSubmit = row.status === "ANALYZED" && row.submitStatus === "PENDING_REVIEW";
+                const canAnalyze = canAnalyzeQualityRow(row);
+                const canSubmit = canSubmitQualityRow(row);
+                const isBusyRow = qualityBusyId === row.id;
+                const statusText =
+                  row.status === "ANALYZED"
+                    ? `${row.status}${row.submitStatus ? ` / ${row.submitStatus}` : ""}`
+                    : row.status;
+                const displayStatus = isBusyRow
+                  ? `${statusText || "-"} / ${qualityBusyAction === "submit" ? "提交中" : "分析中"}`
+                  : statusText;
                 return (
                   <tr key={row.id}>
                     <td>{row.updateTime || "-"}</td>
                     <td>{row.sourceType || "-"}</td>
                     <td>
                       <span className={`tag ${statusClass(row.status === "ANALYZED" ? row.submitStatus || row.status : row.status)}`}>
-                        {row.status === "ANALYZED" ? `${row.status}${row.submitStatus ? ` / ${row.submitStatus}` : ""}` : row.status}
+                        {displayStatus}
                       </span>
                     </td>
                     <td>
@@ -702,10 +781,10 @@ export function WorkbenchGeneratePage() {
                             }
                             void handleAnalyze(row.id);
                           }}
-                          disabled={qualityBusyId === row.id}
+                          disabled={Boolean(qualityBusyId) || batchAnalyzeQueue.length > 0}
                           title={canAnalyze ? "调用大模型分析这条优质策略" : resolveAnalyzeBlockReason(row) || "当前不可调用大模型"}
                         >
-                          {"调用大模型"}
+                          {isBusyRow && qualityBusyAction === "analyze" ? "分析中..." : "调用大模型"}
                         </button>
                         <button
                           className="btn success sm"
@@ -718,10 +797,10 @@ export function WorkbenchGeneratePage() {
                             }
                             void handleSubmitQuality(row.id);
                           }}
-                          disabled={qualityBusyId === row.id}
+                          disabled={Boolean(qualityBusyId) || batchAnalyzeQueue.length > 0}
                           title={canSubmit ? "把这条优质策略提交到策略生成与回测链路" : resolveSubmitBlockReason(row) || "当前不可策略生成并回测"}
                         >
-                          {"策略生成并回测"}
+                          {isBusyRow && qualityBusyAction === "submit" ? "提交中..." : "策略生成并回测"}
                         </button>
                       </div>
                     </td>
@@ -896,13 +975,6 @@ export function WorkbenchGeneratePage() {
                 <input type="date" value={qualityEndDate} onChange={(e) => setQualityEndDate(e.target.value)} />
               </div>
               <div className="field">
-                <label>自动调用大模型分析</label>
-                <select value={autoAnalyze ? "on" : "off"} onChange={(e) => setAutoAnalyze(e.target.value === "on")}>
-                  <option value="off">关闭</option>
-                  <option value="on">开启</option>
-                </select>
-              </div>
-              <div className="field">
                 <label>来源</label>
                 <select value={qualitySourceType} onChange={(e) => setQualitySourceType(e.target.value)}>
                   <option value="">全部来源</option>
@@ -920,6 +992,9 @@ export function WorkbenchGeneratePage() {
                   }}
                 >
                   查询
+                </button>
+                <button className="btn success" onClick={handleBatchAnalyze} disabled={Boolean(qualityBusyId) || batchAnalyzeQueue.length > 0}>
+                  {batchAnalyzeQueue.length > 0 ? `批量分析中 (${batchAnalyzeQueue.length})` : "批量调用大模型分析"}
                 </button>
               </div>
             </div>
