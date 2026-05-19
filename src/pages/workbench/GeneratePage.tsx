@@ -270,7 +270,7 @@ export function WorkbenchGeneratePage() {
   const [scene, setScene] = useState("");
   const [text, setText] = useState("15m");
   const [symbol, setSymbol] = useState("");
-  const [description, setDescription] = useState(defaultDescription);
+  const [description, setDescription] = useState("");
   const [autoAnalyze, setAutoAnalyze] = useState(false);
   const [qualityBusyId, setQualityBusyId] = useState("");
 
@@ -392,10 +392,6 @@ export function WorkbenchGeneratePage() {
     setNoticeContent(content);
   }
 
-  function clearDefaultDescriptionOnFocus() {
-    if (description === defaultDescription) setDescription("");
-  }
-
   async function openModalAndLoad(title: string, loader: () => Promise<string>, errorPrefix: string) {
     setDetailTitle(title);
     setDetailContent("");
@@ -483,11 +479,15 @@ export function WorkbenchGeneratePage() {
       openNotice("提示", "当前没有可用的交易品种。");
       return;
     }
+    if (!description.trim()) {
+      openNotice("提示", "策略逻辑描述不能为空。");
+      return;
+    }
     try {
       await createGeneration({
         sourceType: "MANUAL",
         scene,
-        description,
+        description: description.trim(),
         strategyName: strategyName.trim(),
         provider: "deepseek",
         generationEngine: "full_java",
@@ -816,14 +816,24 @@ export function WorkbenchGeneratePage() {
           </div>
           <div className="field wide">
             <label>策略逻辑描述</label>
-            <textarea value={description} onFocus={clearDefaultDescriptionOnFocus} onChange={(e) => setDescription(e.target.value)} />
+            <textarea
+              value={description}
+              placeholder={defaultDescription}
+              onChange={(e) => setDescription(e.target.value)}
+            />
           </div>
         </div>
         <div className="actions">
           <button className="btn success" onClick={handleCreate}>
             策略生成并回测
           </button>
-          <button className="btn light" onClick={() => setDescription("")}>
+          <button
+            className="btn light"
+            onClick={() => {
+              setStrategyName("");
+              setDescription("");
+            }}
+          >
             清空
           </button>
         </div>
