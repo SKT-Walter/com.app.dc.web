@@ -427,10 +427,10 @@ function PaginationBar({
 
 export function WorkbenchLivePage() {
   const initialReportDate = localDateText();
-  const strategyColumns = useResizableColumns([180, 260, 90, 160, 100, 100, 100, 320, 300, 180, 180, 110, 96], 90);
-  const signalColumns = useResizableColumns([170, 120, 80, 90, 90, 90, 100, 160, 100, 100, 100, 100, 220], 90);
-  const orderColumns = useResizableColumns([170, 170, 120, 120, 150, 90, 110, 110, 110, 160, 100, 100, 170, 170, 100, 100, 100, 100, 100, 100, 100, 220], 90);
-  const tradeColumns = useResizableColumns([170, 170, 120, 120, 150, 90, 110, 110, 160, 100, 100, 170, 170, 170, 100, 100, 100, 110], 90);
+  const strategyColumns = useResizableColumns([176, 280, 88, 120, 88, 88, 88, 260, 260, 160, 160, 110, 92], 88);
+  const signalColumns = useResizableColumns([168, 120, 72, 72, 72, 88, 88, 150, 88, 100, 100, 100, 220], 88);
+  const orderColumns = useResizableColumns([168, 168, 120, 88, 160, 72, 104, 104, 104, 160, 88, 88, 168, 168, 96, 96, 96, 96, 96, 96, 96, 180], 88);
+  const tradeColumns = useResizableColumns([168, 168, 120, 88, 160, 72, 104, 104, 160, 88, 88, 168, 168, 168, 96, 96, 96, 110], 88);
 
   const [symbols, setSymbols] = useState<string[]>([]);
   const [quantIds, setQuantIds] = useState<string[]>([]);

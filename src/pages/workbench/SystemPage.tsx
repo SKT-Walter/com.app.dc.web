@@ -186,9 +186,9 @@ function toServerPoints(items: any[], key: "cpuUsagePct" | "memoryUsagePct") {
 }
 
 export function WorkbenchSystemPage() {
-  const moduleColumns = useResizableColumns([160, 120, 520], 90);
-  const errorColumns = useResizableColumns([170, 100, 120, 520, 90, 100], 90);
-  const processColumns = useResizableColumns([120, 110, 90, 170, 130, 110, 110, 140], 90);
+  const moduleColumns = useResizableColumns([132, 108, 420], 88);
+  const errorColumns = useResizableColumns([168, 96, 112, 420, 80, 88], 88);
+  const processColumns = useResizableColumns([120, 96, 88, 168, 120, 96, 96, 132], 88);
   const [overview, setOverview] = useState<any>(null);
   const [errors, setErrors] = useState<ErrorRow[]>([]);
   const [currentPage, setCurrentPage] = useState(1);

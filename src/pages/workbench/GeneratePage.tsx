@@ -246,8 +246,8 @@ function PaginationBar({
 }
 
 export function WorkbenchGeneratePage() {
-  const generationColumns = useResizableColumns([170, 230, 170, 260, 100, 100, 120, 110, 110, 110, 180, 220, 150, 130], 90);
-  const qualityColumns = useResizableColumns([170, 110, 240, 260, 90, 90, 130, 90, 100, 90, 260, 130, 120, 220], 90);
+  const generationColumns = useResizableColumns([168, 176, 108, 120, 180, 300, 96, 88, 120, 96, 108, 88, 176, 136], 88);
+  const qualityColumns = useResizableColumns([168, 96, 120, 160, 240, 320, 96, 96, 120, 92, 92, 92, 220, 120, 140], 88);
   const [activeTab, setActiveTab] = useState<"generation" | "quality">("generation");
   const [rows, setRows] = useState<GenerationRow[]>([]);
   const [qualityRows, setQualityRows] = useState<QualityRow[]>([]);

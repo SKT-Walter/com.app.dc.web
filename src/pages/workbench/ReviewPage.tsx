@@ -42,7 +42,7 @@ function readHtmlPayload(data: any): { html: string; path: string } {
 }
 
 export function WorkbenchReviewPage() {
-  const reviewColumns = useResizableColumns([120, 170, 260, 170, 120, 110, 150], 90);
+  const reviewColumns = useResizableColumns([112, 156, 300, 168, 108, 96, 132], 88);
   const [dailyRows, setDailyRows] = useState<QuantReviewRow[]>([]);
   const [cards, setCards] = useState<ReportCard[]>([
     {

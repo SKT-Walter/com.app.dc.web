@@ -122,6 +122,10 @@ function canShowTaskReport(row: BacktestTaskRow) {
   return String(row.statusCode || "").toUpperCase().includes("SUCCESS");
 }
 
+function isSuccessStatus(code?: string) {
+  return String(code || "").toUpperCase().includes("SUCCESS");
+}
+
 function buildRunningProgress(progress?: Record<string, any>) {
   if (!progress || typeof progress !== "object") {
     return { display: "-", detail: "-" };
@@ -157,7 +161,14 @@ function buildRunningProgress(progress?: Record<string, any>) {
 
 function normalizeTaskRow(item: any, serverTime?: string): BacktestTaskRow {
   const payloadSummary = item?.payloadSummary ?? {};
+  const statusCode = String(item.statusCode ?? item.status ?? "");
   const runningProgress = buildRunningProgress(payloadSummary?.runningProgress);
+  const normalizedProgress = isSuccessStatus(statusCode) && runningProgress.display === "-"
+    ? {
+        display: "100%",
+        detail: "回测任务已完成",
+      }
+    : runningProgress;
   return {
     time: String(item.updateTime ?? item.createTime ?? item.task?.updateTime ?? ""),
     taskId: String(item.backtestTaskId ?? item.taskId ?? ""),
@@ -174,11 +185,11 @@ function normalizeTaskRow(item: any, serverTime?: string): BacktestTaskRow {
       serverTime,
     ),
     status: String(item.status ?? ""),
-    statusCode: String(item.statusCode ?? item.status ?? ""),
+    statusCode,
     statusDetail: String(item.statusDetail ?? ""),
     resultCount: String(item.report?.resultCount ?? item.summary?.resultCount ?? "-"),
-    runningProgress: runningProgress.display,
-    runningProgressDetail: runningProgress.detail,
+    runningProgress: normalizedProgress.display,
+    runningProgressDetail: normalizedProgress.detail,
   };
 }
 
@@ -231,8 +242,8 @@ function PaginationBar({
 }
 
 export function WorkbenchBacktestPage() {
-  const taskColumns = useResizableColumns([170, 220, 180, 240, 100, 120, 100, 120, 110, 240, 320, 150], 90);
-  const publishColumns = useResizableColumns([170, 180, 240, 100, 120, 120, 170, 150], 90);
+  const taskColumns = useResizableColumns([168, 188, 104, 132, 176, 280, 88, 120, 88, 108, 108, 300], 88);
+  const publishColumns = useResizableColumns([168, 176, 280, 88, 120, 88, 168, 132], 88);
   const [tasks, setTasks] = useState<BacktestTaskRow[]>([]);
   const [records, setRecords] = useState<PublishRecordRow[]>([]);
   const [taskSummary, setTaskSummary] = useState({ total: 0, success: 0, running: 0, suspended: 0, failed: 0 });
@@ -470,7 +481,7 @@ export function WorkbenchBacktestPage() {
   }
 
   function renderTaskTable(rows: BacktestTaskRow[], emptyText: string) {
-    const headers = ["时间", "回测任务", "策略名称", "策略描述", "版本", "品种", "频率", "回测耗时", "状态", "运行进度", "说明", "操作"];
+    const headers = ["时间", "回测任务", "状态", "操作", "策略名称", "策略描述", "版本", "品种", "频率", "回测耗时", "运行进度", "说明"];
     return (
       <div className="table">
         <table className="resizable-table">
@@ -499,17 +510,9 @@ export function WorkbenchBacktestPage() {
                 <tr key={row.taskId || `${row.strategyName}-${row.time}`}>
                   <td title={row.time}>{row.time || "-"}</td>
                   <td title={row.taskId}>{row.taskId || "-"}</td>
-                  <td title={row.strategyDescription || row.strategyName}>{row.strategyName || "-"}</td>
-                  <td title={row.strategyDescription || "-"}>{row.strategyDescription || "-"}</td>
-                  <td title={row.strategyVersion}>{row.strategyVersion || "-"}</td>
-                  <td title={row.symbol}>{row.symbol || "-"}</td>
-                  <td title={row.text}>{row.text || "-"}</td>
-                  <td title={row.elapsed}>{row.elapsed}</td>
                   <td title={row.status || row.statusCode}>
                     <span className={`tag ${statusClass(row.statusCode)}`}>{row.status || row.statusCode || "-"}</span>
                   </td>
-                  <td title={row.runningProgressDetail}>{row.runningProgress}</td>
-                  <td className="table-subtext" title={row.statusDetail}>{row.statusDetail || "-"}</td>
                   <td>
                     {canShowTaskReport(row) ? (
                       <div className="row-actions">
@@ -522,6 +525,14 @@ export function WorkbenchBacktestPage() {
                       </div>
                     ) : null}
                   </td>
+                  <td title={row.strategyDescription || row.strategyName}>{row.strategyName || "-"}</td>
+                  <td title={row.strategyDescription || "-"}>{row.strategyDescription || "-"}</td>
+                  <td title={row.strategyVersion}>{row.strategyVersion || "-"}</td>
+                  <td title={row.symbol}>{row.symbol || "-"}</td>
+                  <td title={row.text}>{row.text || "-"}</td>
+                  <td title={row.elapsed}>{row.elapsed}</td>
+                  <td title={row.runningProgressDetail}>{row.runningProgress}</td>
+                  <td className="table-subtext" title={row.statusDetail}>{row.statusDetail || "-"}</td>
                 </tr>
               ))
             ) : (
