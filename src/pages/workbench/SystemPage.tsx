@@ -153,7 +153,7 @@ function buildModuleRows(data: any) {
     {
       module: "llm",
       status: String(llmOverview.status ?? "NORMAL") === "ATTENTION" ? "关注" : "正常",
-      detail: `今日调用 ${llmOverview.todayCallTotal ?? 0}，策略生成 ${llmOverview.strategyGenerationCount ?? 0}，场景选择 ${llmOverview.sceneSelectionCount ?? 0}，策略选择 ${llmOverview.strategySelectionCount ?? 0}`,
+      detail: `今日调用 ${llmOverview.todayCallTotal ?? 0}，策略生成 ${llmOverview.strategyGenerationCount ?? 0}，场景选择 ${llmOverview.sceneSelectionCount ?? 0}，策略选择 ${llmOverview.strategySelectionCount ?? 0}，采集策略评估 ${llmOverview.externalQualityCount ?? 0}`,
     },
     {
       module: "backtest",
@@ -345,7 +345,7 @@ export function WorkbenchSystemPage() {
         value: String(info.runtimeSignalTotal ?? 0),
         hint: `订单 ${info.runtimeOrderTotal ?? 0} / 成交 ${info.runtimeTradeTotal ?? 0} / 盈亏 ${formatCompactNumber(info.runtimePnlTotal)}`,
       },
-      { label: "大模型调用", value: String(llmOverview.todayCallTotal ?? 0), hint: `策略生成 ${llmOverview.strategyGenerationCount ?? 0} / 场景选择 ${llmOverview.sceneSelectionCount ?? 0} / 策略选择 ${llmOverview.strategySelectionCount ?? 0}` },
+      { label: "大模型调用", value: String(llmOverview.todayCallTotal ?? 0), hint: `策略生成 ${llmOverview.strategyGenerationCount ?? 0} / 场景选择 ${llmOverview.sceneSelectionCount ?? 0} / 策略选择 ${llmOverview.strategySelectionCount ?? 0} / 采集策略评估 ${llmOverview.externalQualityCount ?? 0}` },
       { label: "今日异常", value: String(info.errorCount ?? info.errorTotal ?? 0), hint: "来自今天的错误与告警统计" },
     ];
   }, [overview]);
