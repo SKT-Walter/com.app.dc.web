@@ -166,16 +166,61 @@ function buildRunningProgress(progress?: Record<string, any>) {
   };
 }
 
+function buildRecoveryProgress(recoveryPlan?: Record<string, any>) {
+  if (!recoveryPlan || typeof recoveryPlan !== "object") {
+    return { display: "-", detail: "-" };
+  }
+  const stage = String(recoveryPlan.autofillStage ?? "").trim().toUpperCase();
+  const actual = Number(recoveryPlan.actualBars ?? 0);
+  const required = Number(recoveryPlan.requiredBars ?? 0);
+  const missing = Number(recoveryPlan.missingBars ?? 0);
+  const nextRetryTime = String(recoveryPlan.nextRetryTime ?? "").trim();
+  const message = String(recoveryPlan.autofillMessage ?? "").trim();
+  const stageLabelMap: Record<string, string> = {
+    WAITING_THROTTLE: "等待补数",
+    IMPORTING: "补数中",
+    VALIDATING: "校验中",
+    READY_FOR_RETRY: "补数完成",
+    FINAL_NOT_ENOUGH: "补数后仍不足",
+    FINAL_IMPORT_FAILED: "补数失败",
+    IMPORT_FAILED: "补数失败",
+    PARTIAL: "补数中",
+  };
+  const stageLabel = stageLabelMap[stage] || (stage ? "补数中" : "");
+
+  let percent = 0;
+  if (required > 0) {
+    percent = Math.floor((Math.max(0, actual) * 100) / required);
+    if (percent > 100) percent = 100;
+  }
+  if (stage === "READY_FOR_RETRY") {
+    percent = 100;
+  }
+
+  const detailParts: string[] = [];
+  if (stageLabel) detailParts.push(`阶段 ${stageLabel}`);
+  if (required > 0) detailParts.push(`K线 ${Math.max(0, actual)} / ${required}`);
+  if (missing > 0) detailParts.push(`仍缺 ${missing}`);
+  if (nextRetryTime) detailParts.push(`下次重试 ${nextRetryTime}`);
+  if (message) detailParts.push(message);
+
+  return {
+    display: stageLabel ? `${percent}%` : "-",
+    detail: detailParts.length > 0 ? detailParts.join("；") : "-",
+  };
+}
+
 function normalizeTaskRow(item: any, serverTime?: string): BacktestTaskRow {
   const payloadSummary = item?.payloadSummary ?? {};
   const statusCode = String(item.statusCode ?? item.status ?? "");
   const runningProgress = buildRunningProgress(payloadSummary?.runningProgress);
+  const recoveryProgress = buildRecoveryProgress(payloadSummary?.recoveryPlan);
   const normalizedProgress = isSuccessStatus(statusCode) && runningProgress.display === "-"
     ? {
         display: "100%",
         detail: "回测任务已完成",
       }
-    : runningProgress;
+    : (runningProgress.display !== "-" ? runningProgress : recoveryProgress);
   return {
     time: String(item.updateTime ?? item.createTime ?? item.task?.updateTime ?? ""),
     taskId: String(item.backtestTaskId ?? item.taskId ?? ""),
