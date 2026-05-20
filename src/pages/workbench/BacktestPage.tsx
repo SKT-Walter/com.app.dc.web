@@ -87,6 +87,11 @@ function isFinishedStatus(code?: string) {
   return upper.includes("SUCCESS") || upper.includes("FAIL");
 }
 
+function isRunningStatus(code?: string) {
+  const upper = String(code ?? "").toUpperCase();
+  return upper.includes("RUN");
+}
+
 function resolveElapsedText(
   elapsedMs: unknown,
   createTime?: string,
