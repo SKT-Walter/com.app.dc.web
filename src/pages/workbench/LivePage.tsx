@@ -9,6 +9,7 @@ import {
   fetchLiveStrategyList,
   fetchLiveTradeList,
   fetchQuantIdList,
+  fetchSupportedKlineTexts,
   offlineLiveStrategy,
   onlineLiveStrategy,
 } from "../../lib/workbenchApi";
@@ -390,8 +391,8 @@ function normalizeLlmOverview(value: any): LiveLlmOverview {
   };
 }
 
-function firstSymbolText(rows: SelectionRow[]) {
-  return rows.find((row) => row.text !== "-")?.text ?? "15m";
+function firstSymbolText(rows: SelectionRow[], fallbackText = "15m") {
+  return rows.find((row) => row.text !== "-")?.text ?? fallbackText;
 }
 
 function pickSymbols(rows: SelectionRow[]) {
@@ -457,8 +458,9 @@ export function WorkbenchLivePage() {
   const [detailTitle, setDetailTitle] = useState("");
   const [detailContent, setDetailContent] = useState("");
   const [detailLoading, setDetailLoading] = useState(false);
+  const [defaultText, setDefaultText] = useState("15m");
 
-  const activeText = useMemo(() => firstSymbolText(selections), [selections]);
+  const activeText = useMemo(() => firstSymbolText(selections, defaultText), [defaultText, selections]);
   const subscribedSymbolsText = useMemo(() => (symbols.length > 0 ? symbols.join(" / ") : "-"), [symbols]);
 
   function syncReportDate(nextDateRaw: any) {
@@ -518,7 +520,10 @@ export function WorkbenchLivePage() {
     let cancelled = false;
     const loadSelections = async () => {
       try {
-        const data = await fetchLiveSelectionList({ text: "15m", limit: 200 });
+        const kline = await fetchSupportedKlineTexts();
+        if (cancelled) return;
+        setDefaultText(kline.defaultText);
+        const data = await fetchLiveSelectionList({ text: kline.defaultText, limit: 200 });
         if (cancelled) return;
         const items = Array.isArray(data?.items) ? data.items : [];
         const rows = sortSelectionRows(items.map(normalizeSelectionRow));

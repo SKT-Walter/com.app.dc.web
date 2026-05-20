@@ -13,6 +13,7 @@ import {
   fetchGenerationPrompt,
   fetchGenerationResponse,
   fetchSubscribedSymbols,
+  fetchSupportedKlineTexts,
   submitExternalStrategyQuality,
 } from "../../lib/workbenchApi";
 
@@ -65,6 +66,7 @@ type PaginationState = {
 };
 
 const today = new Date().toISOString().slice(0, 10);
+const fallbackSupportedTexts = ["1m", "5m", "15m", "30m", "1h", "1d"];
 const defaultBacktestBeginDate = (() => {
   const value = new Date();
   value.setFullYear(value.getFullYear() - 2);
@@ -321,6 +323,8 @@ export function WorkbenchGeneratePage() {
   const [strategyName, setStrategyName] = useState("");
   const [scene, setScene] = useState("");
   const [text, setText] = useState("15m");
+  const [supportedTexts, setSupportedTexts] = useState<string[]>(fallbackSupportedTexts);
+  const [defaultText, setDefaultText] = useState("15m");
   const [symbol, setSymbol] = useState("");
   const [description, setDescription] = useState("");
   const [qualityBusyId, setQualityBusyId] = useState("");
@@ -329,14 +333,17 @@ export function WorkbenchGeneratePage() {
 
   useEffect(() => {
     let cancelled = false;
-    fetchSubscribedSymbols("15m", 200)
-      .then((items) => {
-        if (!cancelled) {
-          setSymbols(items);
-          setSymbol((current) => current || items[0] || "");
-        }
-      })
-      .catch(() => undefined);
+    (async () => {
+      const kline = await fetchSupportedKlineTexts();
+      if (cancelled) return;
+      setSupportedTexts(kline.supportedTexts);
+      setDefaultText(kline.defaultText);
+      setText((current) => (kline.supportedTexts.includes(current) ? current : kline.defaultText));
+      const items = await fetchSubscribedSymbols(kline.defaultText, 200);
+      if (cancelled) return;
+      setSymbols(items);
+      setSymbol((current) => current || items[0] || "");
+    })().catch(() => undefined);
     return () => {
       cancelled = true;
     };
@@ -874,9 +881,11 @@ export function WorkbenchGeneratePage() {
           <div className="field">
             <label>频率</label>
             <select value={text} onChange={(e) => setText(e.target.value)}>
-              <option value="15m">15m</option>
-              <option value="5m">5m</option>
-              <option value="1h">1h</option>
+              {supportedTexts.map((item) => (
+                <option key={item} value={item}>
+                  {item}
+                </option>
+              ))}
             </select>
           </div>
           <div className="field">
@@ -911,6 +920,7 @@ export function WorkbenchGeneratePage() {
             onClick={() => {
               setStrategyName("");
               setDescription("");
+              setText(defaultText);
             }}
           >
             清空

@@ -209,7 +209,7 @@ export function WorkbenchSystemPage() {
 
   useEffect(() => {
     let cancelled = false;
-    fetchSubscribedSymbols("15m", 200)
+    fetchSubscribedSymbols(undefined, 200)
       .then((items) => {
         if (!cancelled) {
           setSymbols(items);

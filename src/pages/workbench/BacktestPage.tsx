@@ -7,6 +7,7 @@ import {
   fetchBacktestReport,
   fetchPublishRecordList,
   fetchSubscribedSymbols,
+  fetchSupportedKlineTexts,
 } from "../../lib/workbenchApi";
 
 type BacktestTaskRow = {
@@ -46,6 +47,7 @@ type PaginationState = {
 type RecordTab = "task" | "publish";
 
 const today = new Date().toISOString().slice(0, 10);
+const fallbackSupportedTexts = ["1m", "5m", "15m", "30m", "1h", "1d"];
 const defaultBacktestBeginDate = (() => {
   const value = new Date();
   value.setFullYear(value.getFullYear() - 2);
@@ -251,6 +253,8 @@ export function WorkbenchBacktestPage() {
   const [beginDate, setBeginDate] = useState(defaultBacktestBeginDate);
   const [endDate, setEndDate] = useState(defaultBacktestEndDate);
   const [text, setText] = useState("15m");
+  const [supportedTexts, setSupportedTexts] = useState<string[]>(fallbackSupportedTexts);
+  const [defaultText, setDefaultText] = useState("15m");
   const [symbol, setSymbol] = useState("");
   const [strategyName, setStrategyName] = useState("");
   const [strategyVersion, setStrategyVersion] = useState("");
@@ -275,13 +279,17 @@ export function WorkbenchBacktestPage() {
 
   useEffect(() => {
     let cancelled = false;
-    fetchSubscribedSymbols("15m", 200)
-      .then((items) => {
-        if (cancelled) return;
-        setSymbols(items);
-        setSymbol((current) => current || items[0] || "");
-      })
-      .catch(() => undefined);
+    (async () => {
+      const kline = await fetchSupportedKlineTexts();
+      if (cancelled) return;
+      setSupportedTexts(kline.supportedTexts);
+      setDefaultText(kline.defaultText);
+      setText((current) => (kline.supportedTexts.includes(current) ? current : kline.defaultText));
+      const items = await fetchSubscribedSymbols(kline.defaultText, 200);
+      if (cancelled) return;
+      setSymbols(items);
+      setSymbol((current) => current || items[0] || "");
+    })().catch(() => undefined);
     return () => {
       cancelled = true;
     };
@@ -369,8 +377,8 @@ export function WorkbenchBacktestPage() {
     setStrategyName(first.strategyName || "");
     setStrategyVersion(first.strategyVersion || "");
     setSymbol((current) => current || first.symbol || "");
-    setText(first.text || "15m");
-  }, [selectedTaskId, taskOptions]);
+    setText(first.text || defaultText);
+  }, [defaultText, selectedTaskId, taskOptions]);
 
   const metrics = useMemo(
     () => [
@@ -631,10 +639,11 @@ export function WorkbenchBacktestPage() {
             <div className="field">
               <label>频率</label>
               <select value={text} onChange={(event) => setText(event.target.value)}>
-                <option value="15m">15m</option>
-                <option value="30m">30m</option>
-                <option value="1h">1h</option>
-                <option value="1d">1d</option>
+                {supportedTexts.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
               </select>
             </div>
             <div className="field">
@@ -664,7 +673,7 @@ export function WorkbenchBacktestPage() {
                 setStrategyName(option.strategyName || "");
                 setStrategyVersion(option.strategyVersion || "");
                 setSymbol(option.symbol || "");
-                setText(option.text || "15m");
+                setText(option.text || defaultText);
               }}
             >
               <option value="">今天还没有可选的回测任务</option>

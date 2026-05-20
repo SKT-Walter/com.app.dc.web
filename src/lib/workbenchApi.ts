@@ -20,6 +20,7 @@ export const workbenchMethods = {
   backtestReport: { serverName: "SIMSvr", method: "dc.sim.workbench.backtest.report.query" },
   publishRecordList: { serverName: "SIMSvr", method: "dc.sim.workbench.publish.record.list.query" },
 
+  klineSupportedTexts: { serverName: "INDSvr", method: "dc.ind.kline.supported.texts.query" },
   liveSelectionList: { serverName: "INDSvr", method: "dc.ind.workbench.live.selection.list.query" },
   liveSelectionDetail: { serverName: "INDSvr", method: "dc.ind.workbench.live.selection.detail.query" },
   liveStrategyList: { serverName: "INDSvr", method: "dc.ind.workbench.live.strategy.list.query" },
@@ -59,6 +60,35 @@ export async function postWorkbench<TReq extends object, TResp>(key: keyof typeo
 
 function unwrap<T>(value: any): T {
   return (value?.data ?? value) as T;
+}
+
+const fallbackSupportedKlineTexts = ["1m", "5m", "15m", "30m", "1h", "1d"];
+const fallbackDefaultKlineText = "15m";
+
+type SupportedKlineTexts = {
+  supportedTexts: string[];
+  defaultText: string;
+};
+
+let supportedKlineTextsCache: SupportedKlineTexts | null = null;
+let supportedKlineTextsPromise: Promise<SupportedKlineTexts> | null = null;
+
+function normalizeKlineTexts(value: any): SupportedKlineTexts {
+  const rawTexts = Array.isArray(value?.supportedTexts) ? value.supportedTexts : fallbackSupportedKlineTexts;
+  const supportedTexts: string[] = Array.from(
+    new Set(
+      rawTexts
+        .map((item: any) => String(item ?? "").trim())
+        .filter(Boolean),
+    ),
+  );
+  const defaultText: string = supportedTexts.includes(String(value?.defaultText ?? "").trim())
+    ? String(value?.defaultText ?? "").trim()
+    : (supportedTexts.includes(fallbackDefaultKlineText) ? fallbackDefaultKlineText : (supportedTexts[0] || fallbackDefaultKlineText));
+  return {
+    supportedTexts: supportedTexts.length > 0 ? supportedTexts : [...fallbackSupportedKlineTexts],
+    defaultText,
+  };
 }
 
 export async function fetchGenerationList(content: Record<string, unknown>) {
@@ -123,6 +153,32 @@ export async function fetchBacktestReport(content: Record<string, unknown>) {
 
 export async function fetchPublishRecordList(content: Record<string, unknown>) {
   return unwrap<any>(await postWorkbench("publishRecordList", content));
+}
+
+export async function fetchSupportedKlineTexts(): Promise<SupportedKlineTexts> {
+  if (supportedKlineTextsCache) {
+    return supportedKlineTextsCache;
+  }
+  if (!supportedKlineTextsPromise) {
+    supportedKlineTextsPromise = postWorkbench("klineSupportedTexts", {})
+      .then((value) => {
+        const normalized = normalizeKlineTexts(unwrap<any>(value));
+        supportedKlineTextsCache = normalized;
+        return normalized;
+      })
+      .catch(() => {
+        const fallback = {
+          supportedTexts: [...fallbackSupportedKlineTexts],
+          defaultText: fallbackDefaultKlineText,
+        };
+        supportedKlineTextsCache = fallback;
+        return fallback;
+      })
+      .finally(() => {
+        supportedKlineTextsPromise = null;
+      });
+  }
+  return supportedKlineTextsPromise;
 }
 
 export async function createBacktest(content: Record<string, unknown>) {
@@ -221,8 +277,10 @@ export async function generateQuantDailyReview(content: Record<string, unknown>)
   return unwrap<any>(await postWorkbench("quantDailyReviewGenerate", content));
 }
 
-export async function fetchSubscribedSymbols(text = "15m", limit = 200): Promise<string[]> {
-  const data = await fetchLiveSelectionList({ text, limit });
+export async function fetchSubscribedSymbols(text?: string, limit = 200): Promise<string[]> {
+  const supported = await fetchSupportedKlineTexts();
+  const resolvedText = text && text.trim() ? text.trim() : supported.defaultText;
+  const data = await fetchLiveSelectionList({ text: resolvedText, limit });
   const items = Array.isArray(data?.items) ? data.items : [];
   const selectionSymbols = items
     .map((item: any) => String(item?.symbol ?? "").trim().toUpperCase())
