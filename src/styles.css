@@ -622,7 +622,7 @@ textarea {
   border: 1px solid var(--line);
   border-radius: 16px;
   padding: 14px;
-  min-height: 280px;
+  min-height: 300px;
   box-shadow: var(--shadow);
 }
 
@@ -635,15 +635,14 @@ textarea {
 .monitor-chart-empty {
   display: grid;
   place-items: center;
-  min-height: 220px;
+  min-height: 236px;
   color: var(--muted);
   font-size: 14px;
 }
 
-.monitor-chart-svg {
-  display: block;
+.monitor-chart-canvas {
   width: 100%;
-  height: auto;
+  height: 236px;
 }
 
 .monitor-selected-row {
