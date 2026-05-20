@@ -453,6 +453,7 @@ export function WorkbenchLivePage() {
   const [tradeRange, setTradeRange] = useState<OrderTradeFilterState>(todayOrderTradeRange(initialReportDate));
   const [tradeQueryRange, setTradeQueryRange] = useState<OrderTradeFilterState>(todayOrderTradeRange(initialReportDate));
   const [message, setMessage] = useState("");
+  const [strategyReloadTick, setStrategyReloadTick] = useState(0);
   const [detailTitle, setDetailTitle] = useState("");
   const [detailContent, setDetailContent] = useState("");
   const [detailLoading, setDetailLoading] = useState(false);
@@ -595,7 +596,7 @@ export function WorkbenchLivePage() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [reportDate, strategyPagination.page, strategyPagination.pageSize]);
+  }, [reportDate, strategyPagination.page, strategyPagination.pageSize, strategyReloadTick]);
 
   useEffect(() => {
     if (activeTab !== "signals") return;
@@ -738,7 +739,7 @@ export function WorkbenchLivePage() {
         text: row.textScope,
       });
       setMessage(`策略已上线：${row.strategyName}`);
-      setStrategyPagination((current) => ({ ...current }));
+      setStrategyReloadTick((current) => current + 1);
     } catch (error: any) {
       setMessage(`上线失败：${error?.message || "unknown error"}`);
     }
@@ -750,7 +751,7 @@ export function WorkbenchLivePage() {
         strategyName: row.strategyName,
       });
       setMessage(`策略已下线：${row.strategyName}`);
-      setStrategyPagination((current) => ({ ...current }));
+      setStrategyReloadTick((current) => current + 1);
     } catch (error: any) {
       setMessage(`下线失败：${error?.message || "unknown error"}`);
     }
