@@ -49,12 +49,20 @@ type RecordTab = "task" | "publish";
 const today = new Date().toISOString().slice(0, 10);
 const fallbackSupportedTexts = ["1m", "5m", "15m", "30m", "1h", "1d"];
 const maxBacktestBarsByText: Record<string, number> = {
-  "1m": 60000,
-  "5m": 80000,
-  "15m": 120000,
-  "30m": 120000,
-  "1h": 120000,
-  "1d": 3650,
+  "1m": 525600,
+  "5m": 525600,
+  "15m": 175200,
+  "30m": 87600,
+  "1h": 43800,
+  "1d": 1825,
+};
+const defaultBacktestDaysByText: Record<string, number> = {
+  "1m": 365,
+  "5m": 730,
+  "15m": 730,
+  "30m": 730,
+  "1h": 730,
+  "1d": 730,
 };
 const barsPerDayByText: Record<string, number> = {
   "1m": 1440,
@@ -72,7 +80,7 @@ function normalizeTextValue(value?: string) {
 
 function resolveMaxBars(text?: string) {
   const normalized = normalizeTextValue(text);
-  return maxBacktestBarsByText[normalized] ?? 120000;
+  return maxBacktestBarsByText[normalized] ?? 175200;
 }
 
 function resolveBarsPerDay(text?: string) {
@@ -86,13 +94,22 @@ function resolveMaxDays(text?: string) {
   return Math.max(1, Math.floor((maxBars - 1) / barsPerDay) + 1);
 }
 
+function resolveDefaultDays(text?: string) {
+  const normalized = normalizeTextValue(text);
+  return defaultBacktestDaysByText[normalized] ?? 730;
+}
+
 function shiftDate(dateText: string, days: number) {
   const value = new Date(`${dateText}T00:00:00`);
   value.setDate(value.getDate() + days);
   return value.toISOString().slice(0, 10);
 }
 
-function suggestBeginDate(text: string, endDate: string) {
+function suggestDefaultBeginDate(text: string, endDate: string) {
+  return shiftDate(endDate, -(resolveDefaultDays(text) - 1));
+}
+
+function suggestMaxBeginDate(text: string, endDate: string) {
   return shiftDate(endDate, -(resolveMaxDays(text) - 1));
 }
 
@@ -106,7 +123,7 @@ function estimateBacktestBars(text: string, beginDate: string, endDate: string) 
   return Math.max(0, days * resolveBarsPerDay(text));
 }
 
-const defaultBacktestBeginDate = suggestBeginDate(fallbackDefaultText, today);
+const defaultBacktestBeginDate = suggestDefaultBeginDate(fallbackDefaultText, today);
 const defaultBacktestEndDate = today;
 
 function parseTime(value?: string) {
@@ -120,6 +137,10 @@ function sortByTimeDesc<T extends { time?: string; publishTime?: string }>(items
 function formatElapsed(value?: unknown) {
   const ms = Number(value ?? 0);
   if (!Number.isFinite(ms) || ms <= 0) return "-";
+  if (ms < 60000) {
+    const totalSeconds = Math.max(1, Math.round(ms / 1000));
+    return `${totalSeconds}秒`;
+  }
   const totalMinutes = Math.max(1, Math.round(ms / 60000));
   const hours = Math.floor(totalMinutes / 60);
   const minutes = totalMinutes % 60;
@@ -146,6 +167,11 @@ function isRunningStatus(code?: string) {
   return upper.includes("RUN");
 }
 
+function isPendingLikeStatus(code?: string) {
+  const upper = String(code ?? "").toUpperCase();
+  return upper.includes("PEND") || upper.includes("QUEUE") || upper.includes("RETRY") || upper.includes("SUSPEND");
+}
+
 function resolveElapsedText(
   elapsedMs: unknown,
   createTime?: string,
@@ -153,22 +179,27 @@ function resolveElapsedText(
   statusCode?: string,
   serverTime?: string,
 ) {
-  const finishedElapsed = formatElapsed(elapsedMs);
-  if (finishedElapsed !== "-") {
-    return finishedElapsed;
-  }
-  if (isFinishedStatus(statusCode)) {
-    return "-";
-  }
-  const startedAt = parseDisplayTime(updateTime) || parseDisplayTime(createTime);
-  if (!startedAt) {
-    return "-";
-  }
+  const createdAt = parseDisplayTime(createTime);
+  const updatedAt = parseDisplayTime(updateTime);
   const now = parseDisplayTime(serverTime) || Date.now();
-  if (now <= startedAt) {
-    return "1分钟";
+  if (isFinishedStatus(statusCode)) {
+    const totalElapsed = createdAt > 0 && updatedAt >= createdAt ? updatedAt - createdAt : Number(elapsedMs ?? 0);
+    return formatElapsed(totalElapsed);
   }
-  return formatElapsed(now - startedAt);
+  if (isPendingLikeStatus(statusCode)) {
+    return "0分钟";
+  }
+  if (isRunningStatus(statusCode)) {
+    if (createdAt <= 0) {
+      return formatElapsed(elapsedMs);
+    }
+    if (now <= createdAt) {
+      return "0分钟";
+    }
+    return formatElapsed(now - createdAt);
+  }
+  const fallbackElapsed = formatElapsed(elapsedMs);
+  return fallbackElapsed === "-" ? "-" : fallbackElapsed;
 }
 
 function statusClass(code: string) {
@@ -381,16 +412,6 @@ export function WorkbenchBacktestPage() {
   const [noticeTitle, setNoticeTitle] = useState("");
   const [noticeContent, setNoticeContent] = useState("");
 
-  const backtestRangeHint = useMemo(() => {
-    const maxDays = resolveMaxDays(text);
-    const maxBars = resolveMaxBars(text);
-    const estimatedBars = estimateBacktestBars(text, beginDate, endDate);
-    return {
-      text: `${text} 默认最多支持最近 ${maxDays} 天，约 ${maxBars} 根K线`,
-      overLimit: estimatedBars > maxBars,
-    };
-  }, [text, beginDate, endDate]);
-
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -400,7 +421,7 @@ export function WorkbenchBacktestPage() {
       setDefaultText(kline.defaultText);
       const resolvedText = kline.supportedTexts.includes(text) ? text : kline.defaultText;
       setText(resolvedText);
-      setBeginDate(suggestBeginDate(resolvedText, defaultBacktestEndDate));
+      setBeginDate(suggestDefaultBeginDate(resolvedText, defaultBacktestEndDate));
       const items = await fetchSubscribedSymbols(kline.defaultText, 200);
       if (cancelled) return;
       setSymbols(items);
@@ -489,12 +510,14 @@ export function WorkbenchBacktestPage() {
     if (selectedTaskId) return;
     if (taskOptions.length === 0) return;
     const first = taskOptions[0].row;
+    const nextText = first.text || defaultText;
     setSelectedTaskId(first.taskId);
     setStrategyName(first.strategyName || "");
     setStrategyVersion(first.strategyVersion || "");
     setSymbol((current) => current || first.symbol || "");
-    setText(first.text || defaultText);
-  }, [defaultText, selectedTaskId, taskOptions]);
+    setText(nextText);
+    setBeginDate(suggestDefaultBeginDate(nextText, endDate));
+  }, [defaultText, endDate, selectedTaskId, taskOptions]);
 
   const metrics = useMemo(
     () => [
@@ -587,7 +610,7 @@ export function WorkbenchBacktestPage() {
     const estimatedBars = estimateBacktestBars(text, beginDate, endDate);
     const maxBars = resolveMaxBars(text);
     if (estimatedBars > maxBars) {
-      const adjustedBeginDate = suggestBeginDate(text, endDate);
+      const adjustedBeginDate = suggestMaxBeginDate(text, endDate);
       setBeginDate(adjustedBeginDate);
       openNotice("提示", `${text} 时间段太长，最多支持约 ${maxBars} 根K线，已自动调整开始日期到 ${adjustedBeginDate}。请确认后重新提交。`);
       return;
@@ -765,7 +788,7 @@ export function WorkbenchBacktestPage() {
                   const nextEndDate = event.target.value;
                   setEndDate(nextEndDate);
                   if (estimateBacktestBars(text, beginDate, nextEndDate) > resolveMaxBars(text)) {
-                    setBeginDate(suggestBeginDate(text, nextEndDate));
+                    setBeginDate(suggestMaxBeginDate(text, nextEndDate));
                   }
                 }}
               />
@@ -777,7 +800,7 @@ export function WorkbenchBacktestPage() {
                 onChange={(event) => {
                   const nextText = event.target.value;
                   setText(nextText);
-                  setBeginDate(suggestBeginDate(nextText, endDate));
+                  setBeginDate(suggestDefaultBeginDate(nextText, endDate));
                 }}
               >
                 {supportedTexts.map((item) => (
@@ -786,9 +809,6 @@ export function WorkbenchBacktestPage() {
                   </option>
                 ))}
               </select>
-              <div className="field-hint" style={{ color: backtestRangeHint.overLimit ? "#b91c1c" : undefined }}>
-                {backtestRangeHint.text}
-              </div>
             </div>
             <div className="field">
               <label>交易品种</label>
@@ -819,7 +839,7 @@ export function WorkbenchBacktestPage() {
                 setSymbol(option.symbol || "");
                 const nextText = option.text || defaultText;
                 setText(nextText);
-                setBeginDate(suggestBeginDate(nextText, endDate));
+                setBeginDate(suggestDefaultBeginDate(nextText, endDate));
               }}
             >
               <option value="">今天还没有可选的回测任务</option>
