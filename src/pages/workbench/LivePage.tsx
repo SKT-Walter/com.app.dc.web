@@ -459,6 +459,7 @@ export function WorkbenchLivePage() {
   const [detailContent, setDetailContent] = useState("");
   const [detailLoading, setDetailLoading] = useState(false);
   const [defaultText, setDefaultText] = useState("15m");
+  const [selectionExpanded, setSelectionExpanded] = useState(false);
 
   const activeText = useMemo(() => firstSymbolText(selections, defaultText), [defaultText, selections]);
   const subscribedSymbolsText = useMemo(() => (symbols.length > 0 ? symbols.join(" / ") : "-"), [symbols]);
@@ -879,61 +880,79 @@ export function WorkbenchLivePage() {
           </div>
         </div>
 
-        <div className="live-list">
-          {selections.length > 0 ? (
-            selections.map((row) => (
-              <div className="live-item" key={`${row.symbol}-${row.text}`}>
-                <div className="live-head">
-                  <div>
-                    <div className="live-title">{row.symbol}</div>
-                    <div className="live-sub">
-                      {textOrDash(row.text)} / {humanDecision(row.decision)}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="live-grid live-grid-four">
-                  <div className="live-block">
-                    <h4>场景选择</h4>
-                    <div className="kv"><span>场景</span><b>{humanScene(row.scene)}</b></div>
-                    <div className="kv"><span>结构</span><b>{row.structure}</b></div>
-                    <div className="kv"><span>确认</span><b>{row.confirmation}</b></div>
-                    <div className="kv"><span>时间</span><b>{textOrDash(row.sceneTime)}</b></div>
-                    <div className="actions compact">
-                      <button className="btn light" onClick={() => openSelectionDetail(row, "scene")}>查看内容</button>
-                    </div>
-                  </div>
-
-                  <div className="live-block">
-                    <h4>策略选择</h4>
-                    <div className="kv"><span>策略名称</span><b>{row.strategyName}</b></div>
-                    <div className="kv"><span>动作</span><b>{humanDecision(row.decision)}</b></div>
-                    <div className="kv"><span>风险</span><b>{row.risk}</b></div>
-                    <div className="kv"><span>时间</span><b>{textOrDash(row.selectionTime)}</b></div>
-                    <div className="actions compact">
-                      <button className="btn light" onClick={() => openSelectionDetail(row, "selection")}>查看内容</button>
-                    </div>
-                  </div>
-
-                  <div className="live-block">
-                    <h4>选择原因</h4>
-                    <div className="reason">{row.reason}</div>
-                  </div>
-
-                  <div className="live-block">
-                    <h4>今日表现</h4>
-                    <div className="kv"><span>信号</span><b>{row.todaySignalCount}</b></div>
-                    <div className="kv"><span>订单</span><b>{row.todayOrderCount}</b></div>
-                    <div className="kv"><span>成交</span><b>{row.todayTradeCount}</b></div>
-                    <div className="kv"><span>盈亏</span><b>{row.todayPnl}</b></div>
-                  </div>
-                </div>
-              </div>
-            ))
-          ) : (
-            <div className="live-item">当前还没有可展示的场景与策略选择结果。</div>
-          )}
+        <div className="live-selection-toggle-bar">
+          <div className="live-selection-toggle-copy">
+            <div className="live-selection-toggle-title">场景与策略选择结果</div>
+            <div className="live-selection-toggle-sub">
+              {selectionExpanded ? `已展开 ${selections.length} 条` : `已折叠 ${selections.length} 条`}
+            </div>
+          </div>
+          <button
+            type="button"
+            className="btn light live-fold-toggle"
+            onClick={() => setSelectionExpanded((current) => !current)}
+          >
+            {selectionExpanded ? "收起" : "展开"}
+          </button>
         </div>
+
+        {selectionExpanded ? (
+          <div className="live-list">
+            {selections.length > 0 ? (
+              selections.map((row) => (
+                <div className="live-item" key={`${row.symbol}-${row.text}`}>
+                  <div className="live-head">
+                    <div>
+                      <div className="live-title">{row.symbol}</div>
+                      <div className="live-sub">
+                        {textOrDash(row.text)} / {humanDecision(row.decision)}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="live-grid live-grid-four">
+                    <div className="live-block">
+                      <h4>场景选择</h4>
+                      <div className="kv"><span>场景</span><b>{humanScene(row.scene)}</b></div>
+                      <div className="kv"><span>结构</span><b>{row.structure}</b></div>
+                      <div className="kv"><span>确认</span><b>{row.confirmation}</b></div>
+                      <div className="kv"><span>时间</span><b>{textOrDash(row.sceneTime)}</b></div>
+                      <div className="actions compact">
+                        <button className="btn light" onClick={() => openSelectionDetail(row, "scene")}>查看内容</button>
+                      </div>
+                    </div>
+
+                    <div className="live-block">
+                      <h4>策略选择</h4>
+                      <div className="kv"><span>策略名称</span><b>{row.strategyName}</b></div>
+                      <div className="kv"><span>动作</span><b>{humanDecision(row.decision)}</b></div>
+                      <div className="kv"><span>风险</span><b>{row.risk}</b></div>
+                      <div className="kv"><span>时间</span><b>{textOrDash(row.selectionTime)}</b></div>
+                      <div className="actions compact">
+                        <button className="btn light" onClick={() => openSelectionDetail(row, "selection")}>查看内容</button>
+                      </div>
+                    </div>
+
+                    <div className="live-block">
+                      <h4>选择原因</h4>
+                      <div className="reason">{row.reason}</div>
+                    </div>
+
+                    <div className="live-block">
+                      <h4>今日表现</h4>
+                      <div className="kv"><span>信号</span><b>{row.todaySignalCount}</b></div>
+                      <div className="kv"><span>订单</span><b>{row.todayOrderCount}</b></div>
+                      <div className="kv"><span>成交</span><b>{row.todayTradeCount}</b></div>
+                      <div className="kv"><span>盈亏</span><b>{row.todayPnl}</b></div>
+                    </div>
+                  </div>
+                </div>
+              ))
+            ) : (
+              <div className="live-item">当前还没有可展示的场景与策略选择结果。</div>
+            )}
+          </div>
+        ) : null}
       </div>
 
       <div className="card">
