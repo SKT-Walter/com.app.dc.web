@@ -18,6 +18,8 @@ type BacktestTaskRow = {
   strategyVersion: string;
   symbol: string;
   text: string;
+  beginDate: string;
+  endDate: string;
   elapsed: string;
   status: string;
   statusCode: string;
@@ -314,6 +316,8 @@ function normalizeTaskRow(item: any, serverTime?: string): BacktestTaskRow {
     strategyVersion: String(item.strategyVersion ?? ""),
     symbol: String(payloadSummary?.symbol || payloadSummary?.symbols || ""),
     text: String(payloadSummary?.text ?? ""),
+    beginDate: String(payloadSummary?.beginDate ?? ""),
+    endDate: String(payloadSummary?.endDate ?? ""),
     elapsed: resolveElapsedText(
       item.elapsedMs,
       item.createTime ?? item.task?.createTime,
@@ -379,7 +383,7 @@ function PaginationBar({
 }
 
 export function WorkbenchBacktestPage() {
-  const taskColumns = useResizableColumns([168, 188, 104, 132, 176, 280, 88, 120, 88, 108, 108, 300], 88);
+  const taskColumns = useResizableColumns([168, 188, 104, 132, 176, 280, 88, 120, 88, 120, 120, 108, 108, 300], 88);
   const publishColumns = useResizableColumns([168, 176, 280, 88, 120, 88, 168, 132], 88);
   const [tasks, setTasks] = useState<BacktestTaskRow[]>([]);
   const [records, setRecords] = useState<PublishRecordRow[]>([]);
@@ -636,7 +640,7 @@ export function WorkbenchBacktestPage() {
   }
 
   function renderTaskTable(rows: BacktestTaskRow[], emptyText: string) {
-    const headers = ["时间", "回测任务", "状态", "操作", "策略名称", "策略描述", "版本", "品种", "频率", "回测耗时", "运行进度", "说明"];
+    const headers = ["时间", "回测任务", "状态", "操作", "策略名称", "策略描述", "版本", "品种", "频率", "开始日期", "结束日期", "回测耗时", "运行进度", "说明"];
     return (
       <div className="table">
         <table className="resizable-table">
@@ -685,6 +689,8 @@ export function WorkbenchBacktestPage() {
                   <td title={row.strategyVersion}>{row.strategyVersion || "-"}</td>
                   <td title={row.symbol}>{row.symbol || "-"}</td>
                   <td title={row.text}>{row.text || "-"}</td>
+                  <td title={row.beginDate}>{row.beginDate || "-"}</td>
+                  <td title={row.endDate}>{row.endDate || "-"}</td>
                   <td title={row.elapsed}>{row.elapsed}</td>
                   <td title={row.runningProgressDetail}>{row.runningProgress}</td>
                   <td className="table-subtext" title={row.statusDetail}>{row.statusDetail || "-"}</td>

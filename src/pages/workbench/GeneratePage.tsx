@@ -67,12 +67,15 @@ type PaginationState = {
 
 const today = new Date().toISOString().slice(0, 10);
 const fallbackSupportedTexts = ["1m", "5m", "15m", "30m", "1h", "1d"];
-const defaultBacktestBeginDate = (() => {
-  const value = new Date();
-  value.setFullYear(value.getFullYear() - 2);
-  return value.toISOString().slice(0, 10);
-})();
-const defaultBacktestEndDate = today;
+const defaultBacktestDaysByText: Record<string, number> = {
+  "1m": 365,
+  "5m": 730,
+  "15m": 730,
+  "30m": 730,
+  "1h": 730,
+  "1d": 730,
+};
+const fallbackDefaultText = "15m";
 const defaultDescription =
   "EMA20 大于 EMA60 时只做多，价格回踩 EMA20 后重新收阳再开多；EMA20 小于 EMA60 时只做空。";
 
@@ -80,6 +83,25 @@ function daysAgo(days: number) {
   const value = new Date();
   value.setDate(value.getDate() - days);
   return value.toISOString().slice(0, 10);
+}
+
+function normalizeTextValue(value?: string) {
+  return String(value ?? "").trim().toLowerCase();
+}
+
+function resolveDefaultDays(text?: string) {
+  const normalized = normalizeTextValue(text);
+  return defaultBacktestDaysByText[normalized] ?? 730;
+}
+
+function shiftDate(dateText: string, days: number) {
+  const value = new Date(`${dateText}T00:00:00`);
+  value.setDate(value.getDate() + days);
+  return value.toISOString().slice(0, 10);
+}
+
+function suggestDefaultBeginDate(text: string, endDate: string) {
+  return shiftDate(endDate, -(resolveDefaultDays(text) - 1));
 }
 
 function statusClass(status: string) {
@@ -241,6 +263,47 @@ function mergeQualityRow(current: QualityRow, next: QualityRow) {
     content: prefer(next.content, current.content),
     contentPreview: prefer(next.contentPreview, current.contentPreview),
   };
+}
+
+function firstNonBlank(...values: unknown[]) {
+  for (const value of values) {
+    const text = String(value ?? "").trim();
+    if (text) return text;
+  }
+  return "";
+}
+
+function formatGenerationDetail(data: any) {
+  const task = data?.task ?? {};
+  const payload = data?.payload ?? {};
+  const beginDate = firstNonBlank(
+    payload?.beginDate,
+    payload?.backtestParam?.beginDate,
+    payload?.payload?.beginDate,
+    payload?.requestPayload?.beginDate,
+    task?.beginDate,
+  );
+  const endDate = firstNonBlank(
+    payload?.endDate,
+    payload?.backtestParam?.endDate,
+    payload?.payload?.endDate,
+    payload?.requestPayload?.endDate,
+    task?.endDate,
+  );
+  const text = firstNonBlank(data?.text, payload?.text, task?.text);
+  const symbol = firstNonBlank(data?.symbol, payload?.symbol, payload?.symbols, task?.symbol);
+  const summaryLines = [
+    `任务ID: ${firstNonBlank(task?.id, data?.taskId) || "-"}`,
+    `策略名称: ${firstNonBlank(task?.strategyName, data?.strategyName) || "-"}`,
+    `频率: ${text || "-"}`,
+    `品种: ${symbol || "-"}`,
+    `开始日期: ${beginDate || "-"}`,
+    `结束日期: ${endDate || "-"}`,
+    "",
+    "原始详情 JSON",
+    JSON.stringify(data, null, 2),
+  ];
+  return summaryLines.join("\n");
 }
 
 function resolveAnalyzeBlockReason(row: QualityRow) {
@@ -498,7 +561,7 @@ export function WorkbenchGeneratePage() {
       `任务详情 - ${taskId}`,
       async () => {
         const data = await fetchGenerationDetail({ taskId });
-        return JSON.stringify(data, null, 2);
+        return formatGenerationDetail(data);
       },
       "任务详情获取失败",
     );
@@ -547,6 +610,9 @@ export function WorkbenchGeneratePage() {
       return;
     }
     try {
+      const backtestEndDate = today;
+      const backtestText = text || defaultText || fallbackDefaultText;
+      const backtestBeginDate = suggestDefaultBeginDate(backtestText, backtestEndDate);
       await createGeneration({
         sourceType: "MANUAL",
         scene,
@@ -556,9 +622,9 @@ export function WorkbenchGeneratePage() {
         generationEngine: "full_java",
         payload: {
           symbols: symbol,
-          text,
-          beginDate: defaultBacktestBeginDate,
-          endDate: defaultBacktestEndDate,
+          text: backtestText,
+          beginDate: backtestBeginDate,
+          endDate: backtestEndDate,
         },
       });
       openNotice("成功", "策略生成并回测任务已提交。");
