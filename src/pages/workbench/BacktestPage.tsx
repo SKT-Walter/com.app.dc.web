@@ -3,6 +3,7 @@ import { WorkbenchModal } from "../../components/WorkbenchModal";
 import { useResizableColumns } from "../../lib/useResizableColumns";
 import {
   createBacktest,
+  fetchBacktestDetail,
   fetchBacktestList,
   fetchBacktestReport,
   fetchPublishRecordList,
@@ -334,6 +335,98 @@ function normalizeTaskRow(item: any, serverTime?: string): BacktestTaskRow {
   };
 }
 
+function firstNonBlank(...values: unknown[]) {
+  for (const value of values) {
+    const text = String(value ?? "").trim();
+    if (text) return text;
+  }
+  return "";
+}
+
+function formatBacktestDetail(data: any) {
+  const payloadSummary = data?.payloadSummary ?? {};
+  const payload = data?.payload ?? {};
+  const task = data?.task ?? {};
+  const beginDate = firstNonBlank(
+    payloadSummary?.beginDate,
+    payload?.beginDate,
+    payload?.backtestParam?.beginDate,
+    payload?.requestPayload?.beginDate,
+    task?.beginDate,
+  );
+  const endDate = firstNonBlank(
+    payloadSummary?.endDate,
+    payload?.endDate,
+    payload?.backtestParam?.endDate,
+    payload?.requestPayload?.endDate,
+    task?.endDate,
+  );
+  const text = firstNonBlank(payloadSummary?.text, payload?.text, payload?.backtestParam?.text, task?.text);
+  const symbol = firstNonBlank(
+    payloadSummary?.symbol,
+    payloadSummary?.symbols,
+    payload?.symbol,
+    payload?.symbols,
+    payload?.backtestParam?.symbol,
+    payload?.backtestParam?.symbols,
+    task?.symbol,
+  );
+  const stopPrice = firstNonBlank(
+    payloadSummary?.stopPrice,
+    payload?.stopPrice,
+    payload?.backtestParam?.stopPrice,
+    task?.stopPrice,
+  );
+  const takerPrice = firstNonBlank(
+    payloadSummary?.takerPrice,
+    payload?.takerPrice,
+    payload?.backtestParam?.takerPrice,
+    task?.takerPrice,
+  );
+  const firstStep = firstNonBlank(
+    payloadSummary?.firstStep,
+    payload?.firstStep,
+    payload?.backtestParam?.firstStep,
+    task?.firstStep,
+  );
+  const step = firstNonBlank(
+    payloadSummary?.step,
+    payload?.step,
+    payload?.backtestParam?.step,
+    task?.step,
+  );
+  const underTriggerProfitPrice = firstNonBlank(
+    payloadSummary?.underTriggerProfitPrice,
+    payload?.underTriggerProfitPrice,
+    payload?.backtestParam?.underTriggerProfitPrice,
+    task?.underTriggerProfitPrice,
+  );
+  const underTakerProfitPrice = firstNonBlank(
+    payloadSummary?.underTakerProfitPrice,
+    payload?.underTakerProfitPrice,
+    payload?.backtestParam?.underTakerProfitPrice,
+    task?.underTakerProfitPrice,
+  );
+  return [
+    `任务ID: ${firstNonBlank(data?.backtestTaskId, task?.backtestTaskId, task?.id) || "-"}`,
+    `策略名称: ${firstNonBlank(data?.strategyName, task?.strategyName) || "-"}`,
+    `策略版本: ${firstNonBlank(data?.strategyVersion, task?.strategyVersion) || "-"}`,
+    `品种: ${symbol || "-"}`,
+    `频率: ${text || "-"}`,
+    `开始日期: ${beginDate || "-"}`,
+    `结束日期: ${endDate || "-"}`,
+    `固定止损价: ${stopPrice || "-"}`,
+    `固定止盈价: ${takerPrice || "-"}`,
+    `移动止盈触发价: ${firstStep || "-"}`,
+    `移动止盈步长: ${step || "-"}`,
+    `兜底止盈触发价: ${underTriggerProfitPrice || "-"}`,
+    `兜底止盈价: ${underTakerProfitPrice || "-"}`,
+    "",
+    "原始详情 JSON",
+    JSON.stringify(data, null, 2),
+  ].join("\n");
+}
+
 function normalizePublishRecordRow(item: any): PublishRecordRow {
   return {
     publishTime: String(item.eventTime ?? ""),
@@ -566,6 +659,15 @@ export function WorkbenchBacktestPage() {
     }
   }
 
+  async function openTaskDetail(taskId: string) {
+    try {
+      const data = await fetchBacktestDetail({ backtestTaskId: taskId });
+      openNotice(`回测任务详情 - ${taskId}`, formatBacktestDetail(data));
+    } catch (error: any) {
+      openNotice("提示", `回测任务详情获取失败：${error?.message || "unknown error"}`);
+    }
+  }
+
   async function downloadTaskReport(taskId: string) {
     try {
       const data = await fetchBacktestReport({ backtestTaskId: taskId });
@@ -668,7 +770,13 @@ export function WorkbenchBacktestPage() {
               rows.map((row) => (
                 <tr key={row.taskId || `${row.strategyName}-${row.time}`}>
                   <td title={row.time}>{row.time || "-"}</td>
-                  <td title={row.taskId}>{row.taskId || "-"}</td>
+                  <td title={row.taskId}>
+                    {row.taskId ? (
+                      <button className="btn link" onClick={() => openTaskDetail(row.taskId)}>
+                        {row.taskId}
+                      </button>
+                    ) : "-"}
+                  </td>
                   <td title={row.status || row.statusCode}>
                     <span className={`tag ${statusClass(row.statusCode)}`}>{row.status || row.statusCode || "-"}</span>
                   </td>

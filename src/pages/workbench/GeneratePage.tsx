@@ -292,6 +292,34 @@ function formatGenerationDetail(data: any) {
   );
   const text = firstNonBlank(data?.text, payload?.text, task?.text);
   const symbol = firstNonBlank(data?.symbol, payload?.symbol, payload?.symbols, task?.symbol);
+  const firstStep = firstNonBlank(
+    payload?.firstStep,
+    payload?.backtestParam?.firstStep,
+    payload?.payload?.firstStep,
+    payload?.requestPayload?.firstStep,
+    task?.firstStep,
+  );
+  const step = firstNonBlank(
+    payload?.step,
+    payload?.backtestParam?.step,
+    payload?.payload?.step,
+    payload?.requestPayload?.step,
+    task?.step,
+  );
+  const underTriggerProfitPrice = firstNonBlank(
+    payload?.underTriggerProfitPrice,
+    payload?.backtestParam?.underTriggerProfitPrice,
+    payload?.payload?.underTriggerProfitPrice,
+    payload?.requestPayload?.underTriggerProfitPrice,
+    task?.underTriggerProfitPrice,
+  );
+  const underTakerProfitPrice = firstNonBlank(
+    payload?.underTakerProfitPrice,
+    payload?.backtestParam?.underTakerProfitPrice,
+    payload?.payload?.underTakerProfitPrice,
+    payload?.requestPayload?.underTakerProfitPrice,
+    task?.underTakerProfitPrice,
+  );
   const summaryLines = [
     `任务ID: ${firstNonBlank(task?.id, data?.taskId) || "-"}`,
     `策略名称: ${firstNonBlank(task?.strategyName, data?.strategyName) || "-"}`,
@@ -299,6 +327,10 @@ function formatGenerationDetail(data: any) {
     `品种: ${symbol || "-"}`,
     `开始日期: ${beginDate || "-"}`,
     `结束日期: ${endDate || "-"}`,
+    `移动止盈触发价: ${firstStep || "-"}`,
+    `移动止盈步长: ${step || "-"}`,
+    `兜底止盈触发价: ${underTriggerProfitPrice || "-"}`,
+    `兜底止盈价: ${underTakerProfitPrice || "-"}`,
     "",
     "原始详情 JSON",
     JSON.stringify(data, null, 2),
