@@ -2,6 +2,7 @@
 import { WorkbenchModal } from "../../components/WorkbenchModal";
 import { useResizableColumns } from "../../lib/useResizableColumns";
 import {
+  createGeneration,
   fetchLiveOrderList,
   fetchLiveSelectionDetail,
   fetchLiveSelectionList,
@@ -52,6 +53,7 @@ type LiveStrategyRow = {
   latestSignalTime: string;
   latestSignalAction: string;
   latestSignalSummary: string;
+  payload: string;
 };
 
 type LiveSignalRow = {
@@ -167,6 +169,12 @@ function todayOrderTradeRange(baseDate = localDateText()): OrderTradeFilterState
   };
 }
 
+function shiftDate(dateText: string, days: number) {
+  const value = new Date(`${dateText}T00:00:00`);
+  value.setDate(value.getDate() + days);
+  return value.toISOString().slice(0, 10);
+}
+
 function toDateValue(value: string) {
   const text = String(value ?? "").trim();
   if (!text) return "";
@@ -183,6 +191,70 @@ function fromDateValue(value: string, boundary: "start" | "end") {
 function textOrDash(value?: string) {
   const text = String(value ?? "").trim();
   return text || "-";
+}
+
+function firstNonBlankValue(...values: unknown[]) {
+  for (const value of values) {
+    const text = String(value ?? "").trim();
+    if (text) return text;
+  }
+  return "";
+}
+
+function parsePayloadObject(payload?: string) {
+  const text = String(payload ?? "").trim();
+  if (!text) return {} as Record<string, any>;
+  try {
+    const parsed = JSON.parse(text);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function normalizeScopeValue(value?: string) {
+  const text = String(value ?? "").trim();
+  if (!text || text === "*" || text === "-") return "";
+  return text;
+}
+
+function resolveRegenerateDefaultDays(text?: string) {
+  const normalized = String(text ?? "").trim().toLowerCase();
+  return normalized === "1m" ? 365 : 730;
+}
+
+function resolveRegenerateText(row: LiveStrategyRow, payload: Record<string, any>) {
+  const nestedPayload = payload?.payload ?? {};
+  const requestPayload = payload?.requestPayload ?? {};
+  const backtestParam = payload?.backtestParam ?? {};
+  return firstNonBlankValue(
+    normalizeScopeValue(row.textScope),
+    payload?.text,
+    payload?.timeframe,
+    nestedPayload?.text,
+    nestedPayload?.timeframe,
+    requestPayload?.text,
+    requestPayload?.timeframe,
+    backtestParam?.text,
+    backtestParam?.timeframe,
+  );
+}
+
+function resolveRegenerateSymbol(row: LiveStrategyRow, payload: Record<string, any>) {
+  const nestedPayload = payload?.payload ?? {};
+  const requestPayload = payload?.requestPayload ?? {};
+  const backtestParam = payload?.backtestParam ?? {};
+  return firstNonBlankValue(
+    normalizeScopeValue(row.symbolScope),
+    payload?.symbol,
+    payload?.symbols,
+    nestedPayload?.symbol,
+    nestedPayload?.symbols,
+    requestPayload?.symbol,
+    requestPayload?.symbols,
+    backtestParam?.symbol,
+    backtestParam?.symbols,
+  );
 }
 
 function sanitizeDisplayTime(value?: string) {
@@ -308,6 +380,7 @@ function normalizeStrategyRow(item: any): LiveStrategyRow {
     latestSignalTime: sanitizeDisplayTime(item?.latestSignalTime),
     latestSignalAction: textOrDash(item?.latestSignalAction),
     latestSignalSummary: textOrDash(item?.latestSignalSummary),
+    payload: String(item?.payload ?? ""),
   };
 }
 
@@ -763,6 +836,47 @@ export function WorkbenchLivePage() {
     }
   }
 
+  async function handleRegenerate(row: LiveStrategyRow) {
+    const payload = parsePayloadObject(row.payload);
+    const text = resolveRegenerateText(row, payload);
+    const symbol = resolveRegenerateSymbol(row, payload);
+    const description = row.description === "-" ? "" : row.description;
+    if (!description.trim()) {
+      setMessage(`策略生成并回测失败：${row.strategyName} 缺少策略描述`);
+      return;
+    }
+    if (!text) {
+      setMessage(`策略生成并回测失败：${row.strategyName} 缺少回测频率`);
+      return;
+    }
+    if (!symbol) {
+      setMessage(`策略生成并回测失败：${row.strategyName} 缺少回测品种`);
+      return;
+    }
+    const endDate = localDateText();
+    const beginDate = shiftDate(endDate, -(resolveRegenerateDefaultDays(text) - 1));
+    try {
+      await createGeneration({
+        sourceType: "MANUAL",
+        scene: row.scene || "",
+        strategyName: row.strategyName,
+        description: description.trim(),
+        provider: "deepseek",
+        generationEngine: "full_java",
+        parentVersion: row.strategyVersion,
+        payload: {
+          symbols: symbol,
+          text,
+          beginDate,
+          endDate,
+        },
+      });
+      setMessage(`策略生成并回测已提交：${row.strategyName} ${row.strategyVersion} -> 下一版本`);
+    } catch (error: any) {
+      setMessage(`策略生成并回测失败：${error?.message || "unknown error"}`);
+    }
+  }
+
   function renderRecordQueryBar(
     range: TimeRangeState,
     setRange: (value: TimeRangeState) => void,
@@ -1007,9 +1121,15 @@ export function WorkbenchLivePage() {
                           <td>
                             <div className="strategy-row-actions">
                               {row.status === "ACTIVE" ? (
-                                <button className="btn danger" onClick={() => handleOffline(row)}>下线</button>
+                                <>
+                                  <button className="btn danger" onClick={() => handleOffline(row)}>下线</button>
+                                  <button className="btn light" onClick={() => handleRegenerate(row)}>策略生成并回测</button>
+                                </>
                               ) : (
-                                <button className="btn success" onClick={() => handleOnline(row)}>上线</button>
+                                <>
+                                  <button className="btn success" onClick={() => handleOnline(row)}>上线</button>
+                                  <button className="btn light" onClick={() => handleRegenerate(row)}>策略生成并回测</button>
+                                </>
                               )}
                             </div>
                           </td>

@@ -24,6 +24,7 @@ type BacktestTaskRow = {
   elapsed: string;
   status: string;
   statusCode: string;
+  publishLiveStatus: string;
   statusDetail: string;
   resultCount: string;
   runningProgress: string;
@@ -301,6 +302,7 @@ function buildRecoveryProgress(recoveryPlan?: Record<string, any>) {
 function normalizeTaskRow(item: any, serverTime?: string): BacktestTaskRow {
   const payloadSummary = item?.payloadSummary ?? {};
   const statusCode = String(item.statusCode ?? item.status ?? "");
+  const publish = item?.publish ?? {};
   const runningProgress = buildRunningProgress(payloadSummary?.runningProgress);
   const recoveryProgress = buildRecoveryProgress(payloadSummary?.recoveryPlan);
   const normalizedProgress = isSuccessStatus(statusCode) && runningProgress.display === "-"
@@ -328,6 +330,15 @@ function normalizeTaskRow(item: any, serverTime?: string): BacktestTaskRow {
     ),
     status: String(item.status ?? ""),
     statusCode,
+    publishLiveStatus:
+      isSuccessStatus(statusCode) &&
+      (
+        Boolean(publish?.active)
+        || String(publish?.releaseEventType ?? "").trim() !== ""
+        || String(publish?.releaseEventTime ?? "").trim() !== ""
+      )
+        ? "成功"
+        : "失败",
     statusDetail: String(item.statusDetail ?? ""),
     resultCount: String(item.report?.resultCount ?? item.summary?.resultCount ?? "-"),
     runningProgress: normalizedProgress.display,
@@ -434,8 +445,8 @@ function normalizePublishRecordRow(item: any): PublishRecordRow {
     strategyName: String(item.strategyName ?? ""),
     strategyDescription: String(item.strategyDescription ?? ""),
     version: String(item.toVersion ?? ""),
-    symbol: String(item.summary?.symbol ?? "-"),
-    text: String(item.summary?.text ?? "-"),
+    symbol: String(item.symbol ?? item.summary?.symbol ?? "-"),
+    text: String(item.text ?? item.summary?.text ?? "-"),
     sourceTask: String(item.summary?.sid ?? item.summary?.strategyVersion ?? "-"),
   };
 }
@@ -476,7 +487,7 @@ function PaginationBar({
 }
 
 export function WorkbenchBacktestPage() {
-  const taskColumns = useResizableColumns([168, 188, 104, 132, 176, 280, 88, 120, 88, 120, 120, 108, 108, 300], 88);
+  const taskColumns = useResizableColumns([168, 188, 104, 104, 132, 176, 280, 88, 120, 88, 120, 120, 108, 108, 300], 88);
   const publishColumns = useResizableColumns([168, 176, 280, 88, 120, 88, 168, 132], 88);
   const [tasks, setTasks] = useState<BacktestTaskRow[]>([]);
   const [records, setRecords] = useState<PublishRecordRow[]>([]);
@@ -742,7 +753,7 @@ export function WorkbenchBacktestPage() {
   }
 
   function renderTaskTable(rows: BacktestTaskRow[], emptyText: string) {
-    const headers = ["时间", "回测任务", "状态", "操作", "策略名称", "策略描述", "版本", "品种", "频率", "开始日期", "结束日期", "回测耗时", "运行进度", "说明"];
+    const headers = ["时间", "回测任务", "状态", "发布实盘", "操作", "策略名称", "策略描述", "版本", "品种", "频率", "开始日期", "结束日期", "回测耗时", "运行进度", "说明"];
     return (
       <div className="table">
         <table className="resizable-table">
@@ -779,6 +790,9 @@ export function WorkbenchBacktestPage() {
                   </td>
                   <td title={row.status || row.statusCode}>
                     <span className={`tag ${statusClass(row.statusCode)}`}>{row.status || row.statusCode || "-"}</span>
+                  </td>
+                  <td title={row.publishLiveStatus}>
+                    <span className={`tag ${row.publishLiveStatus === "成功" ? "green" : "red"}`}>{row.publishLiveStatus}</span>
                   </td>
                   <td>
                     {canShowTaskReport(row) ? (
