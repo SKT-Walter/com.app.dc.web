@@ -337,8 +337,8 @@ function normalizeTaskRow(item: any, serverTime?: string): BacktestTaskRow {
         || String(publish?.releaseEventType ?? "").trim() !== ""
         || String(publish?.releaseEventTime ?? "").trim() !== ""
       )
-        ? "成功"
-        : "失败",
+        ? "已发布"
+        : "",
     statusDetail: String(item.statusDetail ?? ""),
     resultCount: String(item.report?.resultCount ?? item.summary?.resultCount ?? "-"),
     runningProgress: normalizedProgress.display,
@@ -792,7 +792,9 @@ export function WorkbenchBacktestPage() {
                     <span className={`tag ${statusClass(row.statusCode)}`}>{row.status || row.statusCode || "-"}</span>
                   </td>
                   <td title={row.publishLiveStatus}>
-                    <span className={`tag ${row.publishLiveStatus === "成功" ? "green" : "red"}`}>{row.publishLiveStatus}</span>
+                    {row.publishLiveStatus ? (
+                      <span className="tag green">{row.publishLiveStatus}</span>
+                    ) : null}
                   </td>
                   <td>
                     {canShowTaskReport(row) ? (
