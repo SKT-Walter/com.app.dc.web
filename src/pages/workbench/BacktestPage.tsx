@@ -753,7 +753,7 @@ export function WorkbenchBacktestPage() {
   }
 
   function renderTaskTable(rows: BacktestTaskRow[], emptyText: string) {
-    const headers = ["时间", "回测任务", "状态", "发布实盘", "操作", "策略名称", "策略描述", "版本", "品种", "频率", "开始日期", "结束日期", "回测耗时", "运行进度", "说明"];
+    const headers = ["时间", "回测任务", "状态", "运行进度", "发布实盘", "操作", "策略名称", "策略描述", "版本", "品种", "频率", "开始日期", "结束日期", "回测耗时", "说明"];
     return (
       <div className="table">
         <table className="resizable-table">
@@ -782,15 +782,12 @@ export function WorkbenchBacktestPage() {
                 <tr key={row.taskId || `${row.strategyName}-${row.time}`}>
                   <td title={row.time}>{row.time || "-"}</td>
                   <td title={row.taskId}>
-                    {row.taskId ? (
-                      <button className="btn link" onClick={() => openTaskDetail(row.taskId)}>
-                        {row.taskId}
-                      </button>
-                    ) : "-"}
+                    {row.taskId || "-"}
                   </td>
                   <td title={row.status || row.statusCode}>
                     <span className={`tag ${statusClass(row.statusCode)}`}>{row.status || row.statusCode || "-"}</span>
                   </td>
+                  <td title={row.runningProgressDetail}>{row.runningProgress}</td>
                   <td title={row.publishLiveStatus}>
                     {row.publishLiveStatus ? (
                       <span className="tag green">{row.publishLiveStatus}</span>
@@ -816,7 +813,6 @@ export function WorkbenchBacktestPage() {
                   <td title={row.beginDate}>{row.beginDate || "-"}</td>
                   <td title={row.endDate}>{row.endDate || "-"}</td>
                   <td title={row.elapsed}>{row.elapsed}</td>
-                  <td title={row.runningProgressDetail}>{row.runningProgress}</td>
                   <td className="table-subtext" title={row.statusDetail}>{row.statusDetail || "-"}</td>
                 </tr>
               ))

@@ -468,6 +468,10 @@ textarea {
   grid-template-columns: minmax(220px, 1fr) minmax(220px, 1fr) minmax(180px, 240px) minmax(180px, 220px) auto;
 }
 
+.live-query-bar-orders {
+  grid-template-columns: minmax(150px, 180px) minmax(150px, 180px) minmax(180px, 220px) minmax(160px, 200px) minmax(160px, 200px) auto;
+}
+
 .live-query-bar .field {
   min-width: 0;
 }
@@ -547,6 +551,88 @@ textarea {
   padding: 11px 12px;
   font-size: 14px;
   background: #fff;
+}
+
+.multi-select-dropdown {
+  position: relative;
+  width: 100%;
+}
+
+.multi-select-summary {
+  list-style: none;
+  border: 1px solid #d7deea;
+  border-radius: 12px;
+  padding: 11px 40px 11px 12px;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.4;
+  color: #101828;
+  background: #fff;
+  cursor: pointer;
+  user-select: none;
+  position: relative;
+}
+
+.multi-select-summary::-webkit-details-marker {
+  display: none;
+}
+
+.multi-select-summary::after {
+  content: "▾";
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #667085;
+  font-size: 12px;
+}
+
+.multi-select-dropdown[open] .multi-select-summary {
+  border-color: #98a2b3;
+  box-shadow: 0 0 0 3px rgba(17, 24, 39, 0.04);
+}
+
+.multi-select-dropdown[open] .multi-select-summary::after {
+  content: "▴";
+}
+
+.multi-select-panel {
+  position: absolute;
+  z-index: 8;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  background: #fff;
+  border: 1px solid #d7deea;
+  border-radius: 12px;
+  box-shadow: 0 12px 28px rgba(16, 24, 40, 0.12);
+  padding: 8px;
+  max-height: 220px;
+  overflow: auto;
+}
+
+.multi-select-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 6px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.multi-select-option:hover {
+  background: #f8fafc;
+}
+
+.multi-select-option input {
+  width: auto;
+  margin: 0;
+}
+
+.multi-select-option span {
+  font-size: 14px;
+  line-height: 1.4;
+  color: #101828;
 }
 
 .field textarea {
@@ -967,12 +1053,23 @@ th {
 .strategy-row-actions {
   display: flex;
   gap: 8px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  min-width: 210px;
 }
 
 .strategy-row-actions .btn {
   padding: 8px 11px;
   font-size: 12px;
+}
+
+.strategy-action-cell {
+  white-space: nowrap;
+}
+
+.live-strategy-toolbar {
+  margin-bottom: 12px;
+  justify-content: flex-end;
 }
 
 .table-actions-wrap {
@@ -1253,6 +1350,7 @@ th {
 
   .strategy-row-actions {
     margin-top: 10px;
+    min-width: 0;
   }
 
   .log-row {

@@ -94,6 +94,7 @@ type LiveOrderRow = {
   avgPx: string;
   lastPx: string;
   lastQty: string;
+  fee: string;
   rejectText: string;
   realizedPnl: string;
 };
@@ -144,6 +145,10 @@ type OrderTradeFilterState = TimeRangeState & {
   symbol: string;
 };
 
+type OrderFilterState = OrderTradeFilterState & {
+  ordTypes: string[];
+};
+
 type LiveTab = "strategies" | "signals" | "orders" | "trades";
 
 function localDateText(date = new Date()) {
@@ -168,6 +173,23 @@ function todayOrderTradeRange(baseDate = localDateText()): OrderTradeFilterState
     symbol: "",
   };
 }
+
+function todayOrderRange(baseDate = localDateText()): OrderFilterState {
+  return {
+    ...todayOrderTradeRange(baseDate),
+    ordTypes: [],
+  };
+}
+
+const DEFAULT_ORDER_TYPE_OPTIONS = [
+  "LIMIT",
+  "MARKET",
+  "STOP",
+  "STOP_MARKET",
+  "TAKE_PROFIT",
+  "TAKE_PROFIT_MARKET",
+  "TRAILING_STOP_MARKET",
+];
 
 function shiftDate(dateText: string, days: number) {
   const value = new Date(`${dateText}T00:00:00`);
@@ -425,6 +447,7 @@ function normalizeOrderRow(item: any): LiveOrderRow {
     avgPx: textOrDash(item?.avgPx),
     lastPx: textOrDash(item?.lastPx),
     lastQty: textOrDash(item?.lastQty),
+    fee: formatCompactNumber(item?.fee ?? 0),
     rejectText: textOrDash(item?.rejectText),
     realizedPnl: formatCompactNumber(item?.realizedPnl ?? 0),
   };
@@ -501,9 +524,9 @@ function PaginationBar({
 
 export function WorkbenchLivePage() {
   const initialReportDate = localDateText();
-  const strategyColumns = useResizableColumns([176, 280, 88, 120, 88, 88, 88, 260, 260, 160, 160, 110, 92], 88);
+  const strategyColumns = useResizableColumns([220, 176, 280, 88, 120, 88, 88, 88, 260, 260, 160, 160, 110], 88);
   const signalColumns = useResizableColumns([168, 120, 72, 72, 72, 88, 88, 150, 88, 100, 100, 100, 220], 88);
-  const orderColumns = useResizableColumns([168, 168, 120, 88, 160, 72, 104, 104, 104, 160, 88, 88, 168, 168, 96, 96, 96, 96, 96, 96, 96, 180], 88);
+  const orderColumns = useResizableColumns([168, 168, 120, 88, 160, 72, 104, 104, 104, 160, 88, 88, 168, 168, 96, 96, 96, 96, 96, 96, 96, 96, 110, 180], 88);
   const tradeColumns = useResizableColumns([168, 168, 120, 88, 160, 72, 104, 104, 160, 88, 88, 168, 168, 168, 96, 96, 96, 110], 88);
 
   const [symbols, setSymbols] = useState<string[]>([]);
@@ -522,8 +545,8 @@ export function WorkbenchLivePage() {
   const [reportDate, setReportDate] = useState(initialReportDate);
   const [signalRange, setSignalRange] = useState<TimeRangeState>(todayRange(initialReportDate));
   const [signalQueryRange, setSignalQueryRange] = useState<TimeRangeState>(todayRange(initialReportDate));
-  const [orderRange, setOrderRange] = useState<OrderTradeFilterState>(todayOrderTradeRange(initialReportDate));
-  const [orderQueryRange, setOrderQueryRange] = useState<OrderTradeFilterState>(todayOrderTradeRange(initialReportDate));
+  const [orderRange, setOrderRange] = useState<OrderFilterState>(todayOrderRange(initialReportDate));
+  const [orderQueryRange, setOrderQueryRange] = useState<OrderFilterState>(todayOrderRange(initialReportDate));
   const [tradeRange, setTradeRange] = useState<OrderTradeFilterState>(todayOrderTradeRange(initialReportDate));
   const [tradeQueryRange, setTradeQueryRange] = useState<OrderTradeFilterState>(todayOrderTradeRange(initialReportDate));
   const [message, setMessage] = useState("");
@@ -533,6 +556,12 @@ export function WorkbenchLivePage() {
   const [detailLoading, setDetailLoading] = useState(false);
   const [defaultText, setDefaultText] = useState("15m");
   const [selectionExpanded, setSelectionExpanded] = useState(false);
+  const orderTypeOptions = useMemo(() => {
+    const dynamic = orderRows
+      .map((row) => String(row.ordType ?? "").trim().toUpperCase())
+      .filter((value) => value && value !== "-");
+    return Array.from(new Set([...DEFAULT_ORDER_TYPE_OPTIONS, ...dynamic]));
+  }, [orderRows]);
 
   const activeText = useMemo(() => firstSymbolText(selections, defaultText), [defaultText, selections]);
   const subscribedSymbolsText = useMemo(() => (symbols.length > 0 ? symbols.join(" / ") : "-"), [symbols]);
@@ -543,8 +572,10 @@ export function WorkbenchLivePage() {
     const previousDate = reportDate;
     const previousSignalDefault = todayRange(previousDate);
     const nextSignalDefault = todayRange(nextDate);
-    const previousOrderDefault = todayOrderTradeRange(previousDate);
-    const nextOrderDefault = todayOrderTradeRange(nextDate);
+    const previousOrderDefault = todayOrderRange(previousDate);
+    const nextOrderDefault = todayOrderRange(nextDate);
+    const previousTradeDefault = todayOrderTradeRange(previousDate);
+    const nextTradeDefault = todayOrderTradeRange(nextDate);
     setReportDate(nextDate);
     setSignalRange((current) => (
       current.startTime === previousSignalDefault.startTime && current.endTime === previousSignalDefault.endTime
@@ -561,6 +592,7 @@ export function WorkbenchLivePage() {
         && current.endTime === previousOrderDefault.endTime
         && !current.quantId
         && !current.symbol
+        && current.ordTypes.length === 0
         ? nextOrderDefault
         : current
     ));
@@ -569,23 +601,24 @@ export function WorkbenchLivePage() {
         && current.endTime === previousOrderDefault.endTime
         && !current.quantId
         && !current.symbol
+        && current.ordTypes.length === 0
         ? nextOrderDefault
         : current
     ));
     setTradeRange((current) => (
-      current.startTime === previousOrderDefault.startTime
-        && current.endTime === previousOrderDefault.endTime
+      current.startTime === previousTradeDefault.startTime
+        && current.endTime === previousTradeDefault.endTime
         && !current.quantId
         && !current.symbol
-        ? nextOrderDefault
+        ? nextTradeDefault
         : current
     ));
     setTradeQueryRange((current) => (
-      current.startTime === previousOrderDefault.startTime
-        && current.endTime === previousOrderDefault.endTime
+      current.startTime === previousTradeDefault.startTime
+        && current.endTime === previousTradeDefault.endTime
         && !current.quantId
         && !current.symbol
-        ? nextOrderDefault
+        ? nextTradeDefault
         : current
     ));
   }
@@ -723,6 +756,7 @@ export function WorkbenchLivePage() {
           endTime: orderQueryRange.endTime,
           symbol: orderQueryRange.symbol,
           quantId: orderQueryRange.quantId,
+          ordTypes: orderQueryRange.ordTypes,
           page: orderPagination.page,
           pageSize: orderPagination.pageSize,
         });
@@ -837,6 +871,12 @@ export function WorkbenchLivePage() {
   }
 
   async function handleRegenerate(row: LiveStrategyRow) {
+    const confirmed = window.confirm(
+      `确认重新提交策略生成并回测？\n\n策略：${row.strategyName}\n版本：${row.strategyVersion}\n\n系统会基于当前策略逻辑重新提交到 INDSvr，并生成下一版本。`,
+    );
+    if (!confirmed) {
+      return;
+    }
     const payload = parsePayloadObject(row.payload);
     const text = resolveRegenerateText(row, payload);
     const symbol = resolveRegenerateSymbol(row, payload);
@@ -877,11 +917,74 @@ export function WorkbenchLivePage() {
     }
   }
 
+  async function submitRegenerate(row: LiveStrategyRow) {
+    const payload = parsePayloadObject(row.payload);
+    const text = resolveRegenerateText(row, payload);
+    const symbol = resolveRegenerateSymbol(row, payload);
+    const description = row.description === "-" ? "" : row.description;
+    if (!description.trim()) {
+      throw new Error(`${row.strategyName} 缺少策略描述`);
+    }
+    if (!text) {
+      throw new Error(`${row.strategyName} 缺少回测频率`);
+    }
+    if (!symbol) {
+      throw new Error(`${row.strategyName} 缺少回测品种`);
+    }
+    const endDate = localDateText();
+    const beginDate = shiftDate(endDate, -(resolveRegenerateDefaultDays(text) - 1));
+    await createGeneration({
+      sourceType: "MANUAL",
+      scene: row.scene || "",
+      strategyName: row.strategyName,
+      description: description.trim(),
+      provider: "deepseek",
+      generationEngine: "full_java",
+      parentVersion: row.strategyVersion,
+      payload: {
+        symbols: symbol,
+        text,
+        beginDate,
+        endDate,
+      },
+    });
+  }
+
+  async function handleBatchRegenerate() {
+    if (liveRows.length === 0) {
+      setMessage("批量策略生成并回测失败：当前没有可提交的实盘策略");
+      return;
+    }
+    const confirmed = window.confirm(
+      `确认批量重新提交策略生成并回测？\n\n当前策略数量：${liveRows.length}\n\n系统会将当前列表中的所有策略重新提交到 INDSvr，并分别生成下一版本。`,
+    );
+    if (!confirmed) {
+      return;
+    }
+    let successCount = 0;
+    const failures: string[] = [];
+    for (const row of liveRows) {
+      try {
+        await submitRegenerate(row);
+        successCount += 1;
+      } catch (error: any) {
+        failures.push(error?.message || `${row.strategyName} 提交失败`);
+      }
+    }
+    if (failures.length === 0) {
+      setMessage(`批量策略生成并回测已提交：共 ${successCount} 条`);
+      return;
+    }
+    const preview = failures.slice(0, 3).join("；");
+    setMessage(
+      `批量策略生成并回测部分失败：成功 ${successCount} 条，失败 ${failures.length} 条${preview ? `；${preview}` : ""}`,
+    );
+  }
+
   function renderRecordQueryBar(
     range: TimeRangeState,
     setRange: (value: TimeRangeState) => void,
     onQuery: () => void,
-    onToday: () => void,
   ) {
     return (
       <div className="query-bar live-query-bar">
@@ -905,19 +1008,95 @@ export function WorkbenchLivePage() {
           <button className="btn primary" onClick={onQuery}>
             查询
           </button>
-          <button className="btn light" onClick={onToday}>
-            回到今天
+        </div>
+      </div>
+    );
+  }
+
+  function renderOrderQueryBar(
+    range: OrderFilterState,
+    setRange: (value: OrderFilterState) => void,
+    onQuery: () => void,
+  ) {
+    return (
+      <div className="query-bar live-query-bar live-query-bar-wide live-query-bar-orders">
+        <div className="field">
+          <label>开始日期</label>
+          <input
+            type="date"
+            value={toDateValue(range.startTime)}
+            onChange={(event) => setRange({ ...range, startTime: fromDateValue(event.target.value, "start") })}
+          />
+        </div>
+        <div className="field">
+          <label>结束日期</label>
+          <input
+            type="date"
+            value={toDateValue(range.endTime)}
+            onChange={(event) => setRange({ ...range, endTime: fromDateValue(event.target.value, "end") })}
+          />
+        </div>
+        <div className="field">
+          <label>QuantId</label>
+          <select value={range.quantId} onChange={(event) => setRange({ ...range, quantId: event.target.value })}>
+            <option value="">全部 QuantId</option>
+            {quantIds.map((quantId) => (
+              <option key={quantId} value={quantId}>
+                {quantId}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <label>交易品种</label>
+          <select value={range.symbol} onChange={(event) => setRange({ ...range, symbol: event.target.value })}>
+            <option value="">全部品种</option>
+            {symbols.map((symbol) => (
+              <option key={symbol} value={symbol}>
+                {symbol}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <label>订单类型</label>
+          <details className="multi-select-dropdown">
+            <summary className="multi-select-summary">选择订单类型</summary>
+            <div className="multi-select-panel">
+              {orderTypeOptions.map((ordType) => {
+                const checked = range.ordTypes.includes(ordType);
+                return (
+                  <label key={ordType} className="multi-select-option">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={(event) => {
+                        const ordTypes = event.target.checked
+                          ? [...range.ordTypes, ordType]
+                          : range.ordTypes.filter((value) => value !== ordType);
+                        setRange({ ...range, ordTypes });
+                      }}
+                    />
+                    <span>{ordType}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </details>
+        </div>
+        <div className="actions live-query-actions">
+          <button className="btn primary" onClick={onQuery}>
+            查询
           </button>
         </div>
       </div>
     );
   }
 
-  function renderOrderTradeQueryBar(
+  function renderTradeQueryBar(
     range: OrderTradeFilterState,
     setRange: (value: OrderTradeFilterState) => void,
     onQuery: () => void,
-    onToday: () => void,
   ) {
     return (
       <div className="query-bar live-query-bar live-query-bar-wide">
@@ -962,9 +1141,6 @@ export function WorkbenchLivePage() {
         <div className="actions live-query-actions">
           <button className="btn primary" onClick={onQuery}>
             查询
-          </button>
-          <button className="btn light" onClick={onToday}>
-            回到今天
           </button>
         </div>
       </div>
@@ -1080,6 +1256,11 @@ export function WorkbenchLivePage() {
 
         {activeTab === "strategies" ? (
           <>
+            <div className="table-actions-wrap table-actions-nowrap live-strategy-toolbar">
+              <button className="btn success" onClick={handleBatchRegenerate}>
+                批量策略生成并回测
+              </button>
+            </div>
             <div className="table">
               <table className="resizable-table">
                 <colgroup>
@@ -1089,7 +1270,7 @@ export function WorkbenchLivePage() {
                 </colgroup>
                 <thead>
                   <tr>
-                    {["策略名称", "策略描述", "版本", "交易品种", "频率", "场景", "状态", "今日表现", "最近信号", "上线时间", "下线时间", "来源", "操作"].map((title, index) => (
+                    {["操作", "策略名称", "策略描述", "版本", "交易品种", "频率", "场景", "状态", "今日表现", "最近信号", "上线时间", "下线时间", "来源"].map((title, index) => (
                       <th key={title}>
                         <div className="th-content">
                           <span>{title}</span>
@@ -1106,6 +1287,21 @@ export function WorkbenchLivePage() {
                       const latestSignal = [sanitizeDisplayTime(row.latestSignalTime), row.latestSignalAction !== "-" ? row.latestSignalAction : "", row.latestSignalSummary !== "-" ? row.latestSignalSummary : ""].filter(Boolean).join(" / ");
                       return (
                         <tr key={row.id}>
+                          <td className="strategy-action-cell">
+                            <div className="strategy-row-actions">
+                              {row.status === "ACTIVE" ? (
+                                <>
+                                  <button className="btn danger" onClick={() => handleOffline(row)}>下线</button>
+                                  <button className="btn success" onClick={() => handleRegenerate(row)}>策略生成并回测</button>
+                                </>
+                              ) : (
+                                <>
+                                  <button className="btn success" onClick={() => handleOnline(row)}>上线</button>
+                                  <button className="btn success" onClick={() => handleRegenerate(row)}>策略生成并回测</button>
+                                </>
+                              )}
+                            </div>
+                          </td>
                           <td title={row.description || row.strategyName}>{row.strategyName}</td>
                           <td title={row.description || "-"}>{row.description || "-"}</td>
                           <td title={row.strategyVersion}>{row.strategyVersion}</td>
@@ -1118,21 +1314,6 @@ export function WorkbenchLivePage() {
                           <td title={textOrDash(row.effectiveTime)}>{textOrDash(row.effectiveTime)}</td>
                           <td title={textOrDash(row.retireTime)}>{textOrDash(row.retireTime)}</td>
                           <td title={row.source}>{row.source}</td>
-                          <td>
-                            <div className="strategy-row-actions">
-                              {row.status === "ACTIVE" ? (
-                                <>
-                                  <button className="btn danger" onClick={() => handleOffline(row)}>下线</button>
-                                  <button className="btn light" onClick={() => handleRegenerate(row)}>策略生成并回测</button>
-                                </>
-                              ) : (
-                                <>
-                                  <button className="btn success" onClick={() => handleOnline(row)}>上线</button>
-                                  <button className="btn light" onClick={() => handleRegenerate(row)}>策略生成并回测</button>
-                                </>
-                              )}
-                            </div>
-                          </td>
                         </tr>
                       );
                     })
@@ -1160,12 +1341,6 @@ export function WorkbenchLivePage() {
               () => {
                 setSignalPagination((current) => ({ ...current, page: 1 }));
                 setSignalQueryRange(signalRange);
-              },
-              () => {
-                const range = todayRange(reportDate);
-                setSignalRange(range);
-                setSignalPagination((current) => ({ ...current, page: 1 }));
-                setSignalQueryRange(range);
               },
             )}
             <div className="table">
@@ -1218,30 +1393,24 @@ export function WorkbenchLivePage() {
 
         {activeTab === "orders" ? (
           <>
-            {renderOrderTradeQueryBar(
+            {renderOrderQueryBar(
               orderRange,
               setOrderRange,
               () => {
                 setOrderPagination((current) => ({ ...current, page: 1 }));
                 setOrderQueryRange({ ...orderRange });
               },
-              () => {
-                const range = todayOrderTradeRange(reportDate);
-                setOrderRange(range);
-                setOrderPagination((current) => ({ ...current, page: 1 }));
-                setOrderQueryRange(range);
-              },
             )}
             <div className="table">
               <table className="resizable-table">
-                <colgroup>{Array.from({ length: 22 }).map((_, index) => <col key={index} style={orderColumns.colStyle(index)} />)}</colgroup>
+                <colgroup>{Array.from({ length: 24 }).map((_, index) => <col key={index} style={orderColumns.colStyle(index)} />)}</colgroup>
                 <thead>
                   <tr>
-                    {["创建时间", "事件时间", "交易品种", "交易方式", "QuantId", "方向", "订单类型", "订单状态", "执行类型", "策略名称", "版本", "场景", "本地单号", "订单号", "委托数量", "累计成交", "剩余数量", "委托价格", "均价", "最新价", "最新量", "拒绝原因"].map((title, index) => (
+                    {["创建时间", "事件时间", "交易品种", "交易方式", "QuantId", "方向", "订单类型", "订单状态", "执行类型", "策略名称", "版本", "场景", "本地单号", "订单号", "委托数量", "累计成交", "剩余数量", "委托价格", "均价", "最新价", "最新量", "手续费", "实现盈亏", "拒绝原因"].map((title, index) => (
                       <th key={title}>
                         <div className="th-content">
                           <span>{title}</span>
-                          {index < 21 ? <span className="col-resize-handle" onMouseDown={(event) => orderColumns.startResize(index, event)} /> : null}
+                          {index < 23 ? <span className="col-resize-handle" onMouseDown={(event) => orderColumns.startResize(index, event)} /> : null}
                         </div>
                       </th>
                     ))}
@@ -1272,11 +1441,13 @@ export function WorkbenchLivePage() {
                         <td title={row.avgPx}>{row.avgPx}</td>
                         <td title={row.lastPx}>{row.lastPx}</td>
                         <td title={row.lastQty}>{row.lastQty}</td>
+                        <td title={row.fee}>{row.fee}</td>
+                        <td title={row.realizedPnl}>{row.realizedPnl}</td>
                         <td title={row.rejectText}>{row.rejectText}</td>
                       </tr>
                     ))
                   ) : (
-                    <tr><td colSpan={22}>当前查询范围内还没有订单记录。</td></tr>
+                    <tr><td colSpan={24}>当前查询范围内还没有订单记录。</td></tr>
                   )}
                 </tbody>
               </table>
@@ -1291,18 +1462,12 @@ export function WorkbenchLivePage() {
 
         {activeTab === "trades" ? (
           <>
-            {renderOrderTradeQueryBar(
+            {renderTradeQueryBar(
               tradeRange,
               setTradeRange,
               () => {
                 setTradePagination((current) => ({ ...current, page: 1 }));
                 setTradeQueryRange({ ...tradeRange });
-              },
-              () => {
-                const range = todayOrderTradeRange(reportDate);
-                setTradeRange(range);
-                setTradePagination((current) => ({ ...current, page: 1 }));
-                setTradeQueryRange(range);
               },
             )}
             <div className="table">
