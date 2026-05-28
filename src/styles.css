@@ -703,6 +703,234 @@ textarea {
   gap: 16px;
 }
 
+.network-topology-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.network-topology-card {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 16px;
+  box-shadow: var(--shadow);
+  position: relative;
+}
+
+.network-topology-title {
+  font-size: 15px;
+  font-weight: 900;
+  color: #101828;
+}
+
+.network-topology-legend {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  color: #667085;
+  font-size: 12px;
+}
+
+.network-topology-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  display: inline-block;
+}
+
+.legend-dot.green {
+  background: #16a34a;
+}
+
+.legend-dot.orange {
+  background: #f59e0b;
+}
+
+.legend-dot.red {
+  background: #ef4444;
+}
+
+.network-topology-svg {
+  width: 100%;
+  height: 420px;
+  margin-top: 12px;
+  background: linear-gradient(180deg, #fbfdff 0%, #f8fafc 100%);
+  border: 1px solid #e6edf7;
+  border-radius: 14px;
+}
+
+.service-topology-flow-shell {
+  position: relative;
+  height: 460px;
+  margin-top: 12px;
+  border: 1px solid #e6edf7;
+  border-radius: 14px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #fbfdff 0%, #f8fafc 100%);
+}
+
+.service-topology-flow-shell .react-flow {
+  background: transparent;
+}
+
+.service-topology-flow-shell .react-flow__attribution {
+  display: none;
+}
+
+.service-topology-flow-shell .react-flow__controls,
+.service-topology-flow-shell .react-flow__minimap {
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.12);
+}
+
+.service-topology-flow-shell .react-flow__controls-button {
+  width: 30px;
+  height: 30px;
+  border-bottom: 1px solid #e6edf7;
+}
+
+.service-topology-flow-shell .react-flow__edge-path {
+  filter: drop-shadow(0 1px 1px rgba(15, 23, 42, 0.08));
+}
+
+.service-topology-flow-shell .react-flow__edge-textbg {
+  rx: 999px;
+  ry: 999px;
+}
+
+.service-topology-node {
+  min-width: 188px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid #dbe5f2;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.12);
+  padding: 14px 14px 12px;
+  backdrop-filter: blur(6px);
+}
+
+.service-topology-handle {
+  width: 8px;
+  height: 8px;
+  opacity: 0;
+  background: transparent;
+  border: 0;
+  pointer-events: none;
+}
+
+.service-topology-node-green {
+  border-color: rgba(22, 163, 74, 0.35);
+}
+
+.service-topology-node-orange {
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+.service-topology-node-red {
+  border-color: rgba(239, 68, 68, 0.4);
+}
+
+.service-topology-node-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.service-topology-node-title {
+  font-size: 15px;
+  line-height: 1.2;
+  font-weight: 900;
+  color: #101828;
+}
+
+.service-topology-node-meta {
+  margin-top: 10px;
+  font-size: 12px;
+  color: #667085;
+  line-height: 1.45;
+}
+
+.service-topology-node-stats {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+
+.service-topology-node-stats span {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: #f5f8fc;
+  color: #344054;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.network-topology-tooltip {
+  position: absolute;
+  z-index: 12;
+  min-width: 180px;
+  max-width: 260px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.94);
+  color: #fff;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.22);
+  pointer-events: none;
+}
+
+.network-topology-tooltip-title {
+  font-size: 13px;
+  font-weight: 800;
+  margin-bottom: 6px;
+}
+
+.network-topology-tooltip-line {
+  font-size: 12px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.88);
+  word-break: break-word;
+}
+
+.network-node-card {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px;
+  box-shadow: var(--shadow);
+}
+
+.network-node-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.network-node-title {
+  font-size: 15px;
+  font-weight: 900;
+  color: #101828;
+}
+
+.network-node-sub {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
 .monitor-chart-card {
   background: #fff;
   border: 1px solid var(--line);
@@ -1332,7 +1560,8 @@ th {
   }
 
   .monitor-card-grid,
-  .monitor-chart-grid {
+  .monitor-chart-grid,
+  .network-topology-grid {
     grid-template-columns: 1fr;
   }
 

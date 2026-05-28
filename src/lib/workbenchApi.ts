@@ -265,6 +265,16 @@ export async function fetchSystemProcessMonitorHistory(content: Record<string, u
   return unwrap<any>(await postWorkbench("systemProcessMonitorHistory", content));
 }
 
+export async function fetchServerMonitorSnapshot() {
+  return unwrap<any>(
+    await postGateway<Record<string, never>, any>({
+      serverName: "gateway",
+      method: "getServerMonitorSnapshot",
+      content: {},
+    }),
+  );
+}
+
 export async function fetchQuantDailyReviewQuantIds(content: Record<string, unknown>) {
   return unwrap<any>(await postWorkbench("quantDailyReviewQuantIds", content));
 }

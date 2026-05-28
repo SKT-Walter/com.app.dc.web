@@ -46,6 +46,17 @@ function normalizeGatewayResponse(value: any) {
     return value;
   }
   const row = value as Record<string, unknown>;
+  if (
+    Array.isArray((row as any).nodes)
+    || Array.isArray((row as any).edges)
+    || typeof row.serverTime === "number"
+  ) {
+    return {
+      code: 0,
+      msg: "",
+      data: value,
+    };
+  }
   return {
     code: row.code ?? row.Code,
     msg: row.msg ?? row.Msg ?? "",

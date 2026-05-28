@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { LineTrendChart } from "../../components/LineTrendChart";
+import { ServiceTopologyGraph } from "../../components/ServiceTopologyGraph";
 import { WorkbenchModal } from "../../components/WorkbenchModal";
 import { useResizableColumns } from "../../lib/useResizableColumns";
 import {
   fetchSubscribedSymbols,
+  fetchServerMonitorSnapshot,
   fetchSystemErrorDetail,
   fetchSystemErrorList,
   fetchSystemOverview,
@@ -32,7 +34,48 @@ type ErrorRow = {
   tags?: string[];
 };
 
-type MonitorTab = "error" | "server" | "process";
+type MonitorTab = "error" | "server" | "process" | "network";
+
+type NetworkNode = {
+  serviceName: string;
+  role?: string;
+  status: "CONNECTED" | "PARTIAL" | "DISCONNECTED";
+  localAddress: string;
+  inbound: number;
+  outbound: number;
+};
+
+type NetworkEdge = {
+  source: string;
+  target: string;
+  channelType: string;
+  topic: string;
+  status: "CONNECTED" | "CONNECTING" | "DISCONNECTED";
+  lastActiveTime: string;
+  errorCount: number;
+};
+
+type ZkStatusRow = {
+  serviceName: string;
+  role: string;
+  zkConnected: boolean;
+  nodePath: string;
+  activeNode: string;
+  reason: string;
+  updateTime: string;
+};
+
+type NetworkNodePosition = {
+  x: number;
+  y: number;
+};
+
+type NetworkTooltipState = {
+  x: number;
+  y: number;
+  title: string;
+  lines: string[];
+};
 
 const today = new Date().toISOString().slice(0, 10);
 const tenDaysAgo = (() => {
@@ -42,6 +85,51 @@ const tenDaysAgo = (() => {
 })();
 const pageSize = 20;
 const errorDays = 2;
+
+const networkPreviewNodes: NetworkNode[] = [
+  { serviceName: "GW", status: "CONNECTED", localAddress: "14.0.47.20:3002", inbound: 7, outbound: 12 },
+  { serviceName: "QuantSvr", status: "CONNECTED", localAddress: "14.0.47.20:30041", inbound: 3, outbound: 5 },
+  { serviceName: "INDSvr", status: "CONNECTED", localAddress: "14.0.47.20:30044", inbound: 2, outbound: 4 },
+  { serviceName: "SIMSvr", status: "CONNECTED", localAddress: "14.0.47.20:30045", inbound: 2, outbound: 3 },
+  { serviceName: "BatchSvr", status: "PARTIAL", localAddress: "14.0.47.20:30046", inbound: 1, outbound: 2 },
+  { serviceName: "APSSvr", status: "CONNECTED", localAddress: "14.0.47.20:30043", inbound: 4, outbound: 1 },
+  { serviceName: "MDSvr", status: "CONNECTED", localAddress: "14.0.47.20:30033", inbound: 4, outbound: 1 },
+];
+
+const networkPreviewEdges: NetworkEdge[] = [
+  { source: "GW", target: "QuantSvr", channelType: "request", topic: "dc.quant.*", status: "CONNECTED", lastActiveTime: "2026-05-27 16:42:15", errorCount: 0 },
+  { source: "GW", target: "INDSvr", channelType: "request", topic: "dc.ind.*", status: "CONNECTED", lastActiveTime: "2026-05-27 16:42:13", errorCount: 0 },
+  { source: "GW", target: "SIMSvr", channelType: "request", topic: "dc.sim.*", status: "CONNECTED", lastActiveTime: "2026-05-27 16:42:12", errorCount: 0 },
+  { source: "GW", target: "BatchSvr", channelType: "request", topic: "dc.batch.*", status: "CONNECTED", lastActiveTime: "2026-05-27 16:41:58", errorCount: 0 },
+  { source: "QuantSvr", target: "APSSvr", channelType: "subscribe", topic: "order/position/userData", status: "CONNECTED", lastActiveTime: "2026-05-27 16:42:16", errorCount: 0 },
+  { source: "QuantSvr", target: "MDSvr", channelType: "subscribe", topic: "kline/trade", status: "CONNECTED", lastActiveTime: "2026-05-27 16:42:14", errorCount: 0 },
+  { source: "INDSvr", target: "MDSvr", channelType: "subscribe", topic: "kline", status: "CONNECTED", lastActiveTime: "2026-05-27 16:42:10", errorCount: 0 },
+  { source: "INDSvr", target: "SIMSvr", channelType: "request", topic: "backtest.create", status: "CONNECTED", lastActiveTime: "2026-05-27 16:40:44", errorCount: 0 },
+  { source: "BatchSvr", target: "GW", channelType: "request", topic: "review/report", status: "CONNECTING", lastActiveTime: "2026-05-27 16:39:08", errorCount: 2 },
+];
+
+const networkPreviewZkRows: ZkStatusRow[] = [
+  { serviceName: "GW", role: "ACTIVE", zkConnected: true, nodePath: "/dc/gw/000000014", activeNode: "14.0.47.20:3002", reason: "healthy", updateTime: "2026-05-27 16:42:20" },
+  { serviceName: "QuantSvr", role: "ACTIVE", zkConnected: true, nodePath: "/dc/quant/000000122", activeNode: "14.0.47.20:30041", reason: "healthy", updateTime: "2026-05-27 16:42:19" },
+  { serviceName: "INDSvr", role: "ACTIVE", zkConnected: true, nodePath: "/dc/ind/000000091", activeNode: "14.0.47.20:30044", reason: "healthy", updateTime: "2026-05-27 16:42:18" },
+  { serviceName: "SIMSvr", role: "ACTIVE", zkConnected: true, nodePath: "/dc/sim/000000077", activeNode: "14.0.47.20:30045", reason: "healthy", updateTime: "2026-05-27 16:42:18" },
+  { serviceName: "BatchSvr", role: "STANDBY", zkConnected: true, nodePath: "/dc/batch/000000033", activeNode: "14.0.47.20:30046", reason: "standby", updateTime: "2026-05-27 16:42:17" },
+];
+
+function formatDateTime(value: unknown) {
+  const num = Number(value ?? 0);
+  if (!Number.isFinite(num) || num <= 0) {
+    return "-";
+  }
+  const date = new Date(num);
+  const yyyy = date.getFullYear();
+  const mm = `${date.getMonth() + 1}`.padStart(2, "0");
+  const dd = `${date.getDate()}`.padStart(2, "0");
+  const hh = `${date.getHours()}`.padStart(2, "0");
+  const mi = `${date.getMinutes()}`.padStart(2, "0");
+  const ss = `${date.getSeconds()}`.padStart(2, "0");
+  return `${yyyy}-${mm}-${dd} ${hh}:${mi}:${ss}`;
+}
 
 function formatCompactNumber(value: unknown) {
   const num = Number(value ?? 0);
@@ -121,8 +209,86 @@ function normalizeStatus(status: string) {
   return { text: text.replace("ERROR", "异常"), cls: "red" };
 }
 
+function normalizeNetworkStatus(status: string) {
+  const upper = String(status || "").toUpperCase();
+  if (upper === "CONNECTED") return { text: "正常", cls: "green" };
+  if (upper === "CONNECTING" || upper === "PARTIAL") return { text: upper === "PARTIAL" ? "部分异常" : "连接中", cls: "orange" };
+  return { text: "断开", cls: "red" };
+}
+
 function sanitizeModuleTimeText(value: string) {
   return value.includes("1970-01-01") ? "" : value;
+}
+
+function topologyStroke(status: string) {
+  const upper = String(status || "").toUpperCase();
+  if (upper === "CONNECTED") return "#16a34a";
+  if (upper === "CONNECTING" || upper === "PARTIAL") return "#f59e0b";
+  return "#ef4444";
+}
+
+function clampNetworkNodePosition(position: NetworkNodePosition): NetworkNodePosition {
+  return {
+    x: Math.max(92, Math.min(868, position.x)),
+    y: Math.max(48, Math.min(352, position.y)),
+  };
+}
+
+function buildNetworkTopologyPositions(nodes: NetworkNode[]): Record<string, NetworkNodePosition> {
+  const positions: Record<string, NetworkNodePosition> = {};
+  const gatewayNode = nodes.find((node) => String(node.serviceName).toUpperCase() === "GW");
+  const otherNodes = nodes.filter((node) => node !== gatewayNode);
+  if (gatewayNode) {
+    positions[gatewayNode.serviceName] = { x: 480, y: 64 };
+  }
+  if (otherNodes.length === 0) {
+    return positions;
+  }
+  const columns = Math.min(3, Math.max(1, Math.ceil(Math.sqrt(otherNodes.length))));
+  const horizontalStart = columns === 1 ? 480 : 180;
+  const horizontalGap = columns === 1 ? 0 : (780 - horizontalStart) / Math.max(1, columns - 1);
+  const verticalBase = gatewayNode ? 188 : 112;
+  const rowGap = 128;
+  otherNodes.forEach((node, index) => {
+    const row = Math.floor(index / columns);
+    const col = index % columns;
+    positions[node.serviceName] = clampNetworkNodePosition({
+      x: horizontalStart + horizontalGap * col,
+      y: verticalBase + rowGap * row,
+    });
+  });
+  return positions;
+}
+
+function buildTopologyEdgeGeometry(
+  source: NetworkNodePosition,
+  target: NetworkNodePosition,
+  hasReverse: boolean,
+  directionKey: string,
+) {
+  const dx = target.x - source.x;
+  const dy = target.y - source.y;
+  const length = Math.max(1, Math.sqrt(dx * dx + dy * dy));
+  const unitX = dx / length;
+  const unitY = dy / length;
+  const perpX = -unitY;
+  const perpY = unitX;
+  const reverseKey = `${directionKey.split("->")[1]}->${directionKey.split("->")[0]}`;
+  const offset = hasReverse ? (directionKey < reverseKey ? -20 : 20) : 0;
+  const nodeRadius = 78;
+  const startX = source.x + unitX * nodeRadius + perpX * offset;
+  const startY = source.y + unitY * nodeRadius + perpY * offset;
+  const endX = target.x - unitX * nodeRadius + perpX * offset;
+  const endY = target.y - unitY * nodeRadius + perpY * offset;
+  const midX = (startX + endX) / 2;
+  const midY = (startY + endY) / 2;
+  const controlX = midX + perpX * (hasReverse ? offset * 0.8 : 0);
+  const controlY = midY + perpY * (hasReverse ? offset * 0.8 : 0);
+  return {
+    path: `M ${startX} ${startY} Q ${controlX} ${controlY} ${endX} ${endY}`,
+    midX,
+    midY,
+  };
 }
 
 function buildModuleRows(data: any) {
@@ -200,12 +366,17 @@ export function WorkbenchSystemPage() {
   const [message, setMessage] = useState("");
   const [symbols, setSymbols] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState<MonitorTab>("error");
+  const [networkPositions, setNetworkPositions] = useState<Record<string, NetworkNodePosition>>({});
+  const [draggingNode, setDraggingNode] = useState<{ serviceName: string; offsetX: number; offsetY: number } | null>(null);
+  const [networkTooltip, setNetworkTooltip] = useState<NetworkTooltipState | null>(null);
+  const topologySvgRef = useRef<SVGSVGElement | null>(null);
 
   const [serverSnapshot, setServerSnapshot] = useState<any>(null);
   const [serverHistory, setServerHistory] = useState<any[]>([]);
   const [processSnapshot, setProcessSnapshot] = useState<any[]>([]);
   const [processHistory, setProcessHistory] = useState<any[]>([]);
   const [selectedService, setSelectedService] = useState("GW");
+  const [serverMonitorSnapshot, setServerMonitorSnapshot] = useState<any>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -333,6 +504,48 @@ export function WorkbenchSystemPage() {
     };
   }, [activeTab, selectedService]);
 
+  useEffect(() => {
+    setNetworkPositions((current) => {
+      const rows = Array.isArray(serverMonitorSnapshot?.nodes) ? serverMonitorSnapshot.nodes : [];
+      const monitorNodes: NetworkNode[] = rows.map((row: any) => ({
+        serviceName: String(row?.serviceName ?? "-"),
+        status:
+          String(row?.status ?? "DISCONNECTED").toUpperCase() === "PARTIAL"
+            ? "PARTIAL"
+            : (String(row?.status ?? "DISCONNECTED").toUpperCase() === "CONNECTED" ? "CONNECTED" : "DISCONNECTED"),
+        localAddress: row?.host ? `${row.host}:${row?.port ?? ""}` : "-",
+        inbound: 0,
+        outbound: 0,
+      }));
+      const autoPositions = buildNetworkTopologyPositions(monitorNodes);
+      const next: Record<string, NetworkNodePosition> = {};
+      monitorNodes.forEach((node) => {
+        next[node.serviceName] = current[node.serviceName] ?? autoPositions[node.serviceName];
+      });
+      return next;
+    });
+  }, [serverMonitorSnapshot]);
+
+  useEffect(() => {
+    if (activeTab !== "network") return;
+    let cancelled = false;
+    const loadSnapshot = () => {
+      fetchServerMonitorSnapshot()
+        .then((data) => {
+          if (!cancelled) {
+            setServerMonitorSnapshot(data);
+          }
+        })
+        .catch(() => undefined);
+    };
+    loadSnapshot();
+    const timer = window.setInterval(loadSnapshot, 5000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [activeTab]);
+
   const metricCards = useMemo(() => {
     const info = overview?.overview ?? {};
     const llmOverview = overview?.llmOverview ?? {};
@@ -376,6 +589,146 @@ export function WorkbenchSystemPage() {
     const hit = processHistory.find((item: any) => String(item?.serviceName ?? "") === selectedService);
     return Array.isArray(hit?.series) ? hit.series : [];
   }, [processHistory, selectedService]);
+
+  const networkNodes = useMemo<NetworkNode[]>(() => {
+    const rows = Array.isArray(serverMonitorSnapshot?.nodes) ? serverMonitorSnapshot.nodes : [];
+    return rows.map((row: any) => {
+      const address = row?.host ? `${row.host}:${row?.port ?? ""}` : "-";
+      const inbound = Array.isArray(serverMonitorSnapshot?.edges)
+        ? serverMonitorSnapshot.edges.filter((edge: any) => String(edge?.targetService ?? "") === String(row?.serviceName ?? "")).length
+        : 0;
+      const outbound = Array.isArray(serverMonitorSnapshot?.edges)
+        ? serverMonitorSnapshot.edges.filter((edge: any) => String(edge?.sourceService ?? "") === String(row?.serviceName ?? "")).length
+        : 0;
+      return {
+        serviceName: String(row?.serviceName ?? "-"),
+        status: String(row?.status ?? "DISCONNECTED").toUpperCase() === "PARTIAL" ? "PARTIAL" : (String(row?.status ?? "DISCONNECTED").toUpperCase() === "CONNECTED" ? "CONNECTED" : "DISCONNECTED"),
+        localAddress: address,
+        inbound,
+        outbound,
+      };
+    });
+  }, [serverMonitorSnapshot]);
+
+  const networkEdges = useMemo<NetworkEdge[]>(() => {
+    const rows = Array.isArray(serverMonitorSnapshot?.edges) ? serverMonitorSnapshot.edges : [];
+    return rows.map((row: any) => ({
+      source: String(row?.sourceService ?? "-"),
+      target: String(row?.targetService ?? "-"),
+      channelType:
+        row?.requestSeen && row?.subscribeSeen
+          ? "request|subscribe"
+          : row?.subscribeSeen
+            ? "subscribe"
+            : row?.requestSeen
+              ? "request"
+              : "-",
+      topic: [
+        ...(Array.isArray(row?.recentRequestTopics) ? row.recentRequestTopics.map((item: any) => String(item?.topic ?? "")).filter(Boolean) : []),
+        ...(Array.isArray(row?.recentSubscribeTopics) ? row.recentSubscribeTopics.map((item: any) => String(item?.topic ?? "")).filter(Boolean) : []),
+      ].slice(0, 5).join(", ") || "-",
+      status: String(row?.status ?? "DISCONNECTED").toUpperCase() === "CONNECTED" ? "CONNECTED" : (String(row?.status ?? "").toUpperCase() === "PARTIAL" ? "CONNECTING" : "DISCONNECTED"),
+      lastActiveTime: formatDateTime(row?.lastSeenTime),
+      errorCount: String(row?.status ?? "").toUpperCase() === "DISCONNECTED" ? 1 : 0,
+    }));
+  }, [serverMonitorSnapshot]);
+
+  const networkZkRows = useMemo<ZkStatusRow[]>(() => {
+    const rows = Array.isArray(serverMonitorSnapshot?.nodes) ? serverMonitorSnapshot.nodes : [];
+    return rows.map((row: any) => ({
+      serviceName: String(row?.serviceName ?? "-"),
+      role: String(row?.role ?? "-"),
+      zkConnected: Boolean(row?.zkConnected),
+      nodePath: String(row?.nodePath ?? "-"),
+      activeNode: String(row?.active ?? "-"),
+      reason: String(row?.reason ?? "-"),
+      updateTime: formatDateTime(row?.updateTime),
+    }));
+  }, [serverMonitorSnapshot]);
+
+  function resolveTopologyPoint(event: ReactMouseEvent<SVGSVGElement | SVGGElement>) {
+    const svg = topologySvgRef.current;
+    if (!svg) return null;
+    const rect = svg.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    const scaleX = 960 / rect.width;
+    const scaleY = 400 / rect.height;
+    return {
+      x: (event.clientX - rect.left) * scaleX,
+      y: (event.clientY - rect.top) * scaleY,
+    };
+  }
+
+  function beginNodeDrag(serviceName: string, event: ReactMouseEvent<SVGGElement>) {
+    const point = resolveTopologyPoint(event);
+    if (!point) return;
+    const current = networkPositions[serviceName] ?? buildNetworkTopologyPositions(networkNodes)[serviceName];
+    if (!current) return;
+    event.preventDefault();
+    setDraggingNode({
+      serviceName,
+      offsetX: point.x - current.x,
+      offsetY: point.y - current.y,
+    });
+  }
+
+  function updateDraggedNode(event: ReactMouseEvent<SVGSVGElement>) {
+    if (!draggingNode) return;
+    const point = resolveTopologyPoint(event);
+    if (!point) return;
+    setNetworkPositions((current) => ({
+      ...current,
+      [draggingNode.serviceName]: clampNetworkNodePosition({
+        x: point.x - draggingNode.offsetX,
+        y: point.y - draggingNode.offsetY,
+      }),
+    }));
+  }
+
+  function endNodeDrag() {
+    if (draggingNode) {
+      setDraggingNode(null);
+    }
+  }
+
+  function showNodeTooltip(node: NetworkNode, event: ReactMouseEvent<SVGGElement>) {
+    const point = resolveTopologyPoint(event);
+    if (!point) return;
+    const normalized = normalizeNetworkStatus(node.status);
+    setNetworkTooltip({
+      x: point.x + 14,
+      y: point.y + 12,
+      title: node.serviceName,
+      lines: [
+        `Status: ${normalized.text}`,
+        `Listen: ${node.localAddress}`,
+        `Inbound: ${node.inbound}`,
+        `Outbound: ${node.outbound}`,
+      ],
+    });
+  }
+
+  function showEdgeTooltip(edge: NetworkEdge, event: ReactMouseEvent<SVGGElement>) {
+    const point = resolveTopologyPoint(event);
+    if (!point) return;
+    const normalized = normalizeNetworkStatus(edge.status);
+    setNetworkTooltip({
+      x: point.x + 14,
+      y: point.y + 12,
+      title: `${edge.source} -> ${edge.target}`,
+      lines: [
+        `Type: ${edge.channelType}`,
+        `Topic: ${edge.topic}`,
+        `Status: ${normalized.text}`,
+        `Last active: ${edge.lastActiveTime}`,
+        `Errors: ${edge.errorCount}`,
+      ],
+    });
+  }
+
+  function hideNetworkTooltip() {
+    setNetworkTooltip(null);
+  }
 
   async function openErrorDetail(row: ErrorRow, fallbackIndex: number) {
     setDetailTitle(`错误详情 - ${row.service || "-"}`);
@@ -476,6 +829,7 @@ export function WorkbenchSystemPage() {
           <button className={`tab ${activeTab === "error" ? "active" : ""}`} onClick={() => setActiveTab("error")}>错误日志</button>
           <button className={`tab ${activeTab === "server" ? "active" : ""}`} onClick={() => setActiveTab("server")}>服务器监控</button>
           <button className={`tab ${activeTab === "process" ? "active" : ""}`} onClick={() => setActiveTab("process")}>进程监控</button>
+          <button className={`tab ${activeTab === "network" ? "active" : ""}`} onClick={() => setActiveTab("network")}>进程网络连接</button>
         </div>
 
         {activeTab === "error" ? (
@@ -588,6 +942,114 @@ export function WorkbenchSystemPage() {
             <div className="monitor-chart-grid">
               <LineTrendChart title={`${selectedService} 最近 10 天 CPU 使用率`} points={toServerPoints(processHistorySeries, "cpuUsagePct")} />
               <LineTrendChart title={`${selectedService} 最近 10 天内存使用率`} points={toServerPoints(processHistorySeries, "memoryUsagePct")} color="#f59e0b" />
+            </div>
+          </div>
+        ) : null}
+
+        {activeTab === "network" ? (
+          <div className="monitor-panel">
+            <div className="grid monitor-card-grid">
+              <div className="metric">
+                <div className="label">活跃服务节点</div>
+                <div className="num">{networkNodes.length}</div>
+                <div className="hint">当前原型基于样例数据展示</div>
+              </div>
+              <div className="metric">
+                <div className="label">逻辑连接边</div>
+                <div className="num">{networkEdges.length}</div>
+                <div className="hint">含 request / subscribe 两类链路</div>
+              </div>
+            </div>
+
+            <div className="network-topology-card">
+              <div className="network-topology-title">服务网络拓扑图</div>
+              <div className="network-topology-legend">
+                <span><i className="legend-dot green" />正常</span>
+                <span><i className="legend-dot orange" />连接中 / 部分异常</span>
+                <span><i className="legend-dot red" />断开</span>
+              </div>
+              <ServiceTopologyGraph nodes={networkNodes} edges={networkEdges} />
+            </div>
+
+            <div className="network-topology-grid">
+              {networkNodes.map((node) => {
+                const normalized = normalizeNetworkStatus(node.status);
+                return (
+                  <div key={node.serviceName} className="network-node-card">
+                    <div className="network-node-head">
+                      <div>
+                        <div className="network-node-title">{node.serviceName}</div>
+                          <div className="network-node-sub">{node.localAddress}</div>
+                      </div>
+                      <span className={`tag ${normalized.cls}`}>{normalized.text}</span>
+                    </div>
+                    <div className="kv"><span>监听地址</span><b>{node.localAddress}</b></div>
+                    <div className="kv"><span>入向连接</span><b>{node.inbound}</b></div>
+                    <div className="kv"><span>出向连接</span><b>{node.outbound}</b></div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="table">
+              <table className="resizable-table">
+                <thead>
+                  <tr>
+                    <th><div className="th-content"><span>来源服务</span></div></th>
+                    <th><div className="th-content"><span>目标服务</span></div></th>
+                    <th><div className="th-content"><span>链路类型</span></div></th>
+                    <th><div className="th-content"><span>Topic / 通道</span></div></th>
+                    <th><div className="th-content"><span>状态</span></div></th>
+                    <th><div className="th-content"><span>最近活跃时间</span></div></th>
+                    <th><div className="th-content"><span>错误次数</span></div></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {networkEdges.map((row, index) => {
+                    const normalized = normalizeNetworkStatus(row.status);
+                    return (
+                      <tr key={`${row.source}-${row.target}-${index}`}>
+                        <td title={row.source}>{row.source}</td>
+                        <td title={row.target}>{row.target}</td>
+                        <td title={row.channelType}>{row.channelType}</td>
+                        <td title={row.topic}>{row.topic}</td>
+                        <td><span className={`tag ${normalized.cls}`}>{normalized.text}</span></td>
+                        <td title={row.lastActiveTime}>{row.lastActiveTime}</td>
+                        <td>{row.errorCount}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="table">
+              <table className="resizable-table">
+                <thead>
+                  <tr>
+                    <th><div className="th-content"><span>服务</span></div></th>
+                    <th><div className="th-content"><span>角色</span></div></th>
+                    <th><div className="th-content"><span>ZK 连接</span></div></th>
+                    <th><div className="th-content"><span>节点路径</span></div></th>
+                    <th><div className="th-content"><span>活动节点</span></div></th>
+                    <th><div className="th-content"><span>状态原因</span></div></th>
+                    <th><div className="th-content"><span>更新时间</span></div></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {networkZkRows.map((row) => (
+                    <tr key={row.serviceName}>
+                      <td title={row.serviceName}>{row.serviceName}</td>
+                      <td title={row.role}>{row.role}</td>
+                      <td><span className={`tag ${row.zkConnected ? "green" : "red"}`}>{row.zkConnected ? "已连接" : "断开"}</span></td>
+                      <td title={row.nodePath}>{row.nodePath}</td>
+                      <td title={row.activeNode}>{row.activeNode}</td>
+                      <td title={row.reason}>{row.reason}</td>
+                      <td title={row.updateTime}>{row.updateTime}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
         ) : null}
