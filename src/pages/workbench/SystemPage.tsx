@@ -3,6 +3,7 @@ import { LineTrendChart } from "../../components/LineTrendChart";
 import { ServiceTopologyGraph } from "../../components/ServiceTopologyGraph";
 import { WorkbenchModal } from "../../components/WorkbenchModal";
 import { useResizableColumns } from "../../lib/useResizableColumns";
+import type { IngressSnapshot } from "../../types/gateway";
 import {
   fetchSubscribedSymbols,
   fetchServerMonitorSnapshot,
@@ -75,6 +76,13 @@ type NetworkTooltipState = {
   y: number;
   title: string;
   lines: string[];
+};
+
+type ServerMonitorSnapshot = {
+  nodes?: any[];
+  edges?: any[];
+  ingress?: IngressSnapshot;
+  serverTime?: number;
 };
 
 const today = new Date().toISOString().slice(0, 10);
@@ -376,7 +384,7 @@ export function WorkbenchSystemPage() {
   const [processSnapshot, setProcessSnapshot] = useState<any[]>([]);
   const [processHistory, setProcessHistory] = useState<any[]>([]);
   const [selectedService, setSelectedService] = useState("GW");
-  const [serverMonitorSnapshot, setServerMonitorSnapshot] = useState<any>(null);
+  const [serverMonitorSnapshot, setServerMonitorSnapshot] = useState<ServerMonitorSnapshot | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -644,6 +652,22 @@ export function WorkbenchSystemPage() {
       reason: String(row?.reason ?? "-"),
       updateTime: formatDateTime(row?.updateTime),
     }));
+  }, [serverMonitorSnapshot]);
+
+  const ingressCards = useMemo(() => {
+    const ingress = serverMonitorSnapshot?.ingress ?? {};
+    const tcpActive = Number(ingress?.tcp?.activeConnections ?? 0);
+    const tcpPeak = Number(ingress?.tcp?.peakConnections ?? 0);
+    const websocketActive = Number(ingress?.websocket?.activeConnections ?? 0);
+    const websocketPeak = Number(ingress?.websocket?.peakConnections ?? 0);
+    const httpActive = Number(ingress?.http?.activeConnections ?? 0);
+    const httpPeak = Number(ingress?.http?.peakConnections ?? 0);
+    const httpRequests = Number(ingress?.http?.activeRequests ?? 0);
+    return [
+      { label: "TCP 入连接", value: String(tcpActive), hint: `峰值 ${tcpPeak}` },
+      { label: "WebSocket 入连接", value: String(websocketActive), hint: `峰值 ${websocketPeak}` },
+      { label: "HTTP 入连接", value: String(httpActive), hint: `请求中 ${httpRequests}，峰值 ${httpPeak}` },
+    ];
   }, [serverMonitorSnapshot]);
 
   function resolveTopologyPoint(event: ReactMouseEvent<SVGSVGElement | SVGGElement>) {
@@ -949,16 +973,13 @@ export function WorkbenchSystemPage() {
         {activeTab === "network" ? (
           <div className="monitor-panel">
             <div className="grid monitor-card-grid">
-              <div className="metric">
-                <div className="label">活跃服务节点</div>
-                <div className="num">{networkNodes.length}</div>
-                <div className="hint">当前原型基于样例数据展示</div>
-              </div>
-              <div className="metric">
-                <div className="label">逻辑连接边</div>
-                <div className="num">{networkEdges.length}</div>
-                <div className="hint">含 request / subscribe 两类链路</div>
-              </div>
+              {ingressCards.map((card) => (
+                <div key={card.label} className="metric">
+                  <div className="label">{card.label}</div>
+                  <div className="num">{card.value}</div>
+                  <div className="hint">{card.hint}</div>
+                </div>
+              ))}
             </div>
 
             <div className="network-topology-card">

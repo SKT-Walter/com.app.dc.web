@@ -11,3 +11,18 @@ export interface GatewayResponse<TData = unknown> {
   msg: string;
   data: TData;
 }
+
+export interface IngressProtocolSnapshot {
+  activeConnections?: number;
+  peakConnections?: number;
+}
+
+export interface IngressHttpSnapshot extends IngressProtocolSnapshot {
+  activeRequests?: number;
+}
+
+export interface IngressSnapshot {
+  tcp?: IngressProtocolSnapshot;
+  websocket?: IngressProtocolSnapshot;
+  http?: IngressHttpSnapshot;
+}
