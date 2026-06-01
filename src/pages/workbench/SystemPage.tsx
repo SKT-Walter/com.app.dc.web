@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { LineTrendChart } from "../../components/LineTrendChart";
-import { ServiceTopologyGraph } from "../../components/ServiceTopologyGraph";
+import { ServiceTopologyGraph, type ServiceTopologyGraphHandle } from "../../components/ServiceTopologyGraph";
 import { WorkbenchModal } from "../../components/WorkbenchModal";
 import { useResizableColumns } from "../../lib/useResizableColumns";
 import type { IngressSnapshot } from "../../types/gateway";
@@ -44,6 +44,8 @@ type NetworkNode = {
   localAddress: string;
   inbound: number;
   outbound: number;
+  inboundServices: string[];
+  outboundServices: string[];
 };
 
 type NetworkEdge = {
@@ -85,6 +87,8 @@ type ServerMonitorSnapshot = {
   serverTime?: number;
 };
 
+const TOPOLOGY_STORAGE_KEY = "dc-workbench-network-topology";
+
 const today = new Date().toISOString().slice(0, 10);
 const tenDaysAgo = (() => {
   const value = new Date();
@@ -95,13 +99,13 @@ const pageSize = 20;
 const errorDays = 2;
 
 const networkPreviewNodes: NetworkNode[] = [
-  { serviceName: "GW", status: "CONNECTED", localAddress: "14.0.47.20:3002", inbound: 7, outbound: 12 },
-  { serviceName: "QuantSvr", status: "CONNECTED", localAddress: "14.0.47.20:30041", inbound: 3, outbound: 5 },
-  { serviceName: "INDSvr", status: "CONNECTED", localAddress: "14.0.47.20:30044", inbound: 2, outbound: 4 },
-  { serviceName: "SIMSvr", status: "CONNECTED", localAddress: "14.0.47.20:30045", inbound: 2, outbound: 3 },
-  { serviceName: "BatchSvr", status: "PARTIAL", localAddress: "14.0.47.20:30046", inbound: 1, outbound: 2 },
-  { serviceName: "APSSvr", status: "CONNECTED", localAddress: "14.0.47.20:30043", inbound: 4, outbound: 1 },
-  { serviceName: "MDSvr", status: "CONNECTED", localAddress: "14.0.47.20:30033", inbound: 4, outbound: 1 },
+  { serviceName: "GW", status: "CONNECTED", localAddress: "14.0.47.20:3002", inbound: 7, outbound: 12, inboundServices: ["BatchSvr"], outboundServices: ["QuantSvr", "INDSvr", "SIMSvr"] },
+  { serviceName: "QuantSvr", status: "CONNECTED", localAddress: "14.0.47.20:30041", inbound: 3, outbound: 5, inboundServices: ["GW"], outboundServices: ["APSSvr", "MDSvr"] },
+  { serviceName: "INDSvr", status: "CONNECTED", localAddress: "14.0.47.20:30044", inbound: 2, outbound: 4, inboundServices: ["GW"], outboundServices: ["MDSvr", "SIMSvr"] },
+  { serviceName: "SIMSvr", status: "CONNECTED", localAddress: "14.0.47.20:30045", inbound: 2, outbound: 3, inboundServices: ["GW", "INDSvr"], outboundServices: [] },
+  { serviceName: "BatchSvr", status: "PARTIAL", localAddress: "14.0.47.20:30046", inbound: 1, outbound: 2, inboundServices: [], outboundServices: ["GW"] },
+  { serviceName: "APSSvr", status: "CONNECTED", localAddress: "14.0.47.20:30043", inbound: 4, outbound: 1, inboundServices: ["QuantSvr"], outboundServices: [] },
+  { serviceName: "MDSvr", status: "CONNECTED", localAddress: "14.0.47.20:30033", inbound: 4, outbound: 1, inboundServices: ["QuantSvr", "INDSvr"], outboundServices: [] },
 ];
 
 const networkPreviewEdges: NetworkEdge[] = [
@@ -378,6 +382,7 @@ export function WorkbenchSystemPage() {
   const [draggingNode, setDraggingNode] = useState<{ serviceName: string; offsetX: number; offsetY: number } | null>(null);
   const [networkTooltip, setNetworkTooltip] = useState<NetworkTooltipState | null>(null);
   const topologySvgRef = useRef<SVGSVGElement | null>(null);
+  const topologyGraphRef = useRef<ServiceTopologyGraphHandle | null>(null);
 
   const [serverSnapshot, setServerSnapshot] = useState<any>(null);
   const [serverHistory, setServerHistory] = useState<any[]>([]);
@@ -524,6 +529,8 @@ export function WorkbenchSystemPage() {
         localAddress: row?.host ? `${row.host}:${row?.port ?? ""}` : "-",
         inbound: 0,
         outbound: 0,
+        inboundServices: [],
+        outboundServices: [],
       }));
       const autoPositions = buildNetworkTopologyPositions(monitorNodes);
       const next: Record<string, NetworkNodePosition> = {};
@@ -600,20 +607,38 @@ export function WorkbenchSystemPage() {
 
   const networkNodes = useMemo<NetworkNode[]>(() => {
     const rows = Array.isArray(serverMonitorSnapshot?.nodes) ? serverMonitorSnapshot.nodes : [];
+    const edgeRows = Array.isArray(serverMonitorSnapshot?.edges) ? serverMonitorSnapshot.edges : [];
+    const totalIngressConnections =
+      Number(serverMonitorSnapshot?.ingress?.tcp?.activeConnections ?? 0) +
+      Number(serverMonitorSnapshot?.ingress?.websocket?.activeConnections ?? 0) +
+      Number(serverMonitorSnapshot?.ingress?.http?.activeConnections ?? 0);
     return rows.map((row: any) => {
+      const serviceName = String(row?.serviceName ?? "-");
       const address = row?.host ? `${row.host}:${row?.port ?? ""}` : "-";
-      const inbound = Array.isArray(serverMonitorSnapshot?.edges)
-        ? serverMonitorSnapshot.edges.filter((edge: any) => String(edge?.targetService ?? "") === String(row?.serviceName ?? "")).length
-        : 0;
-      const outbound = Array.isArray(serverMonitorSnapshot?.edges)
-        ? serverMonitorSnapshot.edges.filter((edge: any) => String(edge?.sourceService ?? "") === String(row?.serviceName ?? "")).length
-        : 0;
+      const inboundServices = Array.from(new Set(
+        edgeRows
+          .filter((edge: any) => String(edge?.targetService ?? "") === serviceName)
+          .map((edge: any) => String(edge?.sourceService ?? "-"))
+          .filter(Boolean),
+      ));
+      const outboundServices = Array.from(new Set(
+        edgeRows
+          .filter((edge: any) => String(edge?.sourceService ?? "") === serviceName)
+          .map((edge: any) => String(edge?.targetService ?? "-"))
+          .filter(Boolean),
+      ));
+      const inbound = serviceName.toLowerCase() === "gateway"
+        ? totalIngressConnections
+        : inboundServices.length;
+      const outbound = outboundServices.length;
       return {
-        serviceName: String(row?.serviceName ?? "-"),
+        serviceName,
         status: String(row?.status ?? "DISCONNECTED").toUpperCase() === "PARTIAL" ? "PARTIAL" : (String(row?.status ?? "DISCONNECTED").toUpperCase() === "CONNECTED" ? "CONNECTED" : "DISCONNECTED"),
         localAddress: address,
         inbound,
         outbound,
+        inboundServices,
+        outboundServices,
       };
     });
   }, [serverMonitorSnapshot]);
@@ -625,12 +650,18 @@ export function WorkbenchSystemPage() {
       target: String(row?.targetService ?? "-"),
       channelType:
         row?.requestSeen && row?.subscribeSeen
-          ? "request|subscribe"
+          ? "REQ+SUB"
           : row?.subscribeSeen
-            ? "subscribe"
+            ? "SUB"
             : row?.requestSeen
-              ? "request"
-              : "-",
+              ? "REQ"
+              : (String(row?.channelType ?? "").toLowerCase().includes("subscribe") && String(row?.channelType ?? "").toLowerCase().includes("request")
+                ? "REQ+SUB"
+                : String(row?.channelType ?? "").toLowerCase().includes("subscribe")
+                  ? "SUB"
+                  : String(row?.channelType ?? "").toLowerCase().includes("request")
+                    ? "REQ"
+                    : "-"),
       topic: [
         ...(Array.isArray(row?.recentRequestTopics) ? row.recentRequestTopics.map((item: any) => String(item?.topic ?? "")).filter(Boolean) : []),
         ...(Array.isArray(row?.recentSubscribeTopics) ? row.recentSubscribeTopics.map((item: any) => String(item?.topic ?? "")).filter(Boolean) : []),
@@ -669,6 +700,33 @@ export function WorkbenchSystemPage() {
       { label: "HTTP 入连接", value: String(httpActive), hint: `请求中 ${httpRequests}，峰值 ${httpPeak}` },
     ];
   }, [serverMonitorSnapshot]);
+
+  async function exportTopologyImage() {
+    if (!topologyGraphRef.current) {
+      setMessage("当前没有可导出的拓扑图。");
+      return;
+    }
+    try {
+      const dataUrl = await topologyGraphRef.current.exportPng();
+      if (!dataUrl) {
+        setMessage("当前没有可导出的拓扑图。");
+        return;
+      }
+      const now = new Date();
+      const yyyy = now.getFullYear();
+      const mm = `${now.getMonth() + 1}`.padStart(2, "0");
+      const dd = `${now.getDate()}`.padStart(2, "0");
+      const hh = `${now.getHours()}`.padStart(2, "0");
+      const mi = `${now.getMinutes()}`.padStart(2, "0");
+      const ss = `${now.getSeconds()}`.padStart(2, "0");
+      const link = document.createElement("a");
+      link.href = dataUrl;
+      link.download = `service-topology-${yyyy}${mm}${dd}-${hh}${mi}${ss}.png`;
+      link.click();
+    } catch (error: any) {
+      setMessage(`导出拓扑图失败：${error?.message || "unknown error"}`);
+    }
+  }
 
   function resolveTopologyPoint(event: ReactMouseEvent<SVGSVGElement | SVGGElement>) {
     const svg = topologySvgRef.current;
@@ -989,7 +1047,10 @@ export function WorkbenchSystemPage() {
                 <span><i className="legend-dot orange" />连接中 / 部分异常</span>
                 <span><i className="legend-dot red" />断开</span>
               </div>
-              <ServiceTopologyGraph nodes={networkNodes} edges={networkEdges} />
+              <div className="network-topology-actions">
+                <button className="btn light" onClick={exportTopologyImage}>导出图片</button>
+              </div>
+              <ServiceTopologyGraph ref={topologyGraphRef} nodes={networkNodes} edges={networkEdges} storageKey={TOPOLOGY_STORAGE_KEY} />
             </div>
 
             <div className="network-topology-grid">
@@ -1006,7 +1067,15 @@ export function WorkbenchSystemPage() {
                     </div>
                     <div className="kv"><span>监听地址</span><b>{node.localAddress}</b></div>
                     <div className="kv"><span>入向连接</span><b>{node.inbound}</b></div>
+                    <div className="network-node-links" title={node.inboundServices.join(", ") || "-"}>
+                      <span>来自服务</span>
+                      <b>{node.inboundServices.length > 0 ? node.inboundServices.join(", ") : "-"}</b>
+                    </div>
                     <div className="kv"><span>出向连接</span><b>{node.outbound}</b></div>
+                    <div className="network-node-links" title={node.outboundServices.join(", ") || "-"}>
+                      <span>连接到</span>
+                      <b>{node.outboundServices.length > 0 ? node.outboundServices.join(", ") : "-"}</b>
+                    </div>
                   </div>
                 );
               })}

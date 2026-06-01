@@ -739,6 +739,12 @@ textarea {
   gap: 6px;
 }
 
+.network-topology-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+
 .legend-dot {
   width: 10px;
   height: 10px;
@@ -903,6 +909,24 @@ textarea {
   word-break: break-word;
 }
 
+.topology-export-clean .react-flow__edge-path {
+  filter: none !important;
+}
+
+.topology-export-clean .react-flow__edge-textbg {
+  filter: none !important;
+}
+
+.topology-export-clean .service-topology-node {
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
+
+.topology-export-clean .service-topology-node-meta,
+.topology-export-clean .service-topology-node-stats span {
+  color: #475467;
+}
+
 .network-node-card {
   background: #fff;
   border: 1px solid var(--line);
@@ -929,6 +953,26 @@ textarea {
   margin-top: 2px;
   font-size: 12px;
   color: var(--muted);
+}
+
+.network-node-links {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+.network-node-links span {
+  color: var(--muted);
+}
+
+.network-node-links b {
+  font-weight: 700;
+  color: #101828;
+  line-height: 1.5;
+  word-break: break-word;
 }
 
 .monitor-chart-card {
