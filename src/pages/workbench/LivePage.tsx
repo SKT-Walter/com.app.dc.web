@@ -862,6 +862,9 @@ export function WorkbenchLivePage() {
     try {
       await offlineLiveStrategy({
         strategyName: row.strategyName,
+        strategyVersion: row.strategyVersion,
+        symbol: row.symbolScope,
+        text: row.textScope,
       });
       setMessage(`策略已下线：${row.strategyName}`);
       setStrategyReloadTick((current) => current + 1);
