@@ -125,24 +125,10 @@ type LiveTradeRow = {
 type LivePositionSnapshotRow = {
   quantId: string;
   symbol: string;
-  positionSide: string;
-  positionType: string;
-  positionStatus: string;
-  venueTypeGW: string;
-  accountId: string;
-  currency: string;
-  leverage: string;
-  longPosition: string;
-  longAverage: string;
-  shortPosition: string;
-  shortAverage: string;
-  longUsedMargin: string;
-  shortUsedMargin: string;
-  longLiqPrice: string;
-  shortLiqPrice: string;
-  realizedPnl: string;
-  bankruptcyPrice: string;
-  eventTime: string;
+  positionQty: string;
+  averagePrice: string;
+  currentPrice: string;
+  floatingPnl: string;
   updateTime: string;
 };
 
@@ -374,6 +360,12 @@ function formatCompactNumber(value?: string | number) {
   return num.toFixed(6).replace(/\.?0+$/, "");
 }
 
+function formatNumberOrDash(value?: string | number) {
+  const text = String(value ?? "").trim();
+  if (!text) return "-";
+  return formatCompactNumber(text);
+}
+
 function humanDecision(value: string) {
   const text = String(value ?? "").trim().toUpperCase();
   if (!text) return "-";
@@ -554,24 +546,10 @@ function normalizePositionSnapshotRow(item: any): LivePositionSnapshotRow {
   return {
     quantId: textOrDash(item?.quantId),
     symbol: textOrDash(item?.symbol),
-    positionSide: textOrDash(item?.positionSide),
-    positionType: textOrDash(item?.positionType),
-    positionStatus: textOrDash(item?.positionStatus),
-    venueTypeGW: textOrDash(item?.venueTypeGW),
-    accountId: textOrDash(item?.accountId),
-    currency: textOrDash(item?.currency),
-    leverage: textOrDash(item?.leverage),
-    longPosition: formatCompactNumber(item?.longPosition ?? 0),
-    longAverage: textOrDash(item?.longAverage),
-    shortPosition: formatCompactNumber(item?.shortPosition ?? 0),
-    shortAverage: textOrDash(item?.shortAverage),
-    longUsedMargin: formatCompactNumber(item?.longUsedMargin ?? 0),
-    shortUsedMargin: formatCompactNumber(item?.shortUsedMargin ?? 0),
-    longLiqPrice: textOrDash(item?.longLiqPrice),
-    shortLiqPrice: textOrDash(item?.shortLiqPrice),
-    realizedPnl: formatCompactNumber(item?.realizedPnl ?? 0),
-    bankruptcyPrice: textOrDash(item?.bankruptcyPrice),
-    eventTime: textOrDash(item?.eventTime),
+    positionQty: formatCompactNumber(item?.positionQty ?? 0),
+    averagePrice: formatCompactNumber(item?.averagePrice ?? 0),
+    currentPrice: formatNumberOrDash(item?.currentPrice),
+    floatingPnl: formatNumberOrDash(item?.floatingPnl),
     updateTime: textOrDash(item?.updateTime),
   };
 }
@@ -650,7 +628,7 @@ export function WorkbenchLivePage() {
   const signalColumns = useResizableColumns([168, 120, 72, 72, 72, 88, 88, 150, 88, 100, 100, 100, 220], 88);
   const orderColumns = useResizableColumns([168, 168, 120, 88, 160, 72, 104, 104, 104, 160, 88, 88, 168, 168, 96, 96, 96, 96, 96, 96, 96, 96, 110, 180], 88);
   const tradeColumns = useResizableColumns([168, 168, 120, 88, 160, 72, 104, 104, 160, 88, 88, 168, 168, 168, 96, 96, 96, 110], 88);
-  const positionColumns = useResizableColumns([160, 120, 88, 88, 96, 96, 120, 88, 88, 96, 96, 96, 96, 96, 96, 96, 96, 96, 96, 160, 120], 88);
+  const positionColumns = useResizableColumns([140, 120, 120, 120, 120], 88);
   const balanceColumns = useResizableColumns([160, 88, 96, 120, 96, 88, 96, 96, 96, 96, 96, 96, 96, 96, 160, 120], 88);
 
   const [symbols, setSymbols] = useState<string[]>([]);
@@ -1878,14 +1856,14 @@ export function WorkbenchLivePage() {
             )}
             <div className="table">
               <table className="resizable-table">
-                <colgroup>{Array.from({ length: 21 }).map((_, index) => <col key={index} style={positionColumns.colStyle(index)} />)}</colgroup>
+                <colgroup>{Array.from({ length: 5 }).map((_, index) => <col key={index} style={positionColumns.colStyle(index)} />)}</colgroup>
                 <thead>
                   <tr>
-                    {["QuantId", "交易品种", "持仓方向", "持仓模式", "状态", "交易通道", "账户", "币种", "杠杆", "多仓数量", "多仓均价", "空仓数量", "空仓均价", "多仓占用保证金", "空仓占用保证金", "多仓强平价", "空仓强平价", "已实现盈亏", "破产价", "事件时间", "更新时间"].map((title, index) => (
+                    {["交易品种", "仓位", "均价", "当前价格", "浮动盈亏"].map((title, index) => (
                       <th key={title}>
                         <div className="th-content">
                           <span>{title}</span>
-                          {index < 20 ? <span className="col-resize-handle" onMouseDown={(event) => positionColumns.startResize(index, event)} /> : null}
+                          {index < 4 ? <span className="col-resize-handle" onMouseDown={(event) => positionColumns.startResize(index, event)} /> : null}
                         </div>
                       </th>
                     ))}
@@ -1894,32 +1872,16 @@ export function WorkbenchLivePage() {
                 <tbody>
                   {positionRows.length > 0 ? (
                     positionRows.map((row, index) => (
-                      <tr key={`${row.quantId}-${row.symbol}-${row.positionSide}-${index}`}>
-                        <td title={row.quantId}>{row.quantId}</td>
+                      <tr key={`${row.quantId}-${row.symbol}-${index}`}>
                         <td title={row.symbol}>{row.symbol}</td>
-                        <td title={row.positionSide}>{row.positionSide}</td>
-                        <td title={row.positionType}>{row.positionType}</td>
-                        <td title={row.positionStatus}>{row.positionStatus}</td>
-                        <td title={row.venueTypeGW}>{row.venueTypeGW}</td>
-                        <td title={row.accountId}>{row.accountId}</td>
-                        <td title={row.currency}>{row.currency}</td>
-                        <td title={row.leverage}>{row.leverage}</td>
-                        <td title={row.longPosition}>{row.longPosition}</td>
-                        <td title={row.longAverage}>{row.longAverage}</td>
-                        <td title={row.shortPosition}>{row.shortPosition}</td>
-                        <td title={row.shortAverage}>{row.shortAverage}</td>
-                        <td title={row.longUsedMargin}>{row.longUsedMargin}</td>
-                        <td title={row.shortUsedMargin}>{row.shortUsedMargin}</td>
-                        <td title={row.longLiqPrice}>{row.longLiqPrice}</td>
-                        <td title={row.shortLiqPrice}>{row.shortLiqPrice}</td>
-                        <td title={row.realizedPnl}>{row.realizedPnl}</td>
-                        <td title={row.bankruptcyPrice}>{row.bankruptcyPrice}</td>
-                        <td title={row.eventTime}>{row.eventTime}</td>
-                        <td title={row.updateTime}>{row.updateTime}</td>
+                        <td title={row.positionQty}>{row.positionQty}</td>
+                        <td title={row.averagePrice}>{row.averagePrice}</td>
+                        <td title={row.currentPrice}>{row.currentPrice}</td>
+                        <td title={row.floatingPnl}>{row.floatingPnl}</td>
                       </tr>
                     ))
                   ) : (
-                    <tr><td colSpan={21}>当前还没有可展示的持仓最新快照。</td></tr>
+                    <tr><td colSpan={5}>当前还没有可展示的持仓最新快照。</td></tr>
                   )}
                 </tbody>
               </table>
