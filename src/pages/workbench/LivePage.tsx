@@ -3,7 +3,9 @@ import { WorkbenchModal } from "../../components/WorkbenchModal";
 import { useResizableColumns } from "../../lib/useResizableColumns";
 import {
   createGeneration,
+  fetchLiveBalanceSnapshotList,
   fetchLiveOrderList,
+  fetchLivePositionSnapshotList,
   fetchLiveSelectionDetail,
   fetchLiveSelectionList,
   fetchLiveSignalList,
@@ -120,6 +122,50 @@ type LiveTradeRow = {
   realizedPnl: string;
 };
 
+type LivePositionSnapshotRow = {
+  quantId: string;
+  symbol: string;
+  positionSide: string;
+  positionType: string;
+  positionStatus: string;
+  venueTypeGW: string;
+  accountId: string;
+  currency: string;
+  leverage: string;
+  longPosition: string;
+  longAverage: string;
+  shortPosition: string;
+  shortAverage: string;
+  longUsedMargin: string;
+  shortUsedMargin: string;
+  longLiqPrice: string;
+  shortLiqPrice: string;
+  realizedPnl: string;
+  bankruptcyPrice: string;
+  eventTime: string;
+  updateTime: string;
+};
+
+type LiveBalanceSnapshotRow = {
+  quantId: string;
+  currency: string;
+  venueTypeGW: string;
+  accountId: string;
+  accountStatus: string;
+  positionType: string;
+  balance: string;
+  usedMargin: string;
+  wdBalance: string;
+  dayRealizedPnl: string;
+  holdRealizedPnl: string;
+  dayCommission: string;
+  freezedMargin: string;
+  freezedCommission: string;
+  freezedBalance: string;
+  eventTime: string;
+  updateTime: string;
+};
+
 type LiveLlmOverview = {
   sceneCallTotal: number;
   sceneSuccessTotal: number;
@@ -149,7 +195,19 @@ type OrderFilterState = OrderTradeFilterState & {
   ordTypes: string[];
 };
 
-type LiveTab = "strategies" | "signals" | "orders" | "trades";
+type StrategyFilterState = {
+  strategyName: string;
+  status: string;
+  symbol: string;
+  scene: string;
+};
+
+type BalanceFilterState = {
+  quantId: string;
+  currency: string;
+};
+
+type LiveTab = "strategies" | "signals" | "orders" | "trades" | "positions" | "balances";
 
 function localDateText(date = new Date()) {
   const year = date.getFullYear();
@@ -178,6 +236,22 @@ function todayOrderRange(baseDate = localDateText()): OrderFilterState {
   return {
     ...todayOrderTradeRange(baseDate),
     ordTypes: [],
+  };
+}
+
+function defaultStrategyFilters(): StrategyFilterState {
+  return {
+    strategyName: "",
+    status: "",
+    symbol: "",
+    scene: "",
+  };
+}
+
+function defaultBalanceFilters(): BalanceFilterState {
+  return {
+    quantId: "",
+    currency: "",
   };
 }
 
@@ -476,6 +550,54 @@ function normalizeTradeRow(item: any): LiveTradeRow {
   };
 }
 
+function normalizePositionSnapshotRow(item: any): LivePositionSnapshotRow {
+  return {
+    quantId: textOrDash(item?.quantId),
+    symbol: textOrDash(item?.symbol),
+    positionSide: textOrDash(item?.positionSide),
+    positionType: textOrDash(item?.positionType),
+    positionStatus: textOrDash(item?.positionStatus),
+    venueTypeGW: textOrDash(item?.venueTypeGW),
+    accountId: textOrDash(item?.accountId),
+    currency: textOrDash(item?.currency),
+    leverage: textOrDash(item?.leverage),
+    longPosition: formatCompactNumber(item?.longPosition ?? 0),
+    longAverage: textOrDash(item?.longAverage),
+    shortPosition: formatCompactNumber(item?.shortPosition ?? 0),
+    shortAverage: textOrDash(item?.shortAverage),
+    longUsedMargin: formatCompactNumber(item?.longUsedMargin ?? 0),
+    shortUsedMargin: formatCompactNumber(item?.shortUsedMargin ?? 0),
+    longLiqPrice: textOrDash(item?.longLiqPrice),
+    shortLiqPrice: textOrDash(item?.shortLiqPrice),
+    realizedPnl: formatCompactNumber(item?.realizedPnl ?? 0),
+    bankruptcyPrice: textOrDash(item?.bankruptcyPrice),
+    eventTime: textOrDash(item?.eventTime),
+    updateTime: textOrDash(item?.updateTime),
+  };
+}
+
+function normalizeBalanceSnapshotRow(item: any): LiveBalanceSnapshotRow {
+  return {
+    quantId: textOrDash(item?.quantId),
+    currency: textOrDash(item?.currency),
+    venueTypeGW: textOrDash(item?.venueTypeGW),
+    accountId: textOrDash(item?.accountId),
+    accountStatus: textOrDash(item?.accountStatus),
+    positionType: textOrDash(item?.positionType),
+    balance: formatCompactNumber(item?.balance ?? 0),
+    usedMargin: formatCompactNumber(item?.usedMargin ?? 0),
+    wdBalance: formatCompactNumber(item?.wdBalance ?? 0),
+    dayRealizedPnl: formatCompactNumber(item?.dayRealizedPnl ?? 0),
+    holdRealizedPnl: formatCompactNumber(item?.holdRealizedPnl ?? 0),
+    dayCommission: formatCompactNumber(item?.dayCommission ?? 0),
+    freezedMargin: formatCompactNumber(item?.freezedMargin ?? 0),
+    freezedCommission: formatCompactNumber(item?.freezedCommission ?? 0),
+    freezedBalance: formatCompactNumber(item?.freezedBalance ?? 0),
+    eventTime: textOrDash(item?.eventTime),
+    updateTime: textOrDash(item?.updateTime),
+  };
+}
+
 function normalizeLlmOverview(value: any): LiveLlmOverview {
   return {
     sceneCallTotal: Number(value?.sceneCallTotal ?? 0),
@@ -528,6 +650,8 @@ export function WorkbenchLivePage() {
   const signalColumns = useResizableColumns([168, 120, 72, 72, 72, 88, 88, 150, 88, 100, 100, 100, 220], 88);
   const orderColumns = useResizableColumns([168, 168, 120, 88, 160, 72, 104, 104, 104, 160, 88, 88, 168, 168, 96, 96, 96, 96, 96, 96, 96, 96, 110, 180], 88);
   const tradeColumns = useResizableColumns([168, 168, 120, 88, 160, 72, 104, 104, 160, 88, 88, 168, 168, 168, 96, 96, 96, 110], 88);
+  const positionColumns = useResizableColumns([160, 120, 88, 88, 96, 96, 120, 88, 88, 96, 96, 96, 96, 96, 96, 96, 96, 96, 96, 160, 120], 88);
+  const balanceColumns = useResizableColumns([160, 88, 96, 120, 96, 88, 96, 96, 96, 96, 96, 96, 96, 96, 160, 120], 88);
 
   const [symbols, setSymbols] = useState<string[]>([]);
   const [quantIds, setQuantIds] = useState<string[]>([]);
@@ -539,16 +663,26 @@ export function WorkbenchLivePage() {
   const [signalRows, setSignalRows] = useState<LiveSignalRow[]>([]);
   const [orderRows, setOrderRows] = useState<LiveOrderRow[]>([]);
   const [tradeRows, setTradeRows] = useState<LiveTradeRow[]>([]);
+  const [positionRows, setPositionRows] = useState<LivePositionSnapshotRow[]>([]);
+  const [balanceRows, setBalanceRows] = useState<LiveBalanceSnapshotRow[]>([]);
   const [signalPagination, setSignalPagination] = useState<PaginationState>({ page: 1, pageSize: 20, total: 0 });
   const [orderPagination, setOrderPagination] = useState<PaginationState>({ page: 1, pageSize: 20, total: 0 });
   const [tradePagination, setTradePagination] = useState<PaginationState>({ page: 1, pageSize: 20, total: 0 });
+  const [positionPagination, setPositionPagination] = useState<PaginationState>({ page: 1, pageSize: 20, total: 0 });
+  const [balancePagination, setBalancePagination] = useState<PaginationState>({ page: 1, pageSize: 20, total: 0 });
   const [reportDate, setReportDate] = useState(initialReportDate);
+  const [strategyFilters, setStrategyFilters] = useState<StrategyFilterState>(defaultStrategyFilters());
+  const [strategyQueryFilters, setStrategyQueryFilters] = useState<StrategyFilterState>(defaultStrategyFilters());
   const [signalRange, setSignalRange] = useState<TimeRangeState>(todayRange(initialReportDate));
   const [signalQueryRange, setSignalQueryRange] = useState<TimeRangeState>(todayRange(initialReportDate));
   const [orderRange, setOrderRange] = useState<OrderFilterState>(todayOrderRange(initialReportDate));
   const [orderQueryRange, setOrderQueryRange] = useState<OrderFilterState>(todayOrderRange(initialReportDate));
   const [tradeRange, setTradeRange] = useState<OrderTradeFilterState>(todayOrderTradeRange(initialReportDate));
   const [tradeQueryRange, setTradeQueryRange] = useState<OrderTradeFilterState>(todayOrderTradeRange(initialReportDate));
+  const [positionFilters, setPositionFilters] = useState<OrderTradeFilterState>(todayOrderTradeRange(initialReportDate));
+  const [positionQueryFilters, setPositionQueryFilters] = useState<OrderTradeFilterState>(todayOrderTradeRange(initialReportDate));
+  const [balanceFilters, setBalanceFilters] = useState<BalanceFilterState>(defaultBalanceFilters());
+  const [balanceQueryFilters, setBalanceQueryFilters] = useState<BalanceFilterState>(defaultBalanceFilters());
   const [message, setMessage] = useState("");
   const [strategyReloadTick, setStrategyReloadTick] = useState(0);
   const [detailTitle, setDetailTitle] = useState("");
@@ -685,6 +819,10 @@ export function WorkbenchLivePage() {
           date: reportDate,
           page: strategyPagination.page,
           pageSize: strategyPagination.pageSize,
+          strategyName: strategyQueryFilters.strategyName,
+          status: strategyQueryFilters.status,
+          symbol: strategyQueryFilters.symbol,
+          scene: strategyQueryFilters.scene,
         });
         if (cancelled) return;
         const items = Array.isArray(data?.items) ? data.items : [];
@@ -708,7 +846,7 @@ export function WorkbenchLivePage() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [reportDate, strategyPagination.page, strategyPagination.pageSize, strategyReloadTick]);
+  }, [reportDate, strategyPagination.page, strategyPagination.pageSize, strategyReloadTick, strategyQueryFilters]);
 
   useEffect(() => {
     if (activeTab !== "signals") return;
@@ -818,6 +956,74 @@ export function WorkbenchLivePage() {
       window.clearInterval(timer);
     };
   }, [activeTab, tradeQueryRange, tradePagination.page, tradePagination.pageSize]);
+
+  useEffect(() => {
+    if (activeTab !== "positions") return;
+    let cancelled = false;
+    const loadPositions = async () => {
+      try {
+        const data = await fetchLivePositionSnapshotList({
+          quantId: positionQueryFilters.quantId,
+          symbol: positionQueryFilters.symbol,
+          page: positionPagination.page,
+          pageSize: positionPagination.pageSize,
+        });
+        if (cancelled) return;
+        const items = Array.isArray(data?.items) ? data.items : [];
+        setPositionRows(items.map(normalizePositionSnapshotRow));
+        setPositionPagination((current) => ({
+          ...current,
+          total: Number(data?.total ?? items.length),
+          page: Number(data?.page ?? current.page),
+          pageSize: Number(data?.pageSize ?? current.pageSize),
+        }));
+      } catch (error: any) {
+        if (!cancelled) {
+          setMessage(`持仓记录获取失败：${error?.message || "unknown error"}`);
+        }
+      }
+    };
+    loadPositions();
+    const timer = window.setInterval(loadPositions, 5000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [activeTab, positionQueryFilters, positionPagination.page, positionPagination.pageSize]);
+
+  useEffect(() => {
+    if (activeTab !== "balances") return;
+    let cancelled = false;
+    const loadBalances = async () => {
+      try {
+        const data = await fetchLiveBalanceSnapshotList({
+          quantId: balanceQueryFilters.quantId,
+          currency: balanceQueryFilters.currency,
+          page: balancePagination.page,
+          pageSize: balancePagination.pageSize,
+        });
+        if (cancelled) return;
+        const items = Array.isArray(data?.items) ? data.items : [];
+        setBalanceRows(items.map(normalizeBalanceSnapshotRow));
+        setBalancePagination((current) => ({
+          ...current,
+          total: Number(data?.total ?? items.length),
+          page: Number(data?.page ?? current.page),
+          pageSize: Number(data?.pageSize ?? current.pageSize),
+        }));
+      } catch (error: any) {
+        if (!cancelled) {
+          setMessage(`资金记录获取失败：${error?.message || "unknown error"}`);
+        }
+      }
+    };
+    loadBalances();
+    const timer = window.setInterval(loadBalances, 5000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [activeTab, balanceQueryFilters, balancePagination.page, balancePagination.pageSize]);
 
   async function openSelectionDetail(row: SelectionRow, target: "scene" | "selection") {
     setDetailTitle(target === "scene" ? `${row.symbol} 场景详情` : `${row.symbol} 策略详情`);
@@ -1150,6 +1356,137 @@ export function WorkbenchLivePage() {
     );
   }
 
+  function renderStrategyQueryBar() {
+    return (
+      <div className="query-bar live-query-bar live-query-bar-wide">
+        <div className="field">
+          <label>策略名称</label>
+          <input
+            type="text"
+            placeholder="输入策略名称"
+            value={strategyFilters.strategyName}
+            onChange={(event) => setStrategyFilters({ ...strategyFilters, strategyName: event.target.value })}
+          />
+        </div>
+        <div className="field">
+          <label>状态</label>
+          <select value={strategyFilters.status} onChange={(event) => setStrategyFilters({ ...strategyFilters, status: event.target.value })}>
+            <option value="">全部状态</option>
+            <option value="ACTIVE">已上线</option>
+            <option value="OFFLINE">已下线</option>
+          </select>
+        </div>
+        <div className="field">
+          <label>交易品种</label>
+          <select value={strategyFilters.symbol} onChange={(event) => setStrategyFilters({ ...strategyFilters, symbol: event.target.value })}>
+            <option value="">全部品种</option>
+            {symbols.map((symbol) => (
+              <option key={symbol} value={symbol}>
+                {symbol}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <label>场景</label>
+          <select value={strategyFilters.scene} onChange={(event) => setStrategyFilters({ ...strategyFilters, scene: event.target.value })}>
+            <option value="">全部场景</option>
+            <option value="trend">趋势</option>
+            <option value="range">震荡</option>
+            <option value="channel">通道</option>
+            <option value="breakout">突破</option>
+            <option value="reversal">反转</option>
+          </select>
+        </div>
+        <div className="actions live-query-actions">
+          <button
+            className="btn primary"
+            onClick={() => {
+              setStrategyPagination((current) => ({ ...current, page: 1 }));
+              setStrategyQueryFilters({ ...strategyFilters });
+            }}
+          >
+            查询
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  function renderPositionQueryBar(
+    range: OrderTradeFilterState,
+    setRange: (value: OrderTradeFilterState) => void,
+    onQuery: () => void,
+  ) {
+    return (
+      <div className="query-bar live-query-bar live-query-bar-wide">
+        <div className="field">
+          <label>QuantId</label>
+          <select value={range.quantId} onChange={(event) => setRange({ ...range, quantId: event.target.value })}>
+            <option value="">全部 QuantId</option>
+            {quantIds.map((quantId) => (
+              <option key={quantId} value={quantId}>
+                {quantId}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <label>交易品种</label>
+          <select value={range.symbol} onChange={(event) => setRange({ ...range, symbol: event.target.value })}>
+            <option value="">全部品种</option>
+            {symbols.map((symbol) => (
+              <option key={symbol} value={symbol}>
+                {symbol}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="actions live-query-actions">
+          <button className="btn primary" onClick={onQuery}>
+            查询
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  function renderBalanceQueryBar(
+    range: BalanceFilterState,
+    setRange: (value: BalanceFilterState) => void,
+    onQuery: () => void,
+  ) {
+    return (
+      <div className="query-bar live-query-bar live-query-bar-wide">
+        <div className="field">
+          <label>QuantId</label>
+          <select value={range.quantId} onChange={(event) => setRange({ ...range, quantId: event.target.value })}>
+            <option value="">全部 QuantId</option>
+            {quantIds.map((quantId) => (
+              <option key={quantId} value={quantId}>
+                {quantId}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="field">
+          <label>币种</label>
+          <input
+            type="text"
+            placeholder="如 USDT"
+            value={range.currency}
+            onChange={(event) => setRange({ ...range, currency: event.target.value.toUpperCase() })}
+          />
+        </div>
+        <div className="actions live-query-actions">
+          <button className="btn primary" onClick={onQuery}>
+            查询
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <section className="section active">
       {message ? <div className="alert error">{message}</div> : null}
@@ -1255,10 +1592,13 @@ export function WorkbenchLivePage() {
           <button className={`tab ${activeTab === "signals" ? "active" : ""}`} onClick={() => setActiveTab("signals")}>信号记录</button>
           <button className={`tab ${activeTab === "orders" ? "active" : ""}`} onClick={() => setActiveTab("orders")}>订单记录</button>
           <button className={`tab ${activeTab === "trades" ? "active" : ""}`} onClick={() => setActiveTab("trades")}>成交记录</button>
+          <button className={`tab ${activeTab === "positions" ? "active" : ""}`} onClick={() => setActiveTab("positions")}>持仓记录</button>
+          <button className={`tab ${activeTab === "balances" ? "active" : ""}`} onClick={() => setActiveTab("balances")}>资金记录</button>
         </div>
 
         {activeTab === "strategies" ? (
           <>
+            {renderStrategyQueryBar()}
             <div className="table-actions-wrap table-actions-nowrap live-strategy-toolbar">
               <button className="btn success" onClick={handleBatchRegenerate}>
                 批量策略生成并回测
@@ -1522,6 +1862,133 @@ export function WorkbenchLivePage() {
               pagination={tradePagination}
               onPrev={() => setTradePagination((current) => ({ ...current, page: Math.max(1, current.page - 1) }))}
               onNext={() => setTradePagination((current) => ({ ...current, page: current.page + 1 }))}
+            />
+          </>
+        ) : null}
+
+        {activeTab === "positions" ? (
+          <>
+            {renderPositionQueryBar(
+              positionFilters,
+              setPositionFilters,
+              () => {
+                setPositionPagination((current) => ({ ...current, page: 1 }));
+                setPositionQueryFilters({ ...positionFilters });
+              },
+            )}
+            <div className="table">
+              <table className="resizable-table">
+                <colgroup>{Array.from({ length: 21 }).map((_, index) => <col key={index} style={positionColumns.colStyle(index)} />)}</colgroup>
+                <thead>
+                  <tr>
+                    {["QuantId", "交易品种", "持仓方向", "持仓模式", "状态", "交易通道", "账户", "币种", "杠杆", "多仓数量", "多仓均价", "空仓数量", "空仓均价", "多仓占用保证金", "空仓占用保证金", "多仓强平价", "空仓强平价", "已实现盈亏", "破产价", "事件时间", "更新时间"].map((title, index) => (
+                      <th key={title}>
+                        <div className="th-content">
+                          <span>{title}</span>
+                          {index < 20 ? <span className="col-resize-handle" onMouseDown={(event) => positionColumns.startResize(index, event)} /> : null}
+                        </div>
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {positionRows.length > 0 ? (
+                    positionRows.map((row, index) => (
+                      <tr key={`${row.quantId}-${row.symbol}-${row.positionSide}-${index}`}>
+                        <td title={row.quantId}>{row.quantId}</td>
+                        <td title={row.symbol}>{row.symbol}</td>
+                        <td title={row.positionSide}>{row.positionSide}</td>
+                        <td title={row.positionType}>{row.positionType}</td>
+                        <td title={row.positionStatus}>{row.positionStatus}</td>
+                        <td title={row.venueTypeGW}>{row.venueTypeGW}</td>
+                        <td title={row.accountId}>{row.accountId}</td>
+                        <td title={row.currency}>{row.currency}</td>
+                        <td title={row.leverage}>{row.leverage}</td>
+                        <td title={row.longPosition}>{row.longPosition}</td>
+                        <td title={row.longAverage}>{row.longAverage}</td>
+                        <td title={row.shortPosition}>{row.shortPosition}</td>
+                        <td title={row.shortAverage}>{row.shortAverage}</td>
+                        <td title={row.longUsedMargin}>{row.longUsedMargin}</td>
+                        <td title={row.shortUsedMargin}>{row.shortUsedMargin}</td>
+                        <td title={row.longLiqPrice}>{row.longLiqPrice}</td>
+                        <td title={row.shortLiqPrice}>{row.shortLiqPrice}</td>
+                        <td title={row.realizedPnl}>{row.realizedPnl}</td>
+                        <td title={row.bankruptcyPrice}>{row.bankruptcyPrice}</td>
+                        <td title={row.eventTime}>{row.eventTime}</td>
+                        <td title={row.updateTime}>{row.updateTime}</td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr><td colSpan={21}>当前还没有可展示的持仓最新快照。</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <PaginationBar
+              pagination={positionPagination}
+              onPrev={() => setPositionPagination((current) => ({ ...current, page: Math.max(1, current.page - 1) }))}
+              onNext={() => setPositionPagination((current) => ({ ...current, page: current.page + 1 }))}
+            />
+          </>
+        ) : null}
+
+        {activeTab === "balances" ? (
+          <>
+            {renderBalanceQueryBar(
+              balanceFilters,
+              setBalanceFilters,
+              () => {
+                setBalancePagination((current) => ({ ...current, page: 1 }));
+                setBalanceQueryFilters({ ...balanceFilters });
+              },
+            )}
+            <div className="table">
+              <table className="resizable-table">
+                <colgroup>{Array.from({ length: 16 }).map((_, index) => <col key={index} style={balanceColumns.colStyle(index)} />)}</colgroup>
+                <thead>
+                  <tr>
+                    {["QuantId", "币种", "交易通道", "账户", "账户状态", "持仓模式", "余额", "已用保证金", "可提余额", "日内已实现盈亏", "持仓已实现盈亏", "日内手续费", "冻结保证金", "冻结手续费", "事件时间", "更新时间"].map((title, index) => (
+                      <th key={title}>
+                        <div className="th-content">
+                          <span>{title}</span>
+                          {index < 15 ? <span className="col-resize-handle" onMouseDown={(event) => balanceColumns.startResize(index, event)} /> : null}
+                        </div>
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {balanceRows.length > 0 ? (
+                    balanceRows.map((row, index) => (
+                      <tr key={`${row.quantId}-${row.currency}-${row.accountId}-${index}`}>
+                        <td title={row.quantId}>{row.quantId}</td>
+                        <td title={row.currency}>{row.currency}</td>
+                        <td title={row.venueTypeGW}>{row.venueTypeGW}</td>
+                        <td title={row.accountId}>{row.accountId}</td>
+                        <td title={row.accountStatus}>{row.accountStatus}</td>
+                        <td title={row.positionType}>{row.positionType}</td>
+                        <td title={row.balance}>{row.balance}</td>
+                        <td title={row.usedMargin}>{row.usedMargin}</td>
+                        <td title={row.wdBalance}>{row.wdBalance}</td>
+                        <td title={row.dayRealizedPnl}>{row.dayRealizedPnl}</td>
+                        <td title={row.holdRealizedPnl}>{row.holdRealizedPnl}</td>
+                        <td title={row.dayCommission}>{row.dayCommission}</td>
+                        <td title={row.freezedMargin}>{row.freezedMargin}</td>
+                        <td title={row.freezedCommission}>{row.freezedCommission}</td>
+                        <td title={row.eventTime}>{row.eventTime}</td>
+                        <td title={row.updateTime}>{row.updateTime}</td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr><td colSpan={16}>当前还没有可展示的资金最新快照。</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <PaginationBar
+              pagination={balancePagination}
+              onPrev={() => setBalancePagination((current) => ({ ...current, page: Math.max(1, current.page - 1) }))}
+              onNext={() => setBalancePagination((current) => ({ ...current, page: current.page + 1 }))}
             />
           </>
         ) : null}

@@ -27,6 +27,8 @@ export const workbenchMethods = {
   liveSignalList: { serverName: "INDSvr", method: "dc.ind.workbench.live.signal.list.query" },
   liveOrderList: { serverName: "INDSvr", method: "dc.ind.workbench.live.order.list.query" },
   liveTradeList: { serverName: "INDSvr", method: "dc.ind.workbench.live.trade.list.query" },
+  livePositionSnapshotList: { serverName: "INDSvr", method: "dc.ind.workbench.live.position.snapshot.list.query" },
+  liveBalanceSnapshotList: { serverName: "INDSvr", method: "dc.ind.workbench.live.balance.snapshot.list.query" },
   liveStrategyOnline: { serverName: "INDSvr", method: "dc.ind.workbench.live.strategy.online" },
   liveStrategyOffline: { serverName: "INDSvr", method: "dc.ind.workbench.live.strategy.offline" },
 
@@ -207,6 +209,14 @@ export async function fetchLiveOrderList(content: Record<string, unknown>) {
 
 export async function fetchLiveTradeList(content: Record<string, unknown>) {
   return unwrap<any>(await postWorkbench("liveTradeList", content));
+}
+
+export async function fetchLivePositionSnapshotList(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("livePositionSnapshotList", content));
+}
+
+export async function fetchLiveBalanceSnapshotList(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("liveBalanceSnapshotList", content));
 }
 
 export async function onlineLiveStrategy(content: Record<string, unknown>) {
