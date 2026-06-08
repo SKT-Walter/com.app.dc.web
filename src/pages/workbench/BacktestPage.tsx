@@ -25,6 +25,7 @@ type BacktestTaskRow = {
   status: string;
   statusCode: string;
   publishLiveStatus: string;
+  evolutionStatus: string;
   statusDetail: string;
   resultCount: string;
   runningProgress: string;
@@ -37,6 +38,7 @@ type PublishRecordRow = {
   strategyName: string;
   strategyDescription: string;
   version: string;
+  eventType: string;
   symbol: string;
   text: string;
   sourceTask: string;
@@ -339,6 +341,11 @@ function normalizeTaskRow(item: any, serverTime?: string): BacktestTaskRow {
       )
         ? "已发布"
         : "",
+    evolutionStatus:
+      isSuccessStatus(statusCode) &&
+      String(publish?.evolutionEventType ?? "").trim() !== ""
+        ? String(publish?.evolutionEventType ?? "").trim()
+        : "",
     statusDetail: String(item.statusDetail ?? ""),
     resultCount: String(item.report?.resultCount ?? item.summary?.resultCount ?? "-"),
     runningProgress: normalizedProgress.display,
@@ -445,6 +452,7 @@ function normalizePublishRecordRow(item: any): PublishRecordRow {
     strategyName: String(item.strategyName ?? ""),
     strategyDescription: String(item.strategyDescription ?? ""),
     version: String(item.toVersion ?? ""),
+    eventType: String(item.eventType ?? ""),
     symbol: String(item.symbol ?? item.summary?.symbol ?? "-"),
     text: String(item.text ?? item.summary?.text ?? "-"),
     sourceTask: String(item.summary?.sid ?? item.summary?.strategyVersion ?? "-"),
@@ -487,8 +495,8 @@ function PaginationBar({
 }
 
 export function WorkbenchBacktestPage() {
-  const taskColumns = useResizableColumns([168, 188, 104, 104, 132, 176, 280, 88, 120, 88, 120, 120, 108, 108, 300], 88);
-  const publishColumns = useResizableColumns([168, 176, 280, 88, 120, 88, 168, 132], 88);
+  const taskColumns = useResizableColumns([168, 188, 104, 104, 132, 132, 176, 280, 88, 120, 88, 120, 120, 108, 108, 300], 88);
+  const publishColumns = useResizableColumns([168, 176, 120, 280, 88, 120, 88, 168, 132], 88);
   const [tasks, setTasks] = useState<BacktestTaskRow[]>([]);
   const [records, setRecords] = useState<PublishRecordRow[]>([]);
   const [taskSummary, setTaskSummary] = useState({ total: 0, success: 0, running: 0, suspended: 0, failed: 0 });
@@ -753,7 +761,7 @@ export function WorkbenchBacktestPage() {
   }
 
   function renderTaskTable(rows: BacktestTaskRow[], emptyText: string) {
-    const headers = ["时间", "回测任务", "状态", "运行进度", "发布实盘", "操作", "策略名称", "策略描述", "版本", "品种", "频率", "开始日期", "结束日期", "回测耗时", "说明"];
+    const headers = ["时间", "回测任务", "状态", "运行进度", "发布实盘", "演化状态", "操作", "策略名称", "策略描述", "版本", "品种", "频率", "开始日期", "结束日期", "回测耗时", "说明"];
     return (
       <div className="table">
         <table className="resizable-table">
@@ -793,6 +801,11 @@ export function WorkbenchBacktestPage() {
                       <span className="tag green">{row.publishLiveStatus}</span>
                     ) : null}
                   </td>
+                  <td title={row.evolutionStatus}>
+                    {row.evolutionStatus ? (
+                      <span className="tag orange">{row.evolutionStatus}</span>
+                    ) : null}
+                  </td>
                   <td>
                     {canShowTaskReport(row) ? (
                       <div className="row-actions">
@@ -828,7 +841,7 @@ export function WorkbenchBacktestPage() {
   }
 
   function renderPublishTable(rows: PublishRecordRow[], emptyText: string) {
-    const headers = ["时间", "策略名称", "策略描述", "版本", "品种", "频率", "来源任务", "操作"];
+    const headers = ["时间", "策略名称", "事件类型", "策略描述", "版本", "品种", "频率", "来源任务", "操作"];
     return (
       <div className="table">
         <table className="resizable-table">
@@ -857,6 +870,7 @@ export function WorkbenchBacktestPage() {
                 <tr key={row.publishId || `${row.strategyName}-${row.version}-${row.publishTime}`}>
                   <td title={row.publishTime}>{row.publishTime || "-"}</td>
                   <td title={row.strategyDescription || row.strategyName}>{row.strategyName || "-"}</td>
+                  <td title={row.eventType}>{row.eventType || "-"}</td>
                   <td title={row.strategyDescription || "-"}>{row.strategyDescription || "-"}</td>
                   <td title={row.version}>{row.version || "-"}</td>
                   <td title={row.symbol}>{row.symbol || "-"}</td>
