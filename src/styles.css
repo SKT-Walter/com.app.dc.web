@@ -1528,12 +1528,12 @@ th {
 }
 
 .strategy-scene-slot {
-  min-height: 120px;
+  min-height: 96px;
   border-radius: 8px;
   padding: 10px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .strategy-scene-slot.filled {
@@ -1552,34 +1552,68 @@ th {
   color: #344054;
 }
 
-.strategy-scene-badges {
+.strategy-scene-token-list {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
-.strategy-scene-badge {
-  border-radius: 6px;
-  padding: 6px 8px;
+.strategy-scene-token {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   font-size: 11px;
-  line-height: 1.3;
   font-weight: 700;
-  overflow-wrap: anywhere;
+  border: 1px solid transparent;
+  cursor: help;
 }
 
-.strategy-scene-badge.active {
+.strategy-scene-token.active {
   background: #dbeafe;
   color: #1d4ed8;
+  border-color: #93c5fd;
 }
 
-.strategy-scene-badge.offline {
+.strategy-scene-token.signal {
+  background: #ede9fe;
+  color: #6d28d9;
+  border-color: #c4b5fd;
+}
+
+.strategy-scene-token.order {
+  background: #fff7ed;
+  color: #c2410c;
+  border-color: #fdba74;
+}
+
+.strategy-scene-token.profit {
+  background: #dcfce7;
+  color: #166534;
+  border-color: #86efac;
+}
+
+.strategy-scene-token.loss {
+  background: #fee2e2;
+  color: #b91c1c;
+  border-color: #fca5a5;
+}
+
+.strategy-scene-token.offline {
   background: #f3f4f6;
   color: #6b7280;
+  border-color: #d1d5db;
 }
 
-.strategy-scene-badge.more {
+.strategy-scene-token.more {
+  width: auto;
+  min-width: 34px;
+  padding: 0 8px;
   background: #eef2ff;
   color: #4338ca;
+  border-color: #c7d2fe;
 }
 
 .strategy-scene-empty {

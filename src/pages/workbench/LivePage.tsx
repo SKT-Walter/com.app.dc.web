@@ -385,6 +385,11 @@ function formatNumberOrDash(value?: string | number) {
   return formatCompactNumber(text);
 }
 
+function parseNumericValue(value?: string | number) {
+  const num = Number(value ?? 0);
+  return Number.isFinite(num) ? num : 0;
+}
+
 function humanDecision(value: string) {
   const text = String(value ?? "").trim().toUpperCase();
   if (!text) return "-";
@@ -419,6 +424,28 @@ function formatStrategyBadge(row: LiveStrategyRow) {
   const version = String(row.strategyVersion ?? "").trim();
   if (!strategy) return "-";
   return version ? `${strategy}@${version}` : strategy;
+}
+
+function resolveStrategyTokenTone(row: LiveStrategyRow) {
+  const pnl = parseNumericValue(row.todayPnl);
+  const orderCount = parseNumericValue(row.todayOrderCount);
+  const signalCount = parseNumericValue(row.todaySignalCount);
+  if (pnl > 0) return "profit";
+  if (pnl < 0) return "loss";
+  if (orderCount > 0) return "order";
+  if (signalCount > 0) return "signal";
+  return row.status === "ACTIVE" ? "active" : "offline";
+}
+
+function buildStrategyTokenTitle(row: LiveStrategyRow) {
+  return [
+    formatStrategyBadge(row),
+    `状态：${humanStatus(row.status)}`,
+    `信号：${formatNumberOrDash(row.todaySignalCount)}`,
+    `订单：${formatNumberOrDash(row.todayOrderCount)}`,
+    `成交：${formatNumberOrDash(row.todayTradeCount)}`,
+    `盈亏：${formatNumberOrDash(row.todayPnl)}`,
+  ].join("\n");
 }
 
 function normalizeSelectionRow(item: any): SelectionRow {
@@ -1806,18 +1833,20 @@ export function WorkbenchLivePage() {
                                 <span>{humanScene(sceneCard.scene)}</span>
                               </div>
                               {sceneCard.rows.length > 0 ? (
-                                <div className="strategy-scene-badges">
-                                  {sceneCard.rows.slice(0, 3).map((row) => (
+                                <div className="strategy-scene-token-list">
+                                  {sceneCard.rows.slice(0, 6).map((row, index) => (
                                     <span
                                       key={row.id}
-                                      className={`strategy-scene-badge ${row.status === "ACTIVE" ? "active" : "offline"}`}
-                                      title={`${formatStrategyBadge(row)} / ${humanStatus(row.status)}`}
+                                      className={`strategy-scene-token ${resolveStrategyTokenTone(row)}`}
+                                      title={buildStrategyTokenTitle(row)}
                                     >
-                                      {formatStrategyBadge(row)}
+                                      {index + 1}
                                     </span>
                                   ))}
-                                  {sceneCard.rows.length > 3 ? (
-                                    <span className="strategy-scene-badge more">+{sceneCard.rows.length - 3}</span>
+                                  {sceneCard.rows.length > 6 ? (
+                                    <span className="strategy-scene-token more" title={`还有 ${sceneCard.rows.length - 6} 条策略`}>
+                                      +{sceneCard.rows.length - 6}
+                                    </span>
                                   ) : null}
                                 </div>
                               ) : (
