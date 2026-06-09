@@ -364,6 +364,13 @@ function sanitizeDisplayTime(value?: string) {
   return text;
 }
 
+function formatDisplayDateTime(value?: string) {
+  const text = sanitizeDisplayTime(value);
+  if (!text) return "-";
+  const normalized = text.replace("T", " ").replace(/\.\d+$/, "");
+  return normalized || "-";
+}
+
 function toSortableTime(value?: string) {
   const text = sanitizeDisplayTime(value);
   if (!text) return 0;
@@ -647,7 +654,7 @@ function normalizePositionSnapshotRow(item: any): LivePositionSnapshotRow {
     averagePrice: formatCompactNumber(item?.averagePrice ?? 0),
     currentPrice: formatNumberOrDash(item?.currentPrice),
     floatingPnl: formatNumberOrDash(item?.floatingPnl),
-    updateTime: textOrDash(item?.updateTime),
+    updateTime: formatDisplayDateTime(item?.updateTime),
   };
 }
 
@@ -668,8 +675,8 @@ function normalizeBalanceSnapshotRow(item: any): LiveBalanceSnapshotRow {
     freezedMargin: formatCompactNumber(item?.freezedMargin ?? 0),
     freezedCommission: formatCompactNumber(item?.freezedCommission ?? 0),
     freezedBalance: formatCompactNumber(item?.freezedBalance ?? 0),
-    eventTime: textOrDash(item?.eventTime),
-    updateTime: textOrDash(item?.updateTime),
+    eventTime: formatDisplayDateTime(item?.eventTime),
+    updateTime: formatDisplayDateTime(item?.updateTime),
   };
 }
 
