@@ -419,6 +419,50 @@ function humanScene(value: string) {
   return value;
 }
 
+function humanStructure(value: string) {
+  const text = String(value ?? "").trim().toUpperCase();
+  if (!text || text === "-") return "-";
+  if (text === "TREND_UP") return "上升趋势";
+  if (text === "TREND_DOWN") return "下降趋势";
+  if (text === "RANGE") return "震荡结构";
+  if (text === "CHANNEL_UP") return "上行通道";
+  if (text === "CHANNEL_DOWN") return "下行通道";
+  if (text === "BREAKOUT_UP") return "向上突破";
+  if (text === "BREAKOUT_DOWN") return "向下突破";
+  return value;
+}
+
+function humanConfirmation(value: string) {
+  const text = String(value ?? "").trim().toUpperCase();
+  if (!text || text === "-") return "-";
+  if (text === "STRONG_CONFIRM") return "强确认";
+  if (text === "CONFIRM") return "确认";
+  if (text === "WEAK_CONFIRM") return "弱确认";
+  if (text === "UNKNOWN") return "未知";
+  if (text === "NONE") return "无";
+  return value;
+}
+
+function humanRisk(value: string) {
+  const text = String(value ?? "").trim().toUpperCase();
+  if (!text || text === "-") return "-";
+  if (text === "LOW") return "低";
+  if (text === "MEDIUM") return "中";
+  if (text === "HIGH") return "高";
+  return value;
+}
+
+function humanSelectionReason(value: string) {
+  const text = String(value ?? "").trim().toLowerCase();
+  if (!text || text === "-") return "-";
+  if (text === "no_directionally_compatible_candidates") return "没有方向兼容的候选策略";
+  if (text === "single_active_candidate") return "只有一个可用候选策略";
+  if (text === "no_candidates") return "没有候选策略";
+  if (text === "scene_null") return "场景结果为空";
+  if (text === "no_trade") return "当前判断暂不交易";
+  return value;
+}
+
 function formatStrategyBadge(row: LiveStrategyRow) {
   const strategy = String(row.strategyName ?? "").trim();
   const version = String(row.strategyVersion ?? "").trim();
@@ -1685,8 +1729,8 @@ export function WorkbenchLivePage() {
                     <div className="live-block">
                       <h4>场景选择</h4>
                       <div className="kv"><span>场景</span><b>{humanScene(row.scene)}</b></div>
-                      <div className="kv"><span>结构</span><b>{row.structure}</b></div>
-                      <div className="kv"><span>确认</span><b>{row.confirmation}</b></div>
+                      <div className="kv"><span>结构</span><b>{humanStructure(row.structure)}</b></div>
+                      <div className="kv"><span>确认</span><b>{humanConfirmation(row.confirmation)}</b></div>
                       <div className="kv"><span>时间</span><b>{textOrDash(row.sceneTime)}</b></div>
                       <div className="actions compact">
                         <button className="btn light" onClick={() => openSelectionDetail(row, "scene")}>查看内容</button>
@@ -1697,7 +1741,7 @@ export function WorkbenchLivePage() {
                       <h4>策略选择</h4>
                       <div className="kv"><span>策略名称</span><b>{row.strategyName}</b></div>
                       <div className="kv"><span>动作</span><b>{humanDecision(row.decision)}</b></div>
-                      <div className="kv"><span>风险</span><b>{row.risk}</b></div>
+                      <div className="kv"><span>风险</span><b>{humanRisk(row.risk)}</b></div>
                       <div className="kv"><span>时间</span><b>{textOrDash(row.selectionTime)}</b></div>
                       <div className="actions compact">
                         <button className="btn light" onClick={() => openSelectionDetail(row, "selection")}>查看内容</button>
@@ -1706,7 +1750,7 @@ export function WorkbenchLivePage() {
 
                     <div className="live-block">
                       <h4>选择原因</h4>
-                      <div className="reason">{row.reason}</div>
+                      <div className="reason">{humanSelectionReason(row.reason)}</div>
                     </div>
 
                     <div className="live-block">
