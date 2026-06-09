@@ -629,8 +629,8 @@ export function WorkbenchLivePage() {
   const signalColumns = useResizableColumns([168, 120, 72, 72, 72, 88, 88, 150, 88, 100, 100, 100, 220], 88);
   const orderColumns = useResizableColumns([168, 168, 120, 88, 160, 72, 104, 104, 104, 160, 88, 88, 168, 168, 96, 96, 96, 96, 96, 96, 96, 96, 110, 180], 88);
   const tradeColumns = useResizableColumns([168, 168, 120, 88, 160, 72, 104, 104, 160, 88, 88, 168, 168, 168, 96, 96, 96, 110], 88);
-  const positionColumns = useResizableColumns([140, 120, 120, 120, 120], 88);
-  const balanceColumns = useResizableColumns([160, 88, 96, 120, 96, 88, 96, 96, 96, 96, 96, 96, 96, 96, 160, 120], 88);
+  const positionColumns = useResizableColumns([160, 140, 120, 120, 120, 120, 168], 88);
+  const balanceColumns = useResizableColumns([160, 96, 120, 120, 168], 88);
 
   const [symbols, setSymbols] = useState<string[]>([]);
   const [quantIds, setQuantIds] = useState<string[]>([]);
@@ -1908,14 +1908,14 @@ export function WorkbenchLivePage() {
             )}
             <div className="table">
               <table className="resizable-table">
-                <colgroup>{Array.from({ length: 5 }).map((_, index) => <col key={index} style={positionColumns.colStyle(index)} />)}</colgroup>
+                <colgroup>{Array.from({ length: 7 }).map((_, index) => <col key={index} style={positionColumns.colStyle(index)} />)}</colgroup>
                 <thead>
                   <tr>
-                    {["交易品种", "仓位", "均价", "当前价格", "浮动盈亏"].map((title, index) => (
+                    {["QuantId", "交易品种", "仓位", "均价", "当前价格", "浮动盈亏", "更新时间"].map((title, index) => (
                       <th key={title}>
                         <div className="th-content">
                           <span>{title}</span>
-                          {index < 4 ? <span className="col-resize-handle" onMouseDown={(event) => positionColumns.startResize(index, event)} /> : null}
+                          {index < 6 ? <span className="col-resize-handle" onMouseDown={(event) => positionColumns.startResize(index, event)} /> : null}
                         </div>
                       </th>
                     ))}
@@ -1925,15 +1925,17 @@ export function WorkbenchLivePage() {
                   {positionRows.length > 0 ? (
                     positionRows.map((row, index) => (
                       <tr key={`${row.quantId}-${row.symbol}-${index}`}>
+                        <td title={row.quantId}>{row.quantId}</td>
                         <td title={row.symbol}>{row.symbol}</td>
                         <td title={row.positionQty}>{row.positionQty}</td>
                         <td title={row.averagePrice}>{row.averagePrice}</td>
                         <td title={row.currentPrice}>{row.currentPrice}</td>
                         <td title={row.floatingPnl}>{row.floatingPnl}</td>
+                        <td title={row.updateTime}>{textOrDash(row.updateTime)}</td>
                       </tr>
                     ))
                   ) : (
-                    <tr><td colSpan={5}>当前还没有可展示的持仓最新快照。</td></tr>
+                    <tr><td colSpan={7}>当前还没有可展示的持仓最新快照。</td></tr>
                   )}
                 </tbody>
               </table>
@@ -1958,14 +1960,14 @@ export function WorkbenchLivePage() {
             )}
             <div className="table">
               <table className="resizable-table">
-                <colgroup>{Array.from({ length: 16 }).map((_, index) => <col key={index} style={balanceColumns.colStyle(index)} />)}</colgroup>
+                <colgroup>{Array.from({ length: 5 }).map((_, index) => <col key={index} style={balanceColumns.colStyle(index)} />)}</colgroup>
                 <thead>
                   <tr>
-                    {["QuantId", "币种", "交易通道", "账户", "账户状态", "持仓模式", "余额", "已用保证金", "可提余额", "日内已实现盈亏", "持仓已实现盈亏", "日内手续费", "冻结保证金", "冻结手续费", "事件时间", "更新时间"].map((title, index) => (
+                    {["QuantId", "币种", "交易通道", "余额", "更新时间"].map((title, index) => (
                       <th key={title}>
                         <div className="th-content">
                           <span>{title}</span>
-                          {index < 15 ? <span className="col-resize-handle" onMouseDown={(event) => balanceColumns.startResize(index, event)} /> : null}
+                          {index < 4 ? <span className="col-resize-handle" onMouseDown={(event) => balanceColumns.startResize(index, event)} /> : null}
                         </div>
                       </th>
                     ))}
@@ -1978,23 +1980,12 @@ export function WorkbenchLivePage() {
                         <td title={row.quantId}>{row.quantId}</td>
                         <td title={row.currency}>{row.currency}</td>
                         <td title={row.venueTypeGW}>{row.venueTypeGW}</td>
-                        <td title={row.accountId}>{row.accountId}</td>
-                        <td title={row.accountStatus}>{row.accountStatus}</td>
-                        <td title={row.positionType}>{row.positionType}</td>
                         <td title={row.balance}>{row.balance}</td>
-                        <td title={row.usedMargin}>{row.usedMargin}</td>
-                        <td title={row.wdBalance}>{row.wdBalance}</td>
-                        <td title={row.dayRealizedPnl}>{row.dayRealizedPnl}</td>
-                        <td title={row.holdRealizedPnl}>{row.holdRealizedPnl}</td>
-                        <td title={row.dayCommission}>{row.dayCommission}</td>
-                        <td title={row.freezedMargin}>{row.freezedMargin}</td>
-                        <td title={row.freezedCommission}>{row.freezedCommission}</td>
-                        <td title={row.eventTime}>{row.eventTime}</td>
                         <td title={row.updateTime}>{row.updateTime}</td>
                       </tr>
                     ))
                   ) : (
-                    <tr><td colSpan={16}>当前还没有可展示的资金最新快照。</td></tr>
+                    <tr><td colSpan={5}>当前还没有可展示的资金最新快照。</td></tr>
                   )}
                 </tbody>
               </table>
