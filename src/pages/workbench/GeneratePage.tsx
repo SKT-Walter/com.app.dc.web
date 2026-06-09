@@ -399,6 +399,7 @@ export function WorkbenchGeneratePage() {
   const qualityColumns = useResizableColumns([168, 108, 220, 280, 240, 320, 96, 96, 120, 92, 92, 92, 220, 120, 140], 88);
   const [activeTab, setActiveTab] = useState<"generation" | "quality">("generation");
   const [rows, setRows] = useState<GenerationRow[]>([]);
+  const [taskSummary, setTaskSummary] = useState({ total: 0, success: 0, failed: 0, running: 0 });
   const [qualityRows, setQualityRows] = useState<QualityRow[]>([]);
   const [queryStartDate, setQueryStartDate] = useState(today);
   const [queryEndDate, setQueryEndDate] = useState(today);
@@ -463,6 +464,12 @@ export function WorkbenchGeneratePage() {
             page: Number(data?.page ?? current.page),
             pageSize: Number(data?.pageSize ?? current.pageSize),
           }));
+          setTaskSummary({
+            total: Number(data?.summary?.total ?? data?.total ?? items.length),
+            success: Number(data?.summary?.success ?? 0),
+            failed: Number(data?.summary?.failed ?? 0),
+            running: Number(data?.summary?.running ?? 0),
+          });
         })
         .catch((error: any) => {
           if (!cancelled) {
@@ -533,17 +540,13 @@ export function WorkbenchGeneratePage() {
   }, [activeTab, batchAnalyzeQueue, qualityBusyId]);
 
   const metrics = useMemo(() => {
-    const total = rows.length;
-    const success = rows.filter((row) => row.status.toUpperCase().includes("SUCCESS")).length;
-    const failed = rows.filter((row) => row.status.toUpperCase().includes("FAIL")).length;
-    const running = Math.max(0, total - success - failed);
     return [
-      { label: "今日生成任务", value: String(total) },
-      { label: "生成成功", value: String(success) },
-      { label: "生成失败", value: String(failed) },
-      { label: "处理中", value: String(running) },
+      { label: "今日生成任务", value: String(taskSummary.total) },
+      { label: "生成成功", value: String(taskSummary.success) },
+      { label: "生成失败", value: String(taskSummary.failed) },
+      { label: "处理中", value: String(taskSummary.running) },
     ];
-  }, [rows]);
+  }, [taskSummary]);
 
   function openNotice(title: string, content: string) {
     setNoticeTitle(title);
