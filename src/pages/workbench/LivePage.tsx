@@ -2,6 +2,7 @@
 import { WorkbenchModal } from "../../components/WorkbenchModal";
 import { useResizableColumns } from "../../lib/useResizableColumns";
 import {
+  batchDeleteOfflineLiveStrategies,
   createGeneration,
   fetchLiveBalanceSnapshotList,
   fetchLiveOrderList,
@@ -1057,6 +1058,48 @@ export function WorkbenchLivePage() {
     }
   }
 
+  async function handleBatchDeleteOfflineStrategies() {
+    const offlineRows = liveRows.filter((row) => row.status === "OFFLINE");
+    if (offlineRows.length === 0) {
+      setMessage("批量删除失败：当前页没有已下线策略");
+      return;
+    }
+    const confirmed = window.confirm(
+      `确认批量删除当前页已下线策略？\n\n当前页已下线策略数量：${offlineRows.length}\n\n删除后这些策略会从当前运行实盘策略列表中移除。`,
+    );
+    if (!confirmed) {
+      return;
+    }
+    try {
+      const data = await batchDeleteOfflineLiveStrategies({
+        items: offlineRows.map((row) => ({
+          strategyName: row.strategyName,
+          strategyVersion: row.strategyVersion,
+          symbolScope: row.symbolScope,
+          textScope: row.textScope,
+        })),
+      });
+      const deletedCount = Number(data?.deletedCount ?? 0);
+      const failureCount = Number(data?.failureCount ?? 0);
+      if (failureCount > 0) {
+        const preview = Array.isArray(data?.failures)
+          ? data.failures
+              .slice(0, 3)
+              .map((item: any) => `${item?.strategyName || "-"}: ${item?.message || "删除失败"}`)
+              .join("；")
+          : "";
+        setMessage(
+          `批量删除部分完成：已删除 ${deletedCount} 条，失败 ${failureCount} 条${preview ? `；${preview}` : ""}`,
+        );
+      } else {
+        setMessage(`批量删除已下线策略完成：共删除 ${deletedCount} 条`);
+      }
+      setStrategyReloadTick((current) => current + 1);
+    } catch (error: any) {
+      setMessage(`批量删除失败：${error?.message || "unknown error"}`);
+    }
+  }
+
   async function handleRegenerate(row: LiveStrategyRow) {
     const confirmed = window.confirm(
       `确认重新提交策略生成并回测？\n\n策略：${row.strategyName}\n版本：${row.strategyVersion}\n\n系统会基于当前策略逻辑重新提交到 INDSvr，并生成下一版本。`,
@@ -1391,6 +1434,8 @@ export function WorkbenchLivePage() {
     );
   }
 
+  const currentPageOfflineStrategyCount = liveRows.filter((row) => row.status === "OFFLINE").length;
+
   function renderPositionQueryBar(
     range: OrderTradeFilterState,
     setRange: (value: OrderTradeFilterState) => void,
@@ -1580,6 +1625,13 @@ export function WorkbenchLivePage() {
             <div className="table-actions-wrap table-actions-nowrap live-strategy-toolbar">
               <button className="btn success" onClick={handleBatchRegenerate}>
                 批量策略生成并回测
+              </button>
+              <button
+                className="btn danger"
+                onClick={handleBatchDeleteOfflineStrategies}
+                disabled={currentPageOfflineStrategyCount === 0}
+              >
+                批量删除已下线策略{currentPageOfflineStrategyCount > 0 ? `（${currentPageOfflineStrategyCount}）` : ""}
               </button>
             </div>
             <div className="table">
