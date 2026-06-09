@@ -205,6 +205,7 @@ type StrategySceneCard = {
 type StrategySymbolCard = {
   symbol: string;
   scenes: StrategySceneCard[];
+  missingScenes: string[];
   coveredCount: number;
   missingCount: number;
   activeCount: number;
@@ -737,9 +738,11 @@ export function WorkbenchLivePage() {
           .map((row) => sanitizeDisplayTime(row.effectiveTime))
           .sort((left, right) => toSortableTime(right) - toSortableTime(left))[0] || "";
         const activeCount = scenes.flatMap((item) => item.rows).filter((row) => row.status === "ACTIVE").length;
+        const missingScenes = scenes.filter((item) => item.rows.length === 0).map((item) => item.scene);
         return {
           symbol,
           scenes,
+          missingScenes,
           coveredCount,
           missingCount: STRATEGY_SCENE_ORDER.length - coveredCount,
           activeCount,
@@ -757,6 +760,12 @@ export function WorkbenchLivePage() {
     const missingOne = strategyCards.filter((item) => item.missingCount === 1).length;
     const missingTwoPlus = strategyCards.filter((item) => item.missingCount >= 2).length;
     return { total, full, missingOne, missingTwoPlus };
+  }, [strategyCards]);
+  const strategySceneGapSummary = useMemo(() => {
+    return STRATEGY_SCENE_ORDER.map((scene) => ({
+      scene,
+      missingCount: strategyCards.filter((card) => card.missingScenes.includes(scene)).length,
+    })).sort((left, right) => right.missingCount - left.missingCount);
   }, [strategyCards]);
 
   function syncReportDate(nextDateRaw: any) {
@@ -1750,6 +1759,14 @@ export function WorkbenchLivePage() {
                     <strong>{strategyCardSummary.missingTwoPlus}</strong>
                   </div>
                 </div>
+                <div className="strategy-scene-gap-strip">
+                  {strategySceneGapSummary.map((item) => (
+                    <div key={item.scene} className={`strategy-scene-gap-chip ${item.missingCount > 0 ? "missing" : "ok"}`}>
+                      <span>{humanScene(item.scene)}</span>
+                      <strong>{item.missingCount}</strong>
+                    </div>
+                  ))}
+                </div>
                 <div className="strategy-card-grid">
                   {strategyCards.length > 0 ? (
                     strategyCards.map((card) => (
@@ -1764,6 +1781,20 @@ export function WorkbenchLivePage() {
                           <span className={`strategy-completion-badge ${card.missingCount === 0 ? "ok" : card.missingCount === 1 ? "warn" : "danger"}`}>
                             {card.coveredCount}/{STRATEGY_SCENE_ORDER.length}
                           </span>
+                        </div>
+                        <div className="strategy-symbol-gap-row">
+                          <span className="strategy-symbol-gap-label">缺口场景</span>
+                          {card.missingScenes.length > 0 ? (
+                            <div className="strategy-symbol-gap-list">
+                              {card.missingScenes.map((scene) => (
+                                <span key={`${card.symbol}-${scene}`} className="strategy-symbol-gap-chip">
+                                  {humanScene(scene)}
+                                </span>
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="strategy-symbol-gap-none">已齐全</span>
+                          )}
                         </div>
                         <div className="strategy-scene-grid">
                           {card.scenes.map((sceneCard) => (
