@@ -4,6 +4,7 @@ import { useResizableColumns } from "../../lib/useResizableColumns";
 import {
   batchDeleteOfflineLiveStrategies,
   createGeneration,
+  fillLiveStrategyGaps,
   fetchLiveBalanceSnapshotList,
   fetchLiveOrderList,
   fetchLivePositionSnapshotList,
@@ -768,6 +769,7 @@ export function WorkbenchLivePage() {
   const [message, setMessage] = useState("");
   const [strategyReloadTick, setStrategyReloadTick] = useState(0);
   const [strategyViewMode, setStrategyViewMode] = useState<StrategyViewMode>("list");
+  const [gapFillBusyKey, setGapFillBusyKey] = useState("");
   const [detailTitle, setDetailTitle] = useState("");
   const [detailContent, setDetailContent] = useState("");
   const [detailLoading, setDetailLoading] = useState(false);
@@ -799,6 +801,14 @@ export function WorkbenchLivePage() {
         cardMap.set(symbol, sceneMap);
       });
     });
+    symbols
+      .map((item) => String(item ?? "").trim().toUpperCase())
+      .filter(Boolean)
+      .forEach((symbol) => {
+        if (!cardMap.has(symbol)) {
+          cardMap.set(symbol, new Map<string, LiveStrategyRow[]>());
+        }
+      });
     return Array.from(cardMap.entries())
       .map(([symbol, sceneMap]) => {
         const scenes = STRATEGY_SCENE_ORDER.map((scene) => {
@@ -831,7 +841,7 @@ export function WorkbenchLivePage() {
         if (left.missingCount !== right.missingCount) return left.missingCount - right.missingCount;
         return left.symbol.localeCompare(right.symbol);
       });
-  }, [liveRows]);
+  }, [liveRows, symbols]);
   const strategyCardSummary = useMemo(() => {
     const total = strategyCards.length;
     const full = strategyCards.filter((item) => item.missingCount === 0).length;
@@ -845,6 +855,10 @@ export function WorkbenchLivePage() {
       missingCount: strategyCards.filter((card) => card.missingScenes.includes(scene)).length,
     })).sort((left, right) => right.missingCount - left.missingCount);
   }, [strategyCards]);
+  const totalMissingSceneCount = useMemo(
+    () => strategyCards.reduce((sum, card) => sum + card.missingScenes.length, 0),
+    [strategyCards],
+  );
 
   function syncReportDate(nextDateRaw: any) {
     const nextDate = String(nextDateRaw ?? "").trim();
@@ -1546,6 +1560,79 @@ export function WorkbenchLivePage() {
     );
   }
 
+  async function submitGapFillRequest(payload: Record<string, unknown>, successPrefix: string) {
+    setGapFillBusyKey(String(payload.batchScope ?? "all"));
+    try {
+      const data = await fillLiveStrategyGaps(payload);
+      const acceptedCount = Number(data?.acceptedCount ?? 0);
+      const submittedCount = Number(data?.submittedCount ?? 0);
+      const batchId = String(data?.batchId ?? "").trim();
+      const sampleTaskIds = Array.isArray(data?.items)
+        ? data.items
+          .map((item: any) => String(item?.generationTaskId ?? "").trim())
+          .filter(Boolean)
+          .slice(0, 6)
+        : [];
+      setMessage(
+        `${successPrefix}：已提交 ${submittedCount} 条，accepted ${acceptedCount} 条`
+        + (batchId ? `，批次 ${batchId}` : "")
+        + (sampleTaskIds.length > 0 ? `，任务 ${sampleTaskIds.join(" / ")}` : ""),
+      );
+      setStrategyReloadTick((value) => value + 1);
+    } catch (error: any) {
+      setMessage(`补充缺少场景失败：${error?.message || "unknown error"}`);
+    } finally {
+      setGapFillBusyKey("");
+    }
+  }
+
+  async function handleFillSingleCard(card: StrategySymbolCard) {
+    if (card.missingScenes.length === 0) {
+      setMessage(`${card.symbol} 当前已齐全，无需补充。`);
+      return;
+    }
+    const confirmed = window.confirm(
+      `确认补齐 ${card.symbol} 的缺口场景？\n\n缺口：${card.missingScenes.map((scene) => humanScene(scene)).join(" / ")}\n默认每个场景会直接生成多条策略并提交到 INDSvr。`,
+    );
+    if (!confirmed) {
+      return;
+    }
+    await submitGapFillRequest(
+      {
+        batchScope: card.symbol,
+        symbol: card.symbol,
+        scenes: card.missingScenes,
+      },
+      `${card.symbol} 缺口补充已提交`,
+    );
+  }
+
+  async function handleFillAllMissingScenes() {
+    const gaps = strategyCards
+      .filter((card) => card.missingScenes.length > 0)
+      .map((card) => ({
+        symbol: card.symbol,
+        scenes: card.missingScenes,
+      }));
+    if (gaps.length === 0) {
+      setMessage("当前卡片范围内没有缺少场景。");
+      return;
+    }
+    const confirmed = window.confirm(
+      `确认一键补充当前卡片范围内的缺口场景？\n\n品种数：${gaps.length}\n缺口场景数：${totalMissingSceneCount}\n系统会直接生成多条策略并提交到 INDSvr。`,
+    );
+    if (!confirmed) {
+      return;
+    }
+    await submitGapFillRequest(
+      {
+        batchScope: "all",
+        gaps,
+      },
+      "一键补充缺少场景已提交",
+    );
+  }
+
   function renderStrategyQueryBar() {
     return (
       <div className="query-bar live-query-bar live-query-bar-wide">
@@ -1810,6 +1897,13 @@ export function WorkbenchLivePage() {
                 批量策略生成并回测
               </button>
               <button
+                className="btn primary"
+                onClick={handleFillAllMissingScenes}
+                disabled={totalMissingSceneCount === 0 || gapFillBusyKey === "all"}
+              >
+                {gapFillBusyKey === "all" ? "补充中..." : `一键补充缺少场景${totalMissingSceneCount > 0 ? `（${totalMissingSceneCount}）` : ""}`}
+              </button>
+              <button
                 className="btn danger"
                 onClick={handleBatchDeleteOfflineStrategies}
                 disabled={currentPageOfflineStrategyCount === 0}
@@ -1907,7 +2001,14 @@ export function WorkbenchLivePage() {
                           ))}
                         </div>
                         <div className="strategy-symbol-card-foot">
-                          最近上线：{textOrDash(card.latestEffectiveTime)}
+                          <div>最近上线：{textOrDash(card.latestEffectiveTime)}</div>
+                          <button
+                            className="btn light"
+                            onClick={() => handleFillSingleCard(card)}
+                            disabled={card.missingScenes.length === 0 || gapFillBusyKey === card.symbol}
+                          >
+                            {gapFillBusyKey === card.symbol ? "补充中..." : "补齐该品种缺口"}
+                          </button>
                         </div>
                       </article>
                     ))

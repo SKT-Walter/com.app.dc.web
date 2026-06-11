@@ -32,6 +32,7 @@ export const workbenchMethods = {
   liveStrategyOnline: { serverName: "INDSvr", method: "dc.ind.workbench.live.strategy.online" },
   liveStrategyOffline: { serverName: "INDSvr", method: "dc.ind.workbench.live.strategy.offline" },
   liveStrategyBatchDelete: { serverName: "INDSvr", method: "dc.ind.workbench.live.strategy.batch.delete" },
+  liveStrategyGapFill: { serverName: "INDSvr", method: "dc.ind.workbench.live.strategy.gap.fill" },
 
   reviewYesterday: { serverName: "BatchSvr", method: "dc.batch.workbench.review.system.yesterday.query" },
   reviewRuntime: { serverName: "BatchSvr", method: "dc.batch.workbench.review.system.runtime.query" },
@@ -218,6 +219,10 @@ export async function fetchLivePositionSnapshotList(content: Record<string, unkn
 
 export async function fetchLiveBalanceSnapshotList(content: Record<string, unknown>) {
   return unwrap<any>(await postWorkbench("liveBalanceSnapshotList", content));
+}
+
+export async function fillLiveStrategyGaps(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("liveStrategyGapFill", content));
 }
 
 export async function onlineLiveStrategy(content: Record<string, unknown>) {
