@@ -1,12 +1,24 @@
+import { Suspense, lazy } from "react";
 import { Navigate, Outlet, RouterProvider, createBrowserRouter, useLocation } from "react-router-dom";
-import { AppLayout } from "./layout/AppLayout";
 import { LoginPage } from "./pages/LoginPage";
 import { isAuthed } from "./lib/auth";
-import { WorkbenchGeneratePage } from "./pages/workbench/GeneratePage";
-import { WorkbenchBacktestPage } from "./pages/workbench/BacktestPage";
-import { WorkbenchLivePage } from "./pages/workbench/LivePage";
-import { WorkbenchReviewPage } from "./pages/workbench/ReviewPage";
-import { WorkbenchSystemPage } from "./pages/workbench/SystemPage";
+
+const AppLayout = lazy(() => import("./layout/AppLayout").then((module) => ({ default: module.AppLayout })));
+const WorkbenchGeneratePage = lazy(() =>
+  import("./pages/workbench/GeneratePage").then((module) => ({ default: module.WorkbenchGeneratePage })),
+);
+const WorkbenchBacktestPage = lazy(() =>
+  import("./pages/workbench/BacktestPage").then((module) => ({ default: module.WorkbenchBacktestPage })),
+);
+const WorkbenchLivePage = lazy(() =>
+  import("./pages/workbench/LivePage").then((module) => ({ default: module.WorkbenchLivePage })),
+);
+const WorkbenchReviewPage = lazy(() =>
+  import("./pages/workbench/ReviewPage").then((module) => ({ default: module.WorkbenchReviewPage })),
+);
+const WorkbenchSystemPage = lazy(() =>
+  import("./pages/workbench/SystemPage").then((module) => ({ default: module.WorkbenchSystemPage })),
+);
 
 const basename = import.meta.env.VITE_APP_BASE || "/web";
 
@@ -18,6 +30,17 @@ function AuthGate() {
   return <Outlet />;
 }
 
+function RouteFallback() {
+  return (
+    <div className="route-loading-mask visible">
+      <div className="route-loading-card">
+        <div className="route-loading-spinner" />
+        <div className="route-loading-text">页面加载中...</div>
+      </div>
+    </div>
+  );
+}
+
 const router = createBrowserRouter(
   [
     { path: "/login", element: <LoginPage /> },
@@ -26,14 +49,53 @@ const router = createBrowserRouter(
       children: [
         {
           path: "/",
-          element: <AppLayout />,
+          element: (
+            <Suspense fallback={<RouteFallback />}>
+              <AppLayout />
+            </Suspense>
+          ),
           children: [
-            { index: true, element: <Navigate to="generate" replace /> },
-            { path: "generate", element: <WorkbenchGeneratePage /> },
-            { path: "backtest", element: <WorkbenchBacktestPage /> },
-            { path: "live", element: <WorkbenchLivePage /> },
-            { path: "review", element: <WorkbenchReviewPage /> },
-            { path: "system", element: <WorkbenchSystemPage /> },
+            { index: true, element: <Navigate to="live" replace /> },
+            {
+              path: "generate",
+              element: (
+                <Suspense fallback={<RouteFallback />}>
+                  <WorkbenchGeneratePage />
+                </Suspense>
+              ),
+            },
+            {
+              path: "backtest",
+              element: (
+                <Suspense fallback={<RouteFallback />}>
+                  <WorkbenchBacktestPage />
+                </Suspense>
+              ),
+            },
+            {
+              path: "live",
+              element: (
+                <Suspense fallback={<RouteFallback />}>
+                  <WorkbenchLivePage />
+                </Suspense>
+              ),
+            },
+            {
+              path: "review",
+              element: (
+                <Suspense fallback={<RouteFallback />}>
+                  <WorkbenchReviewPage />
+                </Suspense>
+              ),
+            },
+            {
+              path: "system",
+              element: (
+                <Suspense fallback={<RouteFallback />}>
+                  <WorkbenchSystemPage />
+                </Suspense>
+              ),
+            },
             { path: "dashboard", element: <Navigate to="/system" replace /> },
             { path: "selection", element: <Navigate to="/live" replace /> },
             { path: "strategy-generate", element: <Navigate to="/generate" replace /> },
