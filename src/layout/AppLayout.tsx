@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
-import { logout } from "../lib/auth";
+import { getAuthedSession, logout } from "../lib/auth";
 import { fetchSubscribedSymbols } from "../lib/workbenchApi";
 
 const navItems = [
@@ -18,6 +18,7 @@ function resolveMeta(pathname: string) {
 export function AppLayout() {
   const location = useLocation();
   const meta = useMemo(() => resolveMeta(location.pathname), [location.pathname]);
+  const session = useMemo(() => getAuthedSession(), []);
   const [symbols, setSymbols] = useState<string[]>([]);
   const [routeLoading, setRouteLoading] = useState(false);
 
@@ -91,7 +92,7 @@ export function AppLayout() {
             </div>
           </div>
           <div className="user-actions">
-            <span className="user-name">admin</span>
+            <span className="user-name">{session?.user_name || session?.user_id || "admin"}</span>
             <button type="button" className="btn light" onClick={handleLogout}>
               退出
             </button>
