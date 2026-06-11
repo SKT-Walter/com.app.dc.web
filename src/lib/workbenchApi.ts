@@ -76,6 +76,8 @@ type SupportedKlineTexts = {
 
 let supportedKlineTextsCache: SupportedKlineTexts | null = null;
 let supportedKlineTextsPromise: Promise<SupportedKlineTexts> | null = null;
+const subscribedSymbolsCache = new Map<string, string[]>();
+const subscribedSymbolsPromiseCache = new Map<string, Promise<string[]>>();
 
 function normalizeKlineTexts(value: any): SupportedKlineTexts {
   const rawTexts = Array.isArray(value?.supportedTexts) ? value.supportedTexts : fallbackSupportedKlineTexts;
@@ -310,10 +312,28 @@ export async function generateQuantDailyReview(content: Record<string, unknown>)
 export async function fetchSubscribedSymbols(text?: string, limit = 200): Promise<string[]> {
   const supported = await fetchSupportedKlineTexts();
   const resolvedText = text && text.trim() ? text.trim() : supported.defaultText;
-  const data = await fetchLiveSelectionList({ text: resolvedText, limit });
-  const items = Array.isArray(data?.items) ? data.items : [];
-  const selectionSymbols = items
-    .map((item: any) => String(item?.symbol ?? "").trim().toUpperCase())
-    .filter(Boolean);
-  return Array.from(new Set<string>(selectionSymbols));
+  const cacheKey = `${resolvedText}::${limit}`;
+  const cached = subscribedSymbolsCache.get(cacheKey);
+  if (cached) {
+    return [...cached];
+  }
+  const pending = subscribedSymbolsPromiseCache.get(cacheKey);
+  if (pending) {
+    return pending.then((items) => [...items]);
+  }
+  const request = fetchLiveSelectionList({ text: resolvedText, limit })
+    .then((data) => {
+      const items = Array.isArray(data?.items) ? data.items : [];
+      const selectionSymbols = items
+        .map((item: any) => String(item?.symbol ?? "").trim().toUpperCase())
+        .filter(Boolean);
+      const unique = Array.from(new Set<string>(selectionSymbols));
+      subscribedSymbolsCache.set(cacheKey, unique);
+      return unique;
+    })
+    .finally(() => {
+      subscribedSymbolsPromiseCache.delete(cacheKey);
+    });
+  subscribedSymbolsPromiseCache.set(cacheKey, request);
+  return request.then((items) => [...items]);
 }

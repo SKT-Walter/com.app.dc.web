@@ -24,7 +24,7 @@ export function LoginPage() {
       const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname || "/generate";
       navigate(from, { replace: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Login failed");
+      setError(err instanceof Error ? err.message : "登录失败");
     } finally {
       setSubmitting(false);
     }
@@ -35,15 +35,15 @@ export function LoginPage() {
       <div className="login-box">
         <div className="login-head">
           <div className="login-logo">Q</div>
-          <h1>Strategy Workbench</h1>
+          <h1>量化策略工作台</h1>
         </div>
         <form className="login-form" onSubmit={onSubmit}>
           <div className="field">
-            <label>Username</label>
+            <label>账号</label>
             <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" />
           </div>
           <div className="field">
-            <label>Password</label>
+            <label>密码</label>
             <input
               type="password"
               value={password}
@@ -54,7 +54,7 @@ export function LoginPage() {
           {error ? <div className="alert error">{error}</div> : null}
           <div className="actions center">
             <button type="submit" className="btn primary" disabled={submitting}>
-              {submitting ? "Signing in..." : "Sign in"}
+              {submitting ? "登录中..." : "登录"}
             </button>
           </div>
         </form>
