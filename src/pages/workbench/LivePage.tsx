@@ -2002,13 +2002,15 @@ export function WorkbenchLivePage() {
                         </div>
                         <div className="strategy-symbol-card-foot">
                           <div>最近上线：{textOrDash(card.latestEffectiveTime)}</div>
-                          <button
-                            className="btn light"
-                            onClick={() => handleFillSingleCard(card)}
-                            disabled={card.missingScenes.length === 0 || gapFillBusyKey === card.symbol}
-                          >
-                            {gapFillBusyKey === card.symbol ? "补充中..." : "补齐该品种缺口"}
-                          </button>
+                          {card.missingScenes.length > 0 ? (
+                            <button
+                              className="btn light"
+                              onClick={() => handleFillSingleCard(card)}
+                              disabled={gapFillBusyKey === card.symbol}
+                            >
+                              {gapFillBusyKey === card.symbol ? "补充中..." : "补齐该品种缺口"}
+                            </button>
+                          ) : null}
                         </div>
                       </article>
                     ))
