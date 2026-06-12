@@ -365,9 +365,27 @@ function sanitizeDisplayTime(value?: string) {
   return text;
 }
 
+function formatEpochMillis(value: number) {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "-";
+  const year = date.getFullYear();
+  const month = `${date.getMonth() + 1}`.padStart(2, "0");
+  const day = `${date.getDate()}`.padStart(2, "0");
+  const hour = `${date.getHours()}`.padStart(2, "0");
+  const minute = `${date.getMinutes()}`.padStart(2, "0");
+  const second = `${date.getSeconds()}`.padStart(2, "0");
+  return `${year}-${month}-${day} ${hour}:${minute}:${second}`;
+}
+
 function formatDisplayDateTime(value?: string) {
   const text = sanitizeDisplayTime(value);
   if (!text) return "-";
+  if (/^\d{11,17}$/.test(text)) {
+    const numeric = Number(text);
+    if (Number.isFinite(numeric) && numeric > 0) {
+      return formatEpochMillis(numeric);
+    }
+  }
   const normalized = text.replace("T", " ").replace(/\.\d+$/, "");
   return normalized || "-";
 }
@@ -375,6 +393,10 @@ function formatDisplayDateTime(value?: string) {
 function toSortableTime(value?: string) {
   const text = sanitizeDisplayTime(value);
   if (!text) return 0;
+  if (/^\d{11,17}$/.test(text)) {
+    const numeric = Number(text);
+    return Number.isFinite(numeric) ? numeric : 0;
+  }
   const normalized = text.replace(" ", "T");
   const time = Date.parse(normalized);
   return Number.isFinite(time) ? time : 0;

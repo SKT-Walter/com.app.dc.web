@@ -38,6 +38,7 @@ type PublishRecordRow = {
   strategyDescription: string;
   version: string;
   eventType: string;
+  scene: string;
   symbol: string;
   text: string;
   sourceTask: string;
@@ -447,6 +448,7 @@ function normalizePublishRecordRow(item: any): PublishRecordRow {
     strategyDescription: String(item.strategyDescription ?? ""),
     version: String(item.toVersion ?? ""),
     eventType: String(item.eventType ?? ""),
+    scene: String(item.scene ?? item.summary?.scene ?? "-"),
     symbol: String(item.symbol ?? item.summary?.symbol ?? "-"),
     text: String(item.text ?? item.summary?.text ?? "-"),
     sourceTask: String(item.summary?.sid ?? item.summary?.strategyVersion ?? "-"),
@@ -489,8 +491,8 @@ function PaginationBar({
 }
 
 export function WorkbenchBacktestPage() {
-  const taskColumns = useResizableColumns([168, 188, 104, 104, 132, 176, 280, 88, 120, 88, 120, 120, 108, 108, 300], 88);
-  const publishColumns = useResizableColumns([168, 176, 120, 280, 88, 120, 88, 168, 132], 88);
+  const taskColumns = useResizableColumns([168, 188, 104, 104, 108, 132, 176, 280, 88, 120, 88, 120, 120, 108, 300], 88);
+  const publishColumns = useResizableColumns([168, 176, 120, 88, 280, 88, 120, 88, 168, 132], 88);
   const [tasks, setTasks] = useState<BacktestTaskRow[]>([]);
   const [records, setRecords] = useState<PublishRecordRow[]>([]);
   const [taskSummary, setTaskSummary] = useState({ total: 0, success: 0, running: 0, suspended: 0, failed: 0 });
@@ -760,6 +762,7 @@ export function WorkbenchBacktestPage() {
       "\u56de\u6d4b\u4efb\u52a1",
       "\u72b6\u6001",
       "\u8fd0\u884c\u8fdb\u5ea6",
+      "\u56de\u6d4b\u8017\u65f6",
       "\u53d1\u5e03\u5b9e\u76d8",
       "\u64cd\u4f5c",
       "\u7b56\u7565\u540d\u79f0",
@@ -769,7 +772,6 @@ export function WorkbenchBacktestPage() {
       "\u9891\u7387",
       "\u5f00\u59cb\u65e5\u671f",
       "\u7ed3\u675f\u65e5\u671f",
-      "\u56de\u6d4b\u8017\u65f6",
       "\u8bf4\u660e",
     ];
     return (
@@ -806,6 +808,7 @@ export function WorkbenchBacktestPage() {
                     <span className={`tag ${statusClass(row.statusCode)}`}>{row.status || row.statusCode || "-"}</span>
                   </td>
                   <td title={row.runningProgressDetail}>{row.runningProgress}</td>
+                  <td title={row.elapsed}>{row.elapsed}</td>
                   <td title={row.publishLiveStatus}>
                     {row.publishLiveStatus ? (
                       <span className="tag green">{row.publishLiveStatus}</span>
@@ -830,7 +833,6 @@ export function WorkbenchBacktestPage() {
                   <td title={row.text}>{row.text || "-"}</td>
                   <td title={row.beginDate}>{row.beginDate || "-"}</td>
                   <td title={row.endDate}>{row.endDate || "-"}</td>
-                  <td title={row.elapsed}>{row.elapsed}</td>
                   <td className="table-subtext" title={row.statusDetail}>{row.statusDetail || "-"}</td>
                 </tr>
               ))
@@ -850,6 +852,7 @@ export function WorkbenchBacktestPage() {
       "\u65f6\u95f4",
       "\u7b56\u7565\u540d\u79f0",
       "\u8bb0\u5f55\u7c7b\u578b",
+      "\u573a\u666f",
       "\u7b56\u7565\u63cf\u8ff0",
       "\u7248\u672c",
       "\u54c1\u79cd",
@@ -886,6 +889,7 @@ export function WorkbenchBacktestPage() {
                   <td title={row.publishTime}>{row.publishTime || "-"}</td>
                   <td title={row.strategyDescription || row.strategyName}>{row.strategyName || "-"}</td>
                   <td title={row.eventType}>{row.eventType || "-"}</td>
+                  <td title={row.scene}>{row.scene || "-"}</td>
                   <td title={row.strategyDescription || "-"}>{row.strategyDescription || "-"}</td>
                   <td title={row.version}>{row.version || "-"}</td>
                   <td title={row.symbol}>{row.symbol || "-"}</td>

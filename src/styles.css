@@ -1344,10 +1344,16 @@ th {
   justify-content: space-between;
 }
 
+.live-strategy-toolbar.table-actions-nowrap {
+  flex-wrap: wrap;
+  white-space: normal;
+}
+
 .strategy-view-toggle {
   display: inline-flex;
   gap: 6px;
   align-items: center;
+  flex-wrap: wrap;
 }
 
 .strategy-card-summary {
@@ -1623,6 +1629,11 @@ th {
 }
 
 .strategy-symbol-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
   font-size: 12px;
   color: #667085;
 }
@@ -1910,6 +1921,22 @@ th {
 
   .strategy-scene-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .live-strategy-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .live-strategy-toolbar .strategy-view-toggle {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .live-strategy-toolbar .btn,
+  .live-strategy-toolbar .strategy-view-toggle .btn {
+    width: 100%;
   }
 
   .strategy-row-actions {
