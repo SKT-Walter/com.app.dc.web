@@ -807,13 +807,17 @@ export function WorkbenchLivePage() {
   const activeText = useMemo(() => firstSymbolText(selections, defaultText), [defaultText, selections]);
   const subscribedSymbolsText = useMemo(() => (symbols.length > 0 ? symbols.join(" / ") : "-"), [symbols]);
   const strategyCards = useMemo<StrategySymbolCard[]>(() => {
+    const subscribedSymbolSet = new Set(
+      symbols.map((item) => String(item ?? "").trim().toUpperCase()).filter(Boolean),
+    );
     const cardMap = new Map<string, Map<string, LiveStrategyRow[]>>();
     liveRows.forEach((row) => {
       const symbolParts = String(row.symbolScope ?? "")
         .split(/[;,/|]/)
         .map((item) => item.trim().toUpperCase())
         .filter(Boolean);
-      const uniqueSymbols = symbolParts.length > 0 ? Array.from(new Set(symbolParts)) : ["-"];
+      const uniqueSymbols = (symbolParts.length > 0 ? Array.from(new Set(symbolParts)) : [])
+        .filter((symbol) => subscribedSymbolSet.size === 0 || subscribedSymbolSet.has(symbol));
       const scene = String(row.scene ?? "").trim().toLowerCase();
       uniqueSymbols.forEach((symbol) => {
         const sceneMap = cardMap.get(symbol) ?? new Map<string, LiveStrategyRow[]>();
