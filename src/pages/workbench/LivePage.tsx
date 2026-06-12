@@ -1922,13 +1922,15 @@ export function WorkbenchLivePage() {
               <button className="btn success" onClick={handleBatchRegenerate}>
                 批量策略生成并回测
               </button>
-              <button
-                className="btn primary"
-                onClick={handleFillAllMissingScenes}
-                disabled={totalMissingSceneCount === 0 || gapFillBusyKey === "all"}
-              >
-                {gapFillBusyKey === "all" ? "补充中..." : `一键补充缺少场景${totalMissingSceneCount > 0 ? `（${totalMissingSceneCount}）` : ""}`}
-              </button>
+              {strategyViewMode === "cards" ? (
+                <button
+                  className="btn primary"
+                  onClick={handleFillAllMissingScenes}
+                  disabled={totalMissingSceneCount === 0 || gapFillBusyKey === "all"}
+                >
+                  {gapFillBusyKey === "all" ? "补充中..." : `一键补充缺少场景${totalMissingSceneCount > 0 ? `（${totalMissingSceneCount}）` : ""}`}
+                </button>
+              ) : null}
               <button
                 className="btn danger"
                 onClick={handleBatchDeleteOfflineStrategies}
