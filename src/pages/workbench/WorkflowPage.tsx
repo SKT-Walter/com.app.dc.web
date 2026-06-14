@@ -67,33 +67,69 @@ type TimelineRow = {
   tone: Tone;
 };
 
+type ProblemSummaryItem = {
+  code: string;
+  count: number;
+};
+
 type WorkflowOverview = {
   batchId: string;
   mode: WorkflowMode;
+  inventoryMode: boolean;
   batches: WorkflowBatchItem[];
   metrics: MetricCard[];
   stages: StageSummary[];
   tasks: TaskItem[];
+  taskTotal: number;
+  taskPage: number;
+  taskPageSize: number;
+  problemTotal: number;
   trace: TraceRow[];
   timeline: TimelineRow[];
   focus: string;
   scope: string;
   qualityMode: string;
+  issueSummary: ProblemSummaryItem[];
+  sceneSummary: ProblemSummaryItem[];
+  symbolSummary: ProblemSummaryItem[];
+  selectedIssueCode: string;
+  selectedScene: string;
+  selectedSymbol: string;
 };
 
 const emptyOverview: WorkflowOverview = {
   batchId: "",
   mode: "generation",
+  inventoryMode: false,
   batches: [],
   metrics: [],
   stages: [],
   tasks: [],
+  taskTotal: 0,
+  taskPage: 1,
+  taskPageSize: 0,
+  problemTotal: 0,
   trace: [],
   timeline: [],
   focus: "",
   scope: "",
   qualityMode: "",
+  issueSummary: [],
+  sceneSummary: [],
+  symbolSummary: [],
+  selectedIssueCode: "",
+  selectedScene: "",
+  selectedSymbol: "",
 };
+
+const sceneOptions = [
+  { value: "", label: "全部场景" },
+  { value: "trend", label: "趋势" },
+  { value: "channel", label: "通道" },
+  { value: "breakout", label: "突破" },
+  { value: "range", label: "震荡" },
+  { value: "reversal", label: "反转" },
+];
 
 function normalizeTone(value: unknown): Tone {
   const tone = String(value ?? "").trim().toLowerCase();
@@ -147,6 +183,7 @@ function normalizeOverview(raw: any): WorkflowOverview {
   return {
     batchId: String(raw?.batchId ?? "").trim(),
     mode: normalizeMode(raw?.mode),
+    inventoryMode: Boolean(raw?.inventoryMode),
     batches: safeArray<WorkflowBatchItem>(raw?.batches).map((item) => ({
       id: String(item?.id ?? "").trim(),
       name: String(item?.name ?? "").trim(),
@@ -191,6 +228,10 @@ function normalizeOverview(raw: any): WorkflowOverview {
       todayTradeCount: Number(item?.todayTradeCount ?? 0) || 0,
       todayPnl: Number(item?.todayPnl ?? 0) || 0,
     })),
+    taskTotal: Number(raw?.taskTotal ?? 0) || 0,
+    taskPage: Number(raw?.taskPage ?? 1) || 1,
+    taskPageSize: Number(raw?.taskPageSize ?? 0) || 0,
+    problemTotal: Number(raw?.problemTotal ?? 0) || 0,
     trace: safeArray<TraceRow>(raw?.trace).map((item) => ({
       step: String(item?.step ?? "").trim(),
       value: String(item?.value ?? "").trim(),
@@ -207,13 +248,33 @@ function normalizeOverview(raw: any): WorkflowOverview {
     focus: String(raw?.focus ?? "").trim(),
     scope: String(raw?.scope ?? "").trim(),
     qualityMode: String(raw?.qualityMode ?? "").trim(),
+    issueSummary: safeArray<ProblemSummaryItem>(raw?.issueSummary).map((item) => ({
+      code: String(item?.code ?? "").trim(),
+      count: Number(item?.count ?? 0) || 0,
+    })),
+    sceneSummary: safeArray<ProblemSummaryItem>(raw?.sceneSummary).map((item) => ({
+      code: String(item?.code ?? "").trim(),
+      count: Number(item?.count ?? 0) || 0,
+    })),
+    symbolSummary: safeArray<ProblemSummaryItem>(raw?.symbolSummary).map((item) => ({
+      code: String(item?.code ?? "").trim(),
+      count: Number(item?.count ?? 0) || 0,
+    })),
+    selectedIssueCode: String(raw?.selectedIssueCode ?? "").trim(),
+    selectedScene: String(raw?.selectedScene ?? "").trim(),
+    selectedSymbol: String(raw?.selectedSymbol ?? "").trim(),
   };
 }
 
 export function WorkbenchWorkflowPage() {
   const [overview, setOverview] = useState<WorkflowOverview>(emptyOverview);
   const [mode, setMode] = useState<WorkflowMode>("generation");
+  const [inventoryMode, setInventoryMode] = useState(false);
   const [requestedBatchId, setRequestedBatchId] = useState("");
+  const [inventoryIssueCode, setInventoryIssueCode] = useState("");
+  const [inventoryScene, setInventoryScene] = useState("");
+  const [inventorySymbolInput, setInventorySymbolInput] = useState("");
+  const [inventorySymbol, setInventorySymbol] = useState("");
   const [stageCode, setStageCode] = useState("");
   const [selectedTaskId, setSelectedTaskId] = useState("");
   const [loading, setLoading] = useState(true);
@@ -221,6 +282,8 @@ export function WorkbenchWorkflowPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [reloadTick, setReloadTick] = useState(0);
+  const [taskPage, setTaskPage] = useState(1);
+  const taskPageSize = 80;
 
   const loadOverview = useCallback(async () => {
     setLoading(true);
@@ -229,14 +292,20 @@ export function WorkbenchWorkflowPage() {
       const data = normalizeOverview(
         await fetchWorkflowOverview({
           mode,
+          inventoryMode: inventoryMode ? "problem" : "batch",
           batchId: requestedBatchId,
           batchLimit: 12,
-          taskLimit: 160,
+          taskLimit: inventoryMode ? 500 : 160,
+          taskPage,
+          taskPageSize,
+          issueCode: inventoryIssueCode,
+          scene: inventoryScene,
+          symbol: inventorySymbol,
         }),
       );
       setOverview(data);
-      if (!requestedBatchId && data.batchId) {
-        setRequestedBatchId(data.batchId);
+      if (requestedBatchId !== data.batchId) {
+        setRequestedBatchId(data.batchId || "");
       }
     } catch (err: any) {
       setOverview(emptyOverview);
@@ -244,7 +313,7 @@ export function WorkbenchWorkflowPage() {
     } finally {
       setLoading(false);
     }
-  }, [mode, requestedBatchId]);
+  }, [inventoryIssueCode, inventoryMode, inventoryScene, inventorySymbol, mode, requestedBatchId, taskPage]);
 
   useEffect(() => {
     void loadOverview();
@@ -252,6 +321,7 @@ export function WorkbenchWorkflowPage() {
 
   const stages = overview.stages;
   const tasks = overview.tasks;
+  const taskPageCount = overview.taskPageSize > 0 ? Math.max(1, Math.ceil(overview.taskTotal / overview.taskPageSize)) : 1;
 
   useEffect(() => {
     if (!stages.length) {
@@ -295,19 +365,20 @@ export function WorkbenchWorkflowPage() {
   }, [filteredTasks, selectedTaskId, tasks]);
 
   const summaryCounts = useMemo(() => {
-    const total = tasks.length;
+    const total = overview.taskTotal || tasks.length;
     const running = tasks.filter((item) => statusLabel(item.status) === "进行中").length;
     const success = tasks.filter((item) => statusLabel(item.status) === "成功").length;
     const repair = tasks.filter((item) => item.stageCode === "repair" || statusLabel(item.status) === "临近通过").length;
     return { total, running, success, repair };
-  }, [tasks]);
+  }, [overview.taskTotal, tasks]);
 
   const handleSwitchBatch = (nextBatchId: string, nextMode?: WorkflowMode) => {
     setRequestedBatchId(nextBatchId);
     setStageCode("");
     setSelectedTaskId("");
     setNotice("");
-    if (nextMode) {
+    setTaskPage(1);
+    if (nextMode && !inventoryMode) {
       setMode(nextMode);
     }
   };
@@ -317,6 +388,19 @@ export function WorkbenchWorkflowPage() {
     setStageCode("");
     setSelectedTaskId("");
     setNotice("");
+    setTaskPage(1);
+  };
+
+  const handleSwitchInventoryMode = (nextInventoryMode: boolean) => {
+    setInventoryMode(nextInventoryMode);
+    setRequestedBatchId("");
+    setStageCode("");
+    setSelectedTaskId("");
+    setTaskPage(1);
+    setNotice("");
+    if (nextInventoryMode) {
+      setMode("generation");
+    }
   };
 
   const handleRerunSelected = async () => {
@@ -342,15 +426,56 @@ export function WorkbenchWorkflowPage() {
     setNotice("");
     setError("");
     try {
-      const data = await rerunWorkflowTasks({ batchId: overview.batchId, onlyProblem: true, limit: 10 });
+      const data = await rerunWorkflowTasks({
+        batchId: overview.batchId,
+        onlyProblem: true,
+        limit: inventoryMode ? 100 : 10,
+        inventoryMode: inventoryMode ? "problem" : "batch",
+        issueCode: inventoryIssueCode,
+        scene: inventoryScene,
+        symbol: inventorySymbol,
+        mode,
+      });
       const submitted = Number(data?.submittedCount ?? 0) || 0;
-      setNotice(submitted > 0 ? `当前批次已发起 ${submitted} 条问题策略重跑` : "当前批次没有可重跑的问题策略");
+      setNotice(submitted > 0
+        ? (inventoryMode ? `已按当前筛选发起 ${submitted} 条问题策略重跑` : `当前批次已发起 ${submitted} 条问题策略重跑`)
+        : "当前筛选范围没有可重跑的问题策略");
       setReloadTick((value) => value + 1);
     } catch (err: any) {
       setError(String(err?.message ?? err ?? "批量重跑失败"));
     } finally {
       setRerunLoading(false);
     }
+  };
+
+  const applyInventoryFilter = (next: { issueCode?: string; scene?: string; symbol?: string }) => {
+    if (typeof next.issueCode === "string") {
+      setInventoryIssueCode(next.issueCode);
+    }
+    if (typeof next.scene === "string") {
+      setInventoryScene(next.scene);
+    }
+    if (typeof next.symbol === "string") {
+      const normalized = next.symbol.toUpperCase().trim();
+      setInventorySymbol(normalized);
+      setInventorySymbolInput(normalized);
+    }
+    setRequestedBatchId("");
+    setStageCode("");
+    setSelectedTaskId("");
+    setTaskPage(1);
+  };
+
+  const clearInventoryFilters = () => {
+    setInventoryIssueCode("");
+    setInventoryScene("");
+    setInventorySymbol("");
+    setInventorySymbolInput("");
+    setRequestedBatchId("");
+    setStageCode("");
+    setSelectedTaskId("");
+    setTaskPage(1);
+    setReloadTick((value) => value + 1);
   };
 
   return (
@@ -368,6 +493,23 @@ export function WorkbenchWorkflowPage() {
         </div>
 
         <div className="live-strategy-toolbar table-actions-nowrap workflow-toolbar">
+          <div className="strategy-view-toggle workflow-mode-toggle">
+            <button
+              type="button"
+              className={`btn ${inventoryMode ? "light" : "primary"} sm`}
+              onClick={() => handleSwitchInventoryMode(false)}
+            >
+              当前批次
+            </button>
+            <button
+              type="button"
+              className={`btn ${inventoryMode ? "primary" : "light"} sm`}
+              onClick={() => handleSwitchInventoryMode(true)}
+            >
+              问题库存
+            </button>
+          </div>
+
           <div className="strategy-view-toggle workflow-batch-toggle">
             {overview.batches.map((item) => (
               <button
@@ -380,6 +522,7 @@ export function WorkbenchWorkflowPage() {
               </button>
             ))}
           </div>
+
           <div className="strategy-view-toggle workflow-mode-toggle">
             {(["generation", "evolution", "trace"] as WorkflowMode[]).map((item) => (
               <button
@@ -387,11 +530,13 @@ export function WorkbenchWorkflowPage() {
                 type="button"
                 className={`btn ${item === mode ? "primary" : "light"} sm`}
                 onClick={() => handleSwitchMode(item)}
+                disabled={inventoryMode && item !== "generation"}
               >
                 {modeLabel(item)}
               </button>
             ))}
           </div>
+
           <div className="strategy-view-toggle workflow-mode-toggle">
             <button type="button" className="btn light sm" onClick={() => setReloadTick((value) => value + 1)} disabled={loading}>
               刷新
@@ -404,11 +549,117 @@ export function WorkbenchWorkflowPage() {
             >
               重跑当前问题策略
             </button>
-            <button type="button" className="btn primary sm" onClick={handleRerunBatch} disabled={rerunLoading || !overview.batchId}>
-              批量重跑当前批次问题策略
+            <button
+              type="button"
+              className="btn primary sm"
+              onClick={handleRerunBatch}
+              disabled={rerunLoading || !overview.batchId}
+            >
+              {inventoryMode ? "批量重跑当前筛选问题策略" : "批量重跑当前批次问题策略"}
             </button>
           </div>
         </div>
+
+        {inventoryMode ? (
+          <div className="workflow-filter-panel">
+            <div className="workflow-filter-grid">
+              <label className="field">
+                <span>问题码</span>
+                <select value={inventoryIssueCode} onChange={(event) => applyInventoryFilter({ issueCode: event.target.value })}>
+                  <option value="">全部问题</option>
+                  {overview.issueSummary.map((item) => (
+                    <option key={item.code} value={item.code}>
+                      {item.code} ({item.count})
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="field">
+                <span>场景</span>
+                <select value={inventoryScene} onChange={(event) => applyInventoryFilter({ scene: event.target.value })}>
+                  {sceneOptions.map((item) => (
+                    <option key={item.value} value={item.value}>
+                      {item.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="field">
+                <span>交易品种</span>
+                <input
+                  value={inventorySymbolInput}
+                  onChange={(event) => setInventorySymbolInput(event.target.value.toUpperCase())}
+                  onBlur={() => applyInventoryFilter({ symbol: inventorySymbolInput })}
+                  placeholder="例如 BTCUSDT"
+                />
+              </label>
+
+              <div className="field-actions">
+                <button type="button" className="btn light" onClick={clearInventoryFilters}>
+                  清空筛选
+                </button>
+              </div>
+            </div>
+
+            <div className="workflow-summary-strip">
+              <span className="tag red">问题总样本：{overview.problemTotal}</span>
+              <span className="tag orange">当前筛选任务：{overview.taskTotal}</span>
+              <span className="tag blue">当前页：{overview.taskPage}/{taskPageCount}</span>
+            </div>
+
+            <div className="workflow-summary-groups">
+              <div className="workflow-summary-group">
+                <strong>问题码分布</strong>
+                <div className="workflow-summary-chip-list">
+                  {overview.issueSummary.map((item) => (
+                    <button
+                      key={item.code}
+                      type="button"
+                      className={`workflow-summary-chip${inventoryIssueCode === item.code ? " active" : ""}`}
+                      onClick={() => applyInventoryFilter({ issueCode: inventoryIssueCode === item.code ? "" : item.code })}
+                    >
+                      {item.code} · {item.count}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="workflow-summary-group">
+                <strong>场景分布</strong>
+                <div className="workflow-summary-chip-list">
+                  {overview.sceneSummary.map((item) => (
+                    <button
+                      key={item.code}
+                      type="button"
+                      className={`workflow-summary-chip${inventoryScene === item.code ? " active" : ""}`}
+                      onClick={() => applyInventoryFilter({ scene: inventoryScene === item.code ? "" : item.code })}
+                    >
+                      {item.code} · {item.count}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="workflow-summary-group">
+                <strong>交易品种分布</strong>
+                <div className="workflow-summary-chip-list">
+                  {overview.symbolSummary.map((item) => (
+                    <button
+                      key={item.code}
+                      type="button"
+                      className={`workflow-summary-chip${inventorySymbol === item.code ? " active" : ""}`}
+                      onClick={() => applyInventoryFilter({ symbol: inventorySymbol === item.code ? "" : item.code })}
+                    >
+                      {item.code} · {item.count}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : null}
 
         {error ? <p className="danger-text">{error}</p> : null}
         {notice ? <p className="success-text">{notice}</p> : null}
@@ -432,10 +683,11 @@ export function WorkbenchWorkflowPage() {
           <div className="workflow-section-head">
             <div>
               <h3>当前批次</h3>
-              <p>{overview.focus || currentBatch?.focus || "系统内策略生成 / 回测 / 发布工作流"}</p>
+              <p>{overview.focus || currentBatch?.focus || (inventoryMode ? "按数据库问题库存汇总失败、未通过、无回测样本" : "系统内策略生成 / 回测 / 发布工作流")}</p>
             </div>
             <span className="tag green">{modeLabel(mode)}</span>
           </div>
+
           <div className="workflow-summary-grid">
             <div className="workflow-mini-stat">
               <span>任务总数</span>
@@ -478,7 +730,7 @@ export function WorkbenchWorkflowPage() {
           <div className="workflow-section-head">
             <div>
               <h3>{currentStage?.title || "阶段详情"}</h3>
-              <p>{currentStage?.subtitle || "按真实工作流阶段查看当前批次策略流转。"}</p>
+              <p>{currentStage?.subtitle || (inventoryMode ? "从数据库问题库存里按阶段看当前筛选页的策略样本。" : "按真实工作流阶段查看当前批次策略流转。")}</p>
             </div>
             <span className="tag orange">当前可见 {filteredTasks.length}</span>
           </div>
@@ -669,6 +921,32 @@ export function WorkbenchWorkflowPage() {
           </div>
         </div>
       </div>
+
+      {inventoryMode && taskPageCount > 1 ? (
+        <div className="workflow-pagination">
+          <span>
+            当前第 {overview.taskPage} / {taskPageCount} 页，共 {overview.taskTotal} 条
+          </span>
+          <div className="workflow-pagination-actions">
+            <button
+              type="button"
+              className="btn light sm"
+              disabled={overview.taskPage <= 1}
+              onClick={() => setTaskPage((value) => Math.max(1, value - 1))}
+            >
+              上一页
+            </button>
+            <button
+              type="button"
+              className="btn light sm"
+              disabled={overview.taskPage >= taskPageCount}
+              onClick={() => setTaskPage((value) => Math.min(taskPageCount, value + 1))}
+            >
+              下一页
+            </button>
+          </div>
+        </div>
+      ) : null}
     </section>
   );
 }

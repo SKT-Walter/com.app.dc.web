@@ -77,6 +77,65 @@
   gap: 8px;
 }
 
+.workflow-filter-panel {
+  display: grid;
+  gap: 14px;
+  margin-bottom: 16px;
+  padding: 14px;
+  border: 1px solid #e6ebf2;
+  border-radius: 16px;
+  background: #f8fafc;
+}
+
+.workflow-filter-grid {
+  display: grid;
+  grid-template-columns: minmax(200px, 1fr) minmax(180px, 220px) minmax(180px, 220px) auto;
+  gap: 12px;
+  align-items: end;
+}
+
+.workflow-summary-strip,
+.workflow-summary-chip-list,
+.workflow-pagination,
+.workflow-pagination-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.workflow-summary-groups {
+  display: grid;
+  gap: 12px;
+}
+
+.workflow-summary-group {
+  display: grid;
+  gap: 8px;
+}
+
+.workflow-summary-group strong {
+  font-size: 13px;
+  color: #344054;
+}
+
+.workflow-summary-chip {
+  border: 1px solid #d7deea;
+  background: #fff;
+  color: #344054;
+  border-radius: 999px;
+  padding: 7px 12px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.workflow-summary-chip.active {
+  border-color: #93c5fd;
+  background: #eaf1ff;
+  color: #1d4ed8;
+}
+
 .workflow-ops-grid {
   display: grid;
   grid-template-columns: 290px minmax(0, 1fr) 360px;
@@ -566,6 +625,15 @@
   gap: 16px;
 }
 
+.workflow-pagination {
+  justify-content: space-between;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: var(--shadow);
+}
+
 .workflow-funnel-row {
   display: grid;
   gap: 8px;
@@ -642,6 +710,10 @@
   .workflow-lanes-grid {
     grid-template-columns: 1fr;
   }
+
+  .workflow-filter-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 900px) {
@@ -658,6 +730,15 @@
     display: grid;
     grid-template-columns: 1fr;
     align-items: flex-start;
+  }
+
+  .workflow-filter-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .workflow-pagination {
+    align-items: flex-start;
+    flex-direction: column;
   }
 }
 
@@ -707,6 +788,17 @@
 
   .workflow-summary-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .workflow-summary-chip-list {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    padding-bottom: 2px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .workflow-summary-chip {
+    flex: 0 0 auto;
   }
 
   .workflow-stage-rail {
@@ -805,6 +897,10 @@
 
   .workflow-bottom-grid {
     gap: 12px;
+  }
+
+  .workflow-summary-grid {
+    grid-template-columns: 1fr;
   }
 }
 
