@@ -19,6 +19,9 @@ const WorkbenchReviewPage = lazy(() =>
 const WorkbenchSystemPage = lazy(() =>
   import("./pages/workbench/SystemPage").then((module) => ({ default: module.WorkbenchSystemPage })),
 );
+const WorkbenchWorkflowPage = lazy(() =>
+  import("./pages/workbench/WorkflowPage").then((module) => ({ default: module.WorkbenchWorkflowPage })),
+);
 
 const basename = import.meta.env.VITE_APP_BASE || "/web";
 
@@ -93,6 +96,14 @@ const router = createBrowserRouter(
               element: (
                 <Suspense fallback={<RouteFallback />}>
                   <WorkbenchSystemPage />
+                </Suspense>
+              ),
+            },
+            {
+              path: "workflow",
+              element: (
+                <Suspense fallback={<RouteFallback />}>
+                  <WorkbenchWorkflowPage />
                 </Suspense>
               ),
             },
