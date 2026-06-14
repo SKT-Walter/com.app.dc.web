@@ -398,7 +398,7 @@ export function WorkbenchWorkflowPage() {
     setSelectedTaskId("");
     setTaskPage(1);
     setNotice("");
-    if (nextInventoryMode) {
+    if (nextInventoryMode && mode === "trace") {
       setMode("generation");
     }
   };
@@ -411,6 +411,12 @@ export function WorkbenchWorkflowPage() {
     try {
       const data = await rerunWorkflowTasks({ taskIds: [selectedTask.id], onlyProblem: true, limit: 1 });
       const submitted = Number(data?.submittedCount ?? 0) || 0;
+      {
+        const actionLabel = mode === "evolution" ? "实盘进化任务" : "问题策略重跑";
+        setNotice(submitted > 0 ? `已发起 ${submitted} 条${actionLabel}` : "当前策略没有可发起的任务");
+        setReloadTick((value) => value + 1);
+        return;
+      }
       setNotice(submitted > 0 ? `已发起 ${submitted} 条问题策略重跑` : "当前策略没有可重跑的问题标签");
       setReloadTick((value) => value + 1);
     } catch (err: any) {
@@ -437,6 +443,16 @@ export function WorkbenchWorkflowPage() {
         mode,
       });
       const submitted = Number(data?.submittedCount ?? 0) || 0;
+      {
+        const actionLabel = mode === "evolution" ? "实盘进化任务" : "问题策略重跑";
+        setNotice(
+          submitted > 0
+            ? (inventoryMode ? `已按当前筛选发起 ${submitted} 条${actionLabel}` : `当前批次已发起 ${submitted} 条${actionLabel}`)
+            : "当前筛选范围没有可发起的任务",
+        );
+        setReloadTick((value) => value + 1);
+        return;
+      }
       setNotice(submitted > 0
         ? (inventoryMode ? `已按当前筛选发起 ${submitted} 条问题策略重跑` : `当前批次已发起 ${submitted} 条问题策略重跑`)
         : "当前筛选范围没有可重跑的问题策略");
@@ -530,7 +546,7 @@ export function WorkbenchWorkflowPage() {
                 type="button"
                 className={`btn ${item === mode ? "primary" : "light"} sm`}
                 onClick={() => handleSwitchMode(item)}
-                disabled={inventoryMode && item !== "generation"}
+                disabled={inventoryMode && item === "trace"}
               >
                 {modeLabel(item)}
               </button>
@@ -547,7 +563,7 @@ export function WorkbenchWorkflowPage() {
               onClick={handleRerunSelected}
               disabled={rerunLoading || !selectedTask?.primaryIssueCode}
             >
-              重跑当前问题策略
+              {mode === "evolution" ? "发起当前实盘进化" : "重跑当前问题策略"}
             </button>
             <button
               type="button"
@@ -555,7 +571,9 @@ export function WorkbenchWorkflowPage() {
               onClick={handleRerunBatch}
               disabled={rerunLoading || !overview.batchId}
             >
-              {inventoryMode ? "批量重跑当前筛选问题策略" : "批量重跑当前批次问题策略"}
+              {mode === "evolution"
+                ? (inventoryMode ? "批量发起当前筛选实盘进化" : "批量发起当前批次实盘进化")
+                : (inventoryMode ? "批量重跑当前筛选问题策略" : "批量重跑当前批次问题策略")}
             </button>
           </div>
         </div>
