@@ -661,6 +661,153 @@
   }
 }
 
+@media (max-width: 900px) {
+  .workflow-workbench-card,
+  .workflow-rail-card,
+  .workflow-center-card,
+  .workflow-detail-card,
+  .workflow-timeline-card,
+  .workflow-funnel-card {
+    padding: 14px;
+  }
+
+  .workflow-workbench-top,
+  .workflow-section-head,
+  .workflow-detail-head,
+  .workflow-trace-head,
+  .workflow-trace-foot {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .workflow-toolbar {
+    align-items: stretch;
+  }
+
+  .workflow-toolbar-group {
+    width: 100%;
+  }
+
+  .workflow-batch-toggle,
+  .workflow-mode-toggle {
+    width: 100%;
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .workflow-batch-toggle .btn,
+  .workflow-mode-toggle .btn {
+    flex: 0 0 auto;
+    width: auto;
+    min-width: max-content;
+  }
+
+  .workflow-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .workflow-stage-rail {
+    grid-template-columns: 1fr;
+  }
+
+  .workflow-board-scroll {
+    overflow-x: visible;
+  }
+
+  .workflow-board-grid {
+    min-width: 0;
+    grid-template-columns: 1fr;
+  }
+
+  .workflow-board-column {
+    padding: 10px;
+  }
+
+  .workflow-task-top,
+  .workflow-board-head {
+    align-items: flex-start;
+  }
+
+  .workflow-task-top strong,
+  .workflow-detail-head strong {
+    word-break: break-word;
+  }
+
+  .workflow-detail-meta {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
+  .workflow-timeline-row {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .workflow-timeline-time {
+    padding-top: 0;
+  }
+
+  .workflow-timeline-body {
+    border-left: 0;
+    border-top: 2px solid #e5e7eb;
+    padding-left: 0;
+    padding-top: 8px;
+  }
+
+  .workflow-trace-foot {
+    gap: 6px;
+  }
+}
+
+@media (max-width: 720px) {
+  .workflow-page {
+    gap: 12px;
+  }
+
+  .workflow-workbench-top h2,
+  .workflow-section-head h3 {
+    font-size: 17px;
+  }
+
+  .workflow-workbench-top p,
+  .workflow-section-head p,
+  .workflow-rail-item small,
+  .workflow-board-empty,
+  .workflow-detail-block p,
+  .workflow-timeline-body p,
+  .workflow-trace-foot span {
+    font-size: 12px;
+  }
+
+  .workflow-summary-grid,
+  .workflow-metric-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .workflow-mini-stat strong,
+  .workflow-metric-card strong {
+    font-size: 24px;
+  }
+
+  .workflow-status-pill {
+    max-width: 100%;
+  }
+
+  .workflow-board-card,
+  .workflow-rail-item,
+  .workflow-metric-card {
+    padding: 10px;
+  }
+
+  .workflow-bottom-grid {
+    gap: 12px;
+  }
+}
+
 * {
   box-sizing: border-box;
 }
