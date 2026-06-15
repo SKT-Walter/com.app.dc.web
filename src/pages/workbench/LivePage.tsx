@@ -241,7 +241,7 @@ function todayOrderTradeRange(baseDate = localDateText()): OrderTradeFilterState
 function todayOrderRange(baseDate = localDateText()): OrderFilterState {
   return {
     ...todayOrderTradeRange(baseDate),
-    ordTypes: [],
+    ordTypes: ["LIMIT", "MARKET"],
   };
 }
 
@@ -270,6 +270,13 @@ const DEFAULT_ORDER_TYPE_OPTIONS = [
   "TAKE_PROFIT_MARKET",
   "TRAILING_STOP_MARKET",
 ];
+
+const DEFAULT_ORDER_FILTER_ORD_TYPES = ["LIMIT", "MARKET"];
+
+function isDefaultOrderOrdTypes(value: string[]) {
+  if (value.length !== DEFAULT_ORDER_FILTER_ORD_TYPES.length) return false;
+  return DEFAULT_ORDER_FILTER_ORD_TYPES.every((ordType) => value.includes(ordType));
+}
 
 function shiftDate(dateText: string, days: number) {
   const value = new Date(`${dateText}T00:00:00`);
@@ -912,7 +919,7 @@ export function WorkbenchLivePage() {
         && current.endTime === previousOrderDefault.endTime
         && !current.quantId
         && !current.symbol
-        && current.ordTypes.length === 0
+        && isDefaultOrderOrdTypes(current.ordTypes)
         ? nextOrderDefault
         : current
     ));
@@ -921,7 +928,7 @@ export function WorkbenchLivePage() {
         && current.endTime === previousOrderDefault.endTime
         && !current.quantId
         && !current.symbol
-        && current.ordTypes.length === 0
+        && isDefaultOrderOrdTypes(current.ordTypes)
         ? nextOrderDefault
         : current
     ));
