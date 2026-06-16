@@ -142,6 +142,7 @@ type LiveBalanceSnapshotRow = {
   accountStatus: string;
   positionType: string;
   balance: string;
+  floatingPnl: string;
   usedMargin: string;
   wdBalance: string;
   dayRealizedPnl: string;
@@ -697,6 +698,7 @@ function normalizeBalanceSnapshotRow(item: any): LiveBalanceSnapshotRow {
     accountStatus: textOrDash(item?.accountStatus),
     positionType: textOrDash(item?.positionType),
     balance: formatCompactNumber(item?.balance ?? 0),
+    floatingPnl: formatCompactNumber(item?.floatingPnl ?? 0),
     usedMargin: formatCompactNumber(item?.usedMargin ?? 0),
     wdBalance: formatCompactNumber(item?.wdBalance ?? 0),
     dayRealizedPnl: formatCompactNumber(item?.dayRealizedPnl ?? 0),
@@ -763,7 +765,7 @@ export function WorkbenchLivePage() {
   const orderColumns = useResizableColumns([168, 168, 120, 88, 160, 72, 104, 104, 104, 160, 88, 88, 168, 168, 96, 96, 96, 96, 96, 96, 96, 96, 110, 180], 88);
   const tradeColumns = useResizableColumns([168, 168, 120, 88, 160, 72, 104, 104, 160, 88, 88, 168, 168, 168, 96, 96, 96, 110], 88);
   const positionColumns = useResizableColumns([160, 140, 120, 120, 120, 120, 168], 88);
-  const balanceColumns = useResizableColumns([160, 96, 120, 120, 168], 88);
+  const balanceColumns = useResizableColumns([160, 96, 120, 120, 120, 168], 88);
 
   const [symbols, setSymbols] = useState<string[]>([]);
   const [quantIds, setQuantIds] = useState<string[]>([]);
@@ -2384,14 +2386,14 @@ export function WorkbenchLivePage() {
             )}
             <div className="table">
               <table className="resizable-table">
-                <colgroup>{Array.from({ length: 5 }).map((_, index) => <col key={index} style={balanceColumns.colStyle(index)} />)}</colgroup>
+                <colgroup>{Array.from({ length: 6 }).map((_, index) => <col key={index} style={balanceColumns.colStyle(index)} />)}</colgroup>
                 <thead>
                   <tr>
-                    {["QuantId", "币种", "交易通道", "余额", "更新时间"].map((title, index) => (
+                    {["QuantId", "币种", "交易通道", "余额", "浮动盈亏", "更新时间"].map((title, index) => (
                       <th key={title}>
                         <div className="th-content">
                           <span>{title}</span>
-                          {index < 4 ? <span className="col-resize-handle" onMouseDown={(event) => balanceColumns.startResize(index, event)} /> : null}
+                          {index < 5 ? <span className="col-resize-handle" onMouseDown={(event) => balanceColumns.startResize(index, event)} /> : null}
                         </div>
                       </th>
                     ))}
@@ -2405,11 +2407,12 @@ export function WorkbenchLivePage() {
                         <td title={row.currency}>{row.currency}</td>
                         <td title={row.venueTypeGW}>{row.venueTypeGW}</td>
                         <td title={row.balance}>{row.balance}</td>
+                        <td title={row.floatingPnl}>{row.floatingPnl}</td>
                         <td title={row.updateTime}>{row.updateTime}</td>
                       </tr>
                     ))
                   ) : (
-                    <tr><td colSpan={5}>当前还没有可展示的资金最新快照。</td></tr>
+                    <tr><td colSpan={6}>当前还没有可展示的资金最新快照。</td></tr>
                   )}
                 </tbody>
               </table>

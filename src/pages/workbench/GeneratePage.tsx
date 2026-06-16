@@ -34,6 +34,7 @@ type GenerationRow = {
 
 type QualityRow = {
   id: string;
+  createTime: string;
   updateTime: string;
   sourceType: string;
   originalTitle: string;
@@ -187,6 +188,7 @@ function normalizeQualityRow(item: any): QualityRow {
   const strategyLogic = String(item.strategyDescription ?? item.originalTitle ?? item.normalizedTitle ?? "");
   return {
     id: String(item.id ?? ""),
+    createTime: String(item.createTime ?? item.updateTime ?? ""),
     updateTime: String(item.updateTime ?? item.createTime ?? ""),
     sourceType: String(item.sourceType ?? "-"),
     originalTitle: String(item.originalTitle ?? ""),
@@ -239,6 +241,7 @@ function mergeQualityRow(current: QualityRow, next: QualityRow) {
     ...current,
     ...next,
     id: prefer(next.id, current.id),
+    createTime: prefer(next.createTime, current.createTime),
     updateTime: prefer(next.updateTime, current.updateTime),
     sourceType: prefer(next.sourceType, current.sourceType),
     originalTitle: prefer(next.originalTitle, current.originalTitle),
@@ -396,7 +399,7 @@ function PaginationBar({
 
 export function WorkbenchGeneratePage() {
   const generationColumns = useResizableColumns([168, 176, 108, 120, 180, 300, 96, 88, 120, 96, 108, 88, 176, 136], 88);
-  const qualityColumns = useResizableColumns([168, 108, 220, 280, 240, 320, 96, 96, 120, 92, 92, 92, 220, 120, 140], 88);
+  const qualityColumns = useResizableColumns([168, 108, 220, 280, 240, 320, 96, 96, 120, 92, 92, 92, 220, 120, 140, 168], 88);
   const [activeTab, setActiveTab] = useState<"generation" | "quality">("generation");
   const [rows, setRows] = useState<GenerationRow[]>([]);
   const [taskSummary, setTaskSummary] = useState({ total: 0, success: 0, failed: 0, running: 0 });
@@ -816,6 +819,7 @@ export function WorkbenchGeneratePage() {
 
   function renderQualityRows(rows: QualityRow[], emptyText: string) {
     const headers = [
+      "创建时间",
       "分析时间",
       "来源",
       "状态",
@@ -869,6 +873,7 @@ export function WorkbenchGeneratePage() {
                   : statusText;
                 return (
                   <tr key={row.id}>
+                    <td>{row.createTime || "-"}</td>
                     <td>{row.updateTime || "-"}</td>
                     <td>{row.sourceType || "-"}</td>
                     <td>
