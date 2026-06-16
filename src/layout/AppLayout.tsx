@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { getAuthedSession, logout } from "../lib/auth";
 import { fetchSubscribedSymbols } from "../lib/workbenchApi";
+import { preloadWorkbenchCoreRoutes, preloadWorkbenchRouteByPath } from "../lib/workbenchRouteModules";
 
 const navItems = [
   { path: "/generate", label: "策略生成", title: "输入策略想法，查看生成结果、编译状态、回测任务与处理进度。" },
@@ -21,8 +22,6 @@ export function AppLayout() {
   const meta = useMemo(() => resolveMeta(location.pathname), [location.pathname]);
   const session = useMemo(() => getAuthedSession(), []);
   const [symbols, setSymbols] = useState<string[]>([]);
-  const [routeLoading, setRouteLoading] = useState(false);
-
   useEffect(() => {
     let cancelled = false;
     fetchSubscribedSymbols(undefined, 200)
@@ -38,14 +37,45 @@ export function AppLayout() {
   }, []);
 
   useEffect(() => {
-    setRouteLoading(true);
-    const timer = window.setTimeout(() => setRouteLoading(false), 260);
-    return () => window.clearTimeout(timer);
-  }, [location.pathname]);
+    let cancelled = false;
+    const idleWindow = window as Window & {
+      requestIdleCallback?: (callback: IdleRequestCallback, options?: IdleRequestOptions) => number;
+      cancelIdleCallback?: (handle: number) => void;
+    };
+    const idleHandle =
+      typeof window !== "undefined" && typeof idleWindow.requestIdleCallback === "function"
+        ? idleWindow.requestIdleCallback(() => {
+            if (!cancelled) {
+              void preloadWorkbenchCoreRoutes();
+            }
+          }, { timeout: 1800 })
+        : window.setTimeout(() => {
+            if (!cancelled) {
+              void preloadWorkbenchCoreRoutes();
+            }
+          }, 500);
+    return () => {
+      cancelled = true;
+      if (typeof idleHandle === "number") {
+        if (typeof idleWindow.cancelIdleCallback === "function" && typeof idleWindow.requestIdleCallback === "function") {
+          idleWindow.cancelIdleCallback(idleHandle);
+        } else {
+          window.clearTimeout(idleHandle);
+        }
+      }
+    };
+  }, []);
 
   const handleLogout = () => {
     logout();
     window.location.href = `${import.meta.env.VITE_APP_BASE || "/web"}/login`;
+  };
+
+  const handlePreloadRoute = (path: string) => {
+    if (location.pathname.startsWith(path)) {
+      return;
+    }
+    void preloadWorkbenchRouteByPath(path);
   };
 
   const showSymbols = !location.pathname.startsWith("/review") && !location.pathname.startsWith("/system");
@@ -58,7 +88,14 @@ export function AppLayout() {
         </div>
         <nav className="side-nav">
           {navItems.map((item) => (
-            <NavLink key={item.path} to={item.path} className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>
+            <NavLink
+              key={item.path}
+              to={item.path}
+              className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}
+              onMouseEnter={() => handlePreloadRoute(item.path)}
+              onFocus={() => handlePreloadRoute(item.path)}
+              onTouchStart={() => handlePreloadRoute(item.path)}
+            >
               {item.label}
             </NavLink>
           ))}
@@ -75,7 +112,14 @@ export function AppLayout() {
           </div>
           <nav className="mobile-nav">
             {navItems.map((item) => (
-              <NavLink key={item.path} to={item.path} className={({ isActive }) => `mobile-nav-link${isActive ? " active" : ""}`}>
+              <NavLink
+                key={item.path}
+                to={item.path}
+                className={({ isActive }) => `mobile-nav-link${isActive ? " active" : ""}`}
+                onMouseEnter={() => handlePreloadRoute(item.path)}
+                onFocus={() => handlePreloadRoute(item.path)}
+                onTouchStart={() => handlePreloadRoute(item.path)}
+              >
                 {item.label}
               </NavLink>
             ))}
@@ -97,12 +141,6 @@ export function AppLayout() {
             <button type="button" className="btn light" onClick={handleLogout}>
               退出
             </button>
-          </div>
-        </div>
-        <div className={`route-loading-mask${routeLoading ? " visible" : ""}`}>
-          <div className="route-loading-card">
-            <div className="route-loading-spinner" />
-            <div className="route-loading-text">页面加载中...</div>
           </div>
         </div>
         <Outlet />

@@ -2,26 +2,15 @@ import { Suspense, lazy } from "react";
 import { Navigate, Outlet, RouterProvider, createBrowserRouter, useLocation } from "react-router-dom";
 import { LoginPage } from "./pages/LoginPage";
 import { isAuthed } from "./lib/auth";
+import { loadWorkbenchRouteModule } from "./lib/workbenchRouteModules";
 
-const AppLayout = lazy(() => import("./layout/AppLayout").then((module) => ({ default: module.AppLayout })));
-const WorkbenchGeneratePage = lazy(() =>
-  import("./pages/workbench/GeneratePage").then((module) => ({ default: module.WorkbenchGeneratePage })),
-);
-const WorkbenchBacktestPage = lazy(() =>
-  import("./pages/workbench/BacktestPage").then((module) => ({ default: module.WorkbenchBacktestPage })),
-);
-const WorkbenchLivePage = lazy(() =>
-  import("./pages/workbench/LivePage").then((module) => ({ default: module.WorkbenchLivePage })),
-);
-const WorkbenchReviewPage = lazy(() =>
-  import("./pages/workbench/ReviewPage").then((module) => ({ default: module.WorkbenchReviewPage })),
-);
-const WorkbenchSystemPage = lazy(() =>
-  import("./pages/workbench/SystemPage").then((module) => ({ default: module.WorkbenchSystemPage })),
-);
-const WorkbenchWorkflowPage = lazy(() =>
-  import("./pages/workbench/WorkflowPage").then((module) => ({ default: module.WorkbenchWorkflowPage })),
-);
+const AppLayout = lazy(() => loadWorkbenchRouteModule("layout"));
+const WorkbenchGeneratePage = lazy(() => loadWorkbenchRouteModule("generate"));
+const WorkbenchBacktestPage = lazy(() => loadWorkbenchRouteModule("backtest"));
+const WorkbenchLivePage = lazy(() => loadWorkbenchRouteModule("live"));
+const WorkbenchReviewPage = lazy(() => loadWorkbenchRouteModule("review"));
+const WorkbenchSystemPage = lazy(() => loadWorkbenchRouteModule("system"));
+const WorkbenchWorkflowPage = lazy(() => loadWorkbenchRouteModule("workflow"));
 
 const basename = import.meta.env.VITE_APP_BASE || "/web";
 
