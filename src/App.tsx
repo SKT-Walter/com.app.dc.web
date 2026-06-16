@@ -81,7 +81,7 @@ function AuthGate() {
   const nav = resolveWorkbenchNav(pathname);
   const firstAllowedPath = getFirstAllowedWorkbenchPath();
   if (!firstAllowedPath) {
-    return <PermissionError text="褰撳墠鐢ㄦ埛鏈厤缃彲鐢ㄨ彍鍗曟潈闄?，璇疯仈绯荤鐞嗗憳" />;
+    return <PermissionError text="当前用户未配置可用菜单权限，请联系管理员" />;
   }
   if (nav && !hasModulePermission(nav.moduleId)) {
     return <Navigate to={firstAllowedPath} replace />;
@@ -115,7 +115,7 @@ function PermissionError({ text }: { text: string }) {
               window.location.href = `${import.meta.env.VITE_APP_BASE || "/web"}/login`;
             }}
           >
-            閲嶆柊鐧诲綍
+            重新登录
           </button>
         </div>
       </div>
@@ -126,7 +126,7 @@ function PermissionError({ text }: { text: string }) {
 function HomeRedirect() {
   const firstAllowedPath = getFirstAllowedWorkbenchPath();
   if (!firstAllowedPath) {
-    return <PermissionError text="褰撳墠鐢ㄦ埛鏈厤缃彲鐢ㄨ彍鍗曟潈闄?，璇疯仈绯荤鐞嗗憳" />;
+    return <PermissionError text="当前用户未配置可用菜单权限，请联系管理员" />;
   }
   return <Navigate to={firstAllowedPath} replace />;
 }
@@ -135,7 +135,7 @@ function ModuleRedirect({ preferredPath }: { preferredPath: string }) {
   const firstAllowedPath = getFirstAllowedWorkbenchPath();
   const nav = resolveWorkbenchNav(preferredPath);
   if (!nav || !firstAllowedPath) {
-    return <PermissionError text="褰撳墠鐢ㄦ埛鏈厤缃彲鐢ㄨ彍鍗曟潈闄?，璇疯仈绯荤鐞嗗憳" />;
+    return <PermissionError text="当前用户未配置可用菜单权限，请联系管理员" />;
   }
   return <Navigate to={hasModulePermission(nav.moduleId) ? preferredPath : firstAllowedPath} replace />;
 }
