@@ -76,6 +76,8 @@ type WorkflowOverview = {
   batchId: string;
   mode: WorkflowMode;
   inventoryMode: boolean;
+  dateFrom: string;
+  dateTo: string;
   batches: WorkflowBatchItem[];
   metrics: MetricCard[];
   stages: StageSummary[];
@@ -101,6 +103,8 @@ const emptyOverview: WorkflowOverview = {
   batchId: "",
   mode: "generation",
   inventoryMode: false,
+  dateFrom: "",
+  dateTo: "",
   batches: [],
   metrics: [],
   stages: [],
@@ -179,11 +183,30 @@ function safeArray<T>(value: unknown): T[] {
   return Array.isArray(value) ? (value as T[]) : [];
 }
 
+function formatDateInputValue(value: Date) {
+  const year = value.getFullYear();
+  const month = String(value.getMonth() + 1).padStart(2, "0");
+  const day = String(value.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function createRecentWeekRange() {
+  const end = new Date();
+  const start = new Date(end);
+  start.setDate(end.getDate() - 6);
+  return {
+    dateFrom: formatDateInputValue(start),
+    dateTo: formatDateInputValue(end),
+  };
+}
+
 function normalizeOverview(raw: any): WorkflowOverview {
   return {
     batchId: String(raw?.batchId ?? "").trim(),
     mode: normalizeMode(raw?.mode),
     inventoryMode: Boolean(raw?.inventoryMode),
+    dateFrom: String(raw?.dateFrom ?? "").trim(),
+    dateTo: String(raw?.dateTo ?? "").trim(),
     batches: safeArray<WorkflowBatchItem>(raw?.batches).map((item) => ({
       id: String(item?.id ?? "").trim(),
       name: String(item?.name ?? "").trim(),
@@ -267,6 +290,7 @@ function normalizeOverview(raw: any): WorkflowOverview {
 }
 
 export function WorkbenchWorkflowPage() {
+  const recentWeekRange = useMemo(() => createRecentWeekRange(), []);
   const [overview, setOverview] = useState<WorkflowOverview>(emptyOverview);
   const [mode, setMode] = useState<WorkflowMode>("generation");
   const [inventoryMode, setInventoryMode] = useState(false);
@@ -275,6 +299,8 @@ export function WorkbenchWorkflowPage() {
   const [inventoryScene, setInventoryScene] = useState("");
   const [inventorySymbolInput, setInventorySymbolInput] = useState("");
   const [inventorySymbol, setInventorySymbol] = useState("");
+  const [dateFrom, setDateFrom] = useState(recentWeekRange.dateFrom);
+  const [dateTo, setDateTo] = useState(recentWeekRange.dateTo);
   const [stageCode, setStageCode] = useState("");
   const [selectedTaskId, setSelectedTaskId] = useState("");
   const [loading, setLoading] = useState(true);
@@ -301,6 +327,8 @@ export function WorkbenchWorkflowPage() {
           issueCode: inventoryIssueCode,
           scene: inventoryScene,
           symbol: inventorySymbol,
+          dateFrom,
+          dateTo,
         }),
       );
       setOverview(data);
@@ -313,7 +341,7 @@ export function WorkbenchWorkflowPage() {
     } finally {
       setLoading(false);
     }
-  }, [inventoryIssueCode, inventoryMode, inventoryScene, inventorySymbol, mode, requestedBatchId, taskPage]);
+  }, [dateFrom, dateTo, inventoryIssueCode, inventoryMode, inventoryScene, inventorySymbol, mode, requestedBatchId, taskPage]);
 
   useEffect(() => {
     void loadOverview();
@@ -440,6 +468,8 @@ export function WorkbenchWorkflowPage() {
         issueCode: inventoryIssueCode,
         scene: inventoryScene,
         symbol: inventorySymbol,
+        dateFrom,
+        dateTo,
         mode,
       });
       const submitted = Number(data?.submittedCount ?? 0) || 0;
@@ -487,11 +517,26 @@ export function WorkbenchWorkflowPage() {
     setInventoryScene("");
     setInventorySymbol("");
     setInventorySymbolInput("");
+    setDateFrom(recentWeekRange.dateFrom);
+    setDateTo(recentWeekRange.dateTo);
     setRequestedBatchId("");
     setStageCode("");
     setSelectedTaskId("");
     setTaskPage(1);
     setReloadTick((value) => value + 1);
+  };
+
+  const applyDateFilter = (next: { dateFrom?: string; dateTo?: string }) => {
+    if (typeof next.dateFrom === "string") {
+      setDateFrom(next.dateFrom);
+    }
+    if (typeof next.dateTo === "string") {
+      setDateTo(next.dateTo);
+    }
+    setRequestedBatchId("");
+    setStageCode("");
+    setSelectedTaskId("");
+    setTaskPage(1);
   };
 
   return (
@@ -612,6 +657,16 @@ export function WorkbenchWorkflowPage() {
                   onBlur={() => applyInventoryFilter({ symbol: inventorySymbolInput })}
                   placeholder="例如 BTCUSDT"
                 />
+              </label>
+
+              <label className="field">
+                <span>开始日期</span>
+                <input type="date" value={dateFrom} onChange={(event) => applyDateFilter({ dateFrom: event.target.value })} />
+              </label>
+
+              <label className="field">
+                <span>结束日期</span>
+                <input type="date" value={dateTo} onChange={(event) => applyDateFilter({ dateTo: event.target.value })} />
               </label>
 
               <div className="field-actions">

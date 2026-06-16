@@ -89,7 +89,13 @@
 
 .workflow-filter-grid {
   display: grid;
-  grid-template-columns: minmax(200px, 1fr) minmax(180px, 220px) minmax(180px, 220px) auto;
+  grid-template-columns:
+    minmax(200px, 1.2fr)
+    minmax(160px, 200px)
+    minmax(180px, 220px)
+    minmax(160px, 190px)
+    minmax(160px, 190px)
+    auto;
   gap: 12px;
   align-items: end;
 }
