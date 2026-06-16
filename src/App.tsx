@@ -1,7 +1,7 @@
 import React, { Suspense, lazy } from "react";
 import { Navigate, Outlet, RouterProvider, createBrowserRouter, useLocation } from "react-router-dom";
 import { isAuthed, logout } from "./lib/auth";
-import { ensurePermissionInfo, getFirstAllowedWorkbenchPath, hasModulePermission } from "./lib/permission";
+import { ensurePermissionInfo, getFirstAllowedWorkbenchPath, getPermissionInfo, hasModulePermission } from "./lib/permission";
 import { resolveWorkbenchNav } from "./lib/workbenchNav";
 import { loadWorkbenchRouteModule } from "./lib/workbenchRouteModules";
 import { LoginPage } from "./pages/LoginPage";
@@ -19,7 +19,7 @@ const basename = import.meta.env.VITE_APP_BASE || "/web";
 function AuthGate() {
   const location = useLocation();
   const pathname = location.pathname || "/";
-  const [state, setState] = React.useState<"loading" | "ready" | "error">("loading");
+  const [state, setState] = React.useState<"loading" | "ready" | "error">(() => (getPermissionInfo() ? "ready" : "loading"));
   const [error, setError] = React.useState("");
 
   if (!isAuthed()) {
@@ -27,6 +27,11 @@ function AuthGate() {
   }
 
   React.useEffect(() => {
+    if (getPermissionInfo()) {
+      setState("ready");
+      setError("");
+      return;
+    }
     let cancelled = false;
     setState("loading");
     setError("");
@@ -74,8 +79,12 @@ function AuthGate() {
   }
 
   const nav = resolveWorkbenchNav(pathname);
+  const firstAllowedPath = getFirstAllowedWorkbenchPath();
+  if (!firstAllowedPath) {
+    return <PermissionError text="褰撳墠鐢ㄦ埛鏈厤缃彲鐢ㄨ彍鍗曟潈闄?，璇疯仈绯荤鐞嗗憳" />;
+  }
   if (nav && !hasModulePermission(nav.moduleId)) {
-    return <Navigate to={getFirstAllowedWorkbenchPath()} replace />;
+    return <Navigate to={firstAllowedPath} replace />;
   }
 
   return <Outlet />;
@@ -92,16 +101,43 @@ function RouteFallback({ text = "页面加载中..." }: { text?: string }) {
   );
 }
 
+function PermissionError({ text }: { text: string }) {
+  return (
+    <div className="route-loading-mask visible">
+      <div className="route-loading-card">
+        <div className="route-loading-text">{text}</div>
+        <div className="actions center">
+          <button
+            type="button"
+            className="btn light"
+            onClick={() => {
+              logout();
+              window.location.href = `${import.meta.env.VITE_APP_BASE || "/web"}/login`;
+            }}
+          >
+            閲嶆柊鐧诲綍
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function HomeRedirect() {
-  return <Navigate to={getFirstAllowedWorkbenchPath()} replace />;
+  const firstAllowedPath = getFirstAllowedWorkbenchPath();
+  if (!firstAllowedPath) {
+    return <PermissionError text="褰撳墠鐢ㄦ埛鏈厤缃彲鐢ㄨ彍鍗曟潈闄?，璇疯仈绯荤鐞嗗憳" />;
+  }
+  return <Navigate to={firstAllowedPath} replace />;
 }
 
 function ModuleRedirect({ preferredPath }: { preferredPath: string }) {
+  const firstAllowedPath = getFirstAllowedWorkbenchPath();
   const nav = resolveWorkbenchNav(preferredPath);
-  if (!nav) {
-    return <Navigate to={getFirstAllowedWorkbenchPath()} replace />;
+  if (!nav || !firstAllowedPath) {
+    return <PermissionError text="褰撳墠鐢ㄦ埛鏈厤缃彲鐢ㄨ彍鍗曟潈闄?，璇疯仈绯荤鐞嗗憳" />;
   }
-  return <Navigate to={hasModulePermission(nav.moduleId) ? preferredPath : getFirstAllowedWorkbenchPath()} replace />;
+  return <Navigate to={hasModulePermission(nav.moduleId) ? preferredPath : firstAllowedPath} replace />;
 }
 
 const router = createBrowserRouter(

@@ -4,7 +4,7 @@ import { isAuthed, loginByPassword } from "../lib/auth";
 import { getFirstAllowedWorkbenchPath } from "../lib/permission";
 
 function resolveAuthedTarget(pathname?: string) {
-  const target = pathname || getFirstAllowedWorkbenchPath();
+  const target = pathname || getFirstAllowedWorkbenchPath() || "/";
   return target === "/login" ? "/" : target;
 }
 

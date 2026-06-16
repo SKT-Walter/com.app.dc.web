@@ -7,7 +7,7 @@ import { preloadWorkbenchCoreRoutes, preloadWorkbenchRouteByPath } from "../lib/
 
 export function AppLayout() {
   const location = useLocation();
-  const navItems = useMemo(() => getAllowedWorkbenchNavItems(), []);
+  const navItems = getAllowedWorkbenchNavItems();
   const meta = useMemo(
     () => navItems.find((item) => location.pathname.startsWith(item.path)) ?? navItems[0],
     [location.pathname, navItems],

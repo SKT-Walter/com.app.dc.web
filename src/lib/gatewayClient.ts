@@ -9,19 +9,21 @@ export async function postGateway<TReq, TResp>(
   req: GatewayRequest<TReq>,
 ): Promise<GatewayResponse<TResp>> {
   const session = typeof window !== "undefined" ? readStoredAuthSession() : null;
-  const headers: Record<string, string> = { "Content-Type": "application/json", apikey: gatewayApiKey };
+  const headers = new Headers();
+  headers.set("Content-Type", "application/json");
+  headers.set("apikey", gatewayApiKey);
   if (session?.sid) {
-    headers.sessionId = session.sid;
+    headers.set("sessionId", session.sid);
   }
 
   if (typeof window !== "undefined") {
-    (window as any).__DC_GATEWAY_LAST_HEADERS__ = headers;
+    (window as any).__DC_GATEWAY_LAST_HEADERS__ = Object.fromEntries(headers.entries());
   }
 
   console.info("[gateway] request", {
     url: gatewayUrl,
     method: "POST",
-    apikey: headers.apikey,
+    apikey: gatewayApiKey,
     serverName: req.serverName,
     apiMethod: req.method,
   });

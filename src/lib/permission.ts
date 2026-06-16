@@ -235,8 +235,8 @@ export function getAllowedWorkbenchNavItems() {
   return WORKBENCH_NAV_ITEMS.filter((item) => hasModulePermission(item.moduleId));
 }
 
-export function getFirstAllowedWorkbenchPath(): string {
-  return getAllowedWorkbenchNavItems()[0]?.path ?? "/login";
+export function getFirstAllowedWorkbenchPath(): string | null {
+  return getAllowedWorkbenchNavItems()[0]?.path ?? null;
 }
 
 export function logoutAndClearPermission(): void {
