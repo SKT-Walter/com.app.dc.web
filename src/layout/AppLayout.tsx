@@ -10,7 +10,7 @@ const navItems = [
   { path: "/live", label: "实盘运行", title: "查看当前实盘选择、已上线与已下线策略，以及今日运行情况。" },
   { path: "/review", label: "复盘报告", title: "查看最近复盘结果，以及昨日和当前的系统运行报告。" },
   { path: "/system", label: "系统状态", title: "查看系统概况、模块运行状态和当天错误日志。" },
-  { path: "/workflow", label: "策略进化工作流", title: "集中查看策略生成改进、Near-pass 修复、自动发布与实盘升级的完整闭环。" },
+  { path: "/workflow", label: "策略优化", title: "集中查看策略生成改进、Near-pass 修复、自动发布与实盘升级的完整闭环。" },
 ];
 
 function resolveMeta(pathname: string) {
