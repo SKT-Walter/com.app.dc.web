@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { hasActionPermission } from "../../lib/permission";
 import { fetchWorkflowOverview, rerunWorkflowTasks } from "../../lib/workbenchApi";
 
 type WorkflowMode = "generation" | "evolution" | "trace";
@@ -290,6 +291,8 @@ function normalizeOverview(raw: any): WorkflowOverview {
 }
 
 export function WorkbenchWorkflowPage() {
+  const canRerunSingle = hasActionPermission("workflow.rerun");
+  const canRerunBatch = hasActionPermission("workflow.batchRerun");
   const recentWeekRange = useMemo(() => createRecentWeekRange(), []);
   const [overview, setOverview] = useState<WorkflowOverview>(emptyOverview);
   const [mode, setMode] = useState<WorkflowMode>("generation");
@@ -606,7 +609,7 @@ export function WorkbenchWorkflowPage() {
               type="button"
               className="btn light sm"
               onClick={handleRerunSelected}
-              disabled={rerunLoading || !selectedTask?.primaryIssueCode}
+              disabled={!canRerunSingle || rerunLoading || !selectedTask?.primaryIssueCode}
             >
               {mode === "evolution" ? "发起当前实盘进化" : "重跑当前问题策略"}
             </button>
@@ -614,7 +617,7 @@ export function WorkbenchWorkflowPage() {
               type="button"
               className="btn primary sm"
               onClick={handleRerunBatch}
-              disabled={rerunLoading || !overview.batchId}
+              disabled={!canRerunBatch || rerunLoading || !overview.batchId}
             >
               {mode === "evolution"
                 ? (inventoryMode ? "批量发起当前筛选实盘进化" : "批量发起当前批次实盘进化")

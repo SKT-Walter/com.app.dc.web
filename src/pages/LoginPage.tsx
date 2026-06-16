@@ -1,6 +1,12 @@
 import { useState, type FormEvent } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { isAuthed, loginByPassword } from "../lib/auth";
+import { getFirstAllowedWorkbenchPath } from "../lib/permission";
+
+function resolveAuthedTarget(pathname?: string) {
+  const target = pathname || getFirstAllowedWorkbenchPath();
+  return target === "/login" ? "/" : target;
+}
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -10,7 +16,7 @@ export function LoginPage() {
   const [error, setError] = useState("");
 
   if (isAuthed()) {
-    const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname || "/generate";
+    const from = resolveAuthedTarget((location.state as { from?: { pathname?: string } } | null)?.from?.pathname);
     return <Navigate to={from} replace />;
   }
 
@@ -19,7 +25,7 @@ export function LoginPage() {
     setError("");
     try {
       await loginByPassword(username, password);
-      const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname || "/generate";
+      const from = resolveAuthedTarget((location.state as { from?: { pathname?: string } } | null)?.from?.pathname);
       navigate(from, { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : "登录失败");

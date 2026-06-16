@@ -1,8 +1,7 @@
 type LazyModule<T> = Promise<{ default: T }>;
+import { resolveWorkbenchNav, type WorkbenchRouteKey } from "./workbenchNav";
 
-type RouteKey = "layout" | "generate" | "backtest" | "live" | "review" | "system" | "workflow";
-
-const moduleLoaders: Record<RouteKey, () => LazyModule<any>> = {
+const moduleLoaders: Record<WorkbenchRouteKey, () => LazyModule<any>> = {
   layout: () => import("../layout/AppLayout").then((module) => ({ default: module.AppLayout })),
   generate: () => import("../pages/workbench/GeneratePage").then((module) => ({ default: module.WorkbenchGeneratePage })),
   backtest: () => import("../pages/workbench/BacktestPage").then((module) => ({ default: module.WorkbenchBacktestPage })),
@@ -12,9 +11,9 @@ const moduleLoaders: Record<RouteKey, () => LazyModule<any>> = {
   workflow: () => import("../pages/workbench/WorkflowPage").then((module) => ({ default: module.WorkbenchWorkflowPage })),
 };
 
-const preloadCache = new Map<RouteKey, LazyModule<any>>();
+const preloadCache = new Map<WorkbenchRouteKey, LazyModule<any>>();
 
-export function loadWorkbenchRouteModule(routeKey: RouteKey): LazyModule<any> {
+export function loadWorkbenchRouteModule(routeKey: WorkbenchRouteKey): LazyModule<any> {
   const cached = preloadCache.get(routeKey);
   if (cached) {
     return cached;
@@ -24,14 +23,8 @@ export function loadWorkbenchRouteModule(routeKey: RouteKey): LazyModule<any> {
   return request;
 }
 
-function normalizeRouteKey(pathname: string): RouteKey | null {
-  if (pathname.startsWith("/generate")) return "generate";
-  if (pathname.startsWith("/backtest")) return "backtest";
-  if (pathname.startsWith("/live")) return "live";
-  if (pathname.startsWith("/review")) return "review";
-  if (pathname.startsWith("/system")) return "system";
-  if (pathname.startsWith("/workflow")) return "workflow";
-  return null;
+function normalizeRouteKey(pathname: string): WorkbenchRouteKey | null {
+  return resolveWorkbenchNav(pathname)?.routeKey ?? null;
 }
 
 export function preloadWorkbenchRouteByPath(pathname: string) {
@@ -42,12 +35,9 @@ export function preloadWorkbenchRouteByPath(pathname: string) {
   return loadWorkbenchRouteModule(routeKey).then(() => undefined);
 }
 
-export function preloadWorkbenchCoreRoutes() {
-  return Promise.all([
-    loadWorkbenchRouteModule("generate"),
-    loadWorkbenchRouteModule("backtest"),
-    loadWorkbenchRouteModule("live"),
-    loadWorkbenchRouteModule("review"),
-    loadWorkbenchRouteModule("workflow"),
-  ]).then(() => undefined);
+export function preloadWorkbenchCoreRoutes(routeKeys?: Array<Exclude<WorkbenchRouteKey, "layout">>) {
+  const targets = routeKeys && routeKeys.length > 0
+    ? routeKeys
+    : (["generate", "backtest", "live", "review", "workflow"] as Array<Exclude<WorkbenchRouteKey, "layout">>);
+  return Promise.all(targets.map((routeKey) => loadWorkbenchRouteModule(routeKey))).then(() => undefined);
 }

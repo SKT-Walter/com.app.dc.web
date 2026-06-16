@@ -1,4 +1,5 @@
 import { gatewayResponseSchema } from "./zodSchemas";
+import { readStoredAuthSession } from "./authStorage";
 import type { GatewayRequest, GatewayResponse } from "../types/gateway";
 
 const gatewayUrl = import.meta.env.VITE_GATEWAY_URL || "http://14.0.47.20:3002";
@@ -7,7 +8,11 @@ const gatewayApiKey = "1";
 export async function postGateway<TReq, TResp>(
   req: GatewayRequest<TReq>,
 ): Promise<GatewayResponse<TResp>> {
-  const headers = { "Content-Type": "application/json", apikey: gatewayApiKey };
+  const session = typeof window !== "undefined" ? readStoredAuthSession() : null;
+  const headers: Record<string, string> = { "Content-Type": "application/json", apikey: gatewayApiKey };
+  if (session?.sid) {
+    headers.sessionId = session.sid;
+  }
 
   if (typeof window !== "undefined") {
     (window as any).__DC_GATEWAY_LAST_HEADERS__ = headers;

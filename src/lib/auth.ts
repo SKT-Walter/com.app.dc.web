@@ -1,18 +1,6 @@
 import { postGateway } from "./gatewayClient";
-
-const AUTH_FLAG_KEY = "dc.web.auth.ok.v3";
-const AUTH_SESSION_KEY = "dc.web.auth.session.v3";
-
-export interface AuthSession {
-  user_id: string;
-  user_name: string;
-  name: string;
-  client_type: string;
-  token: string;
-  sid: string;
-  create_time?: number;
-  kol_flag?: string;
-}
+import { clearStoredAuthSession, readStoredAuthSession, writeStoredAuthSession, type AuthSession } from "./authStorage";
+import { clearStoredPermission, ensurePermissionInfo } from "./permission";
 
 interface LoginGatewayPayload {
   code?: number;
@@ -21,32 +9,11 @@ interface LoginGatewayPayload {
 }
 
 export function isAuthed(): boolean {
-  return sessionStorage.getItem(AUTH_FLAG_KEY) === "1" && !!getAuthedSession()?.token;
+  return !!getAuthedSession()?.token;
 }
 
 export function getAuthedSession(): AuthSession | null {
-  const raw = sessionStorage.getItem(AUTH_SESSION_KEY);
-  if (!raw) {
-    return null;
-  }
-  try {
-    const parsed = JSON.parse(raw) as Partial<AuthSession>;
-    if (!parsed || typeof parsed !== "object" || !parsed.token || !parsed.user_id) {
-      return null;
-    }
-    return {
-      user_id: String(parsed.user_id),
-      user_name: String(parsed.user_name ?? parsed.user_id),
-      name: String(parsed.name ?? parsed.user_name ?? parsed.user_id),
-      client_type: String(parsed.client_type ?? "Manager"),
-      token: String(parsed.token),
-      sid: String(parsed.sid ?? parsed.token),
-      create_time: typeof parsed.create_time === "number" ? parsed.create_time : 0,
-      kol_flag: parsed.kol_flag ? String(parsed.kol_flag) : "0",
-    };
-  } catch {
-    return null;
-  }
+  return readStoredAuthSession();
 }
 
 export async function loginByPassword(username: string, password: string): Promise<AuthSession> {
@@ -92,12 +59,18 @@ export async function loginByPassword(username: string, password: string): Promi
     kol_flag: rawSession.kol_flag ? String(rawSession.kol_flag) : "0",
   };
 
-  sessionStorage.setItem(AUTH_FLAG_KEY, "1");
-  sessionStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(session));
+  writeStoredAuthSession(session);
+  try {
+    await ensurePermissionInfo(true);
+  } catch (error) {
+    clearStoredPermission();
+    clearStoredAuthSession();
+    throw error;
+  }
   return session;
 }
 
 export function logout(): void {
-  sessionStorage.removeItem(AUTH_FLAG_KEY);
-  sessionStorage.removeItem(AUTH_SESSION_KEY);
+  clearStoredPermission();
+  clearStoredAuthSession();
 }

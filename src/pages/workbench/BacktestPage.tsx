@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { WorkbenchModal } from "../../components/WorkbenchModal";
+import { hasActionPermission } from "../../lib/permission";
 import { useResizableColumns } from "../../lib/useResizableColumns";
 import {
   createBacktest,
@@ -491,6 +492,7 @@ function PaginationBar({
 }
 
 export function WorkbenchBacktestPage() {
+  const canCreateBacktest = hasActionPermission("backtest.create");
   const taskColumns = useResizableColumns([168, 188, 104, 104, 108, 132, 176, 280, 88, 120, 88, 120, 120, 108, 300], 88);
   const publishColumns = useResizableColumns([168, 176, 120, 88, 280, 88, 120, 88, 168, 132], 88);
   const [tasks, setTasks] = useState<BacktestTaskRow[]>([]);
@@ -1011,7 +1013,7 @@ export function WorkbenchBacktestPage() {
           </div>
         </div>
         <div className="backtest-actions">
-          <button className="btn primary" onClick={handleCreateBacktest}>
+          <button className="btn primary" onClick={handleCreateBacktest} disabled={!canCreateBacktest}>
             开始回测
           </button>
         </div>

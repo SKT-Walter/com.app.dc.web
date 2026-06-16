@@ -1,27 +1,20 @@
 import { useEffect, useMemo, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { getAuthedSession, logout } from "../lib/auth";
+import { getAllowedWorkbenchNavItems } from "../lib/permission";
 import { fetchSubscribedSymbols } from "../lib/workbenchApi";
 import { preloadWorkbenchCoreRoutes, preloadWorkbenchRouteByPath } from "../lib/workbenchRouteModules";
 
-const navItems = [
-  { path: "/generate", label: "策略生成", title: "输入策略想法，查看生成结果、编译状态、回测任务与处理进度。" },
-  { path: "/backtest", label: "回测验证", title: "查看当天回测任务、发布记录，并通过弹窗查看回测报告。" },
-  { path: "/live", label: "实盘运行", title: "查看当前实盘选择、已上线与已下线策略，以及今日运行情况。" },
-  { path: "/review", label: "复盘报告", title: "查看最近复盘结果，以及昨日和当前的系统运行报告。" },
-  { path: "/system", label: "系统状态", title: "查看系统概况、模块运行状态和当天错误日志。" },
-  { path: "/workflow", label: "策略优化", title: "集中查看策略生成改进、Near-pass 修复、自动发布与实盘升级的完整闭环。" },
-];
-
-function resolveMeta(pathname: string) {
-  return navItems.find((item) => pathname.startsWith(item.path)) ?? navItems[0];
-}
-
 export function AppLayout() {
   const location = useLocation();
-  const meta = useMemo(() => resolveMeta(location.pathname), [location.pathname]);
+  const navItems = useMemo(() => getAllowedWorkbenchNavItems(), []);
+  const meta = useMemo(
+    () => navItems.find((item) => location.pathname.startsWith(item.path)) ?? navItems[0],
+    [location.pathname, navItems],
+  );
   const session = useMemo(() => getAuthedSession(), []);
   const [symbols, setSymbols] = useState<string[]>([]);
+
   useEffect(() => {
     let cancelled = false;
     fetchSubscribedSymbols(undefined, 200)
@@ -46,12 +39,12 @@ export function AppLayout() {
       typeof window !== "undefined" && typeof idleWindow.requestIdleCallback === "function"
         ? idleWindow.requestIdleCallback(() => {
             if (!cancelled) {
-              void preloadWorkbenchCoreRoutes();
+              void preloadWorkbenchCoreRoutes(navItems.map((item) => item.routeKey));
             }
           }, { timeout: 1800 })
         : window.setTimeout(() => {
             if (!cancelled) {
-              void preloadWorkbenchCoreRoutes();
+              void preloadWorkbenchCoreRoutes(navItems.map((item) => item.routeKey));
             }
           }, 500);
     return () => {
@@ -64,7 +57,7 @@ export function AppLayout() {
         }
       }
     };
-  }, []);
+  }, [navItems]);
 
   const handleLogout = () => {
     logout();
@@ -83,9 +76,7 @@ export function AppLayout() {
   return (
     <div className="app-shell">
       <aside className="desktop-sidebar">
-        <div className="side-brand">
-          量化策略工作台
-        </div>
+        <div className="side-brand">量化策略工作台</div>
         <nav className="side-nav">
           {navItems.map((item) => (
             <NavLink
@@ -130,8 +121,8 @@ export function AppLayout() {
       <main className="main">
         <div className="page-top">
           <div>
-            <h1>{meta.label}</h1>
-            <p>{meta.title}</p>
+            <h1>{meta?.label ?? ""}</h1>
+            <p>{meta?.title ?? ""}</p>
             <div className="quick">
               {showSymbols && symbols.length > 0 ? <span className="tag purple">当前已订阅品种：{symbols.join(" / ")}</span> : null}
             </div>

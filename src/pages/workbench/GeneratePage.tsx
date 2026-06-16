@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { WorkbenchModal } from "../../components/WorkbenchModal";
+import { hasActionPermission } from "../../lib/permission";
 import { useResizableColumns } from "../../lib/useResizableColumns";
 import {
   analyzeExternalStrategyQuality,
@@ -398,6 +399,8 @@ function PaginationBar({
 }
 
 export function WorkbenchGeneratePage() {
+  const canCreateGeneration = hasActionPermission("generate.create");
+  const canBatchGenerate = hasActionPermission("generate.batchCreate");
   const generationColumns = useResizableColumns([168, 176, 108, 120, 180, 300, 96, 88, 120, 96, 108, 88, 176, 136], 88);
   const qualityColumns = useResizableColumns([168, 108, 220, 280, 240, 320, 96, 96, 120, 92, 92, 92, 220, 120, 140, 168], 88);
   const [activeTab, setActiveTab] = useState<"generation" | "quality">("generation");
@@ -1018,7 +1021,7 @@ export function WorkbenchGeneratePage() {
           </div>
         </div>
         <div className="actions">
-          <button className="btn success" onClick={handleCreate}>
+          <button className="btn success" onClick={handleCreate} disabled={!canCreateGeneration}>
             策略生成并回测
           </button>
           <button
@@ -1109,7 +1112,7 @@ export function WorkbenchGeneratePage() {
                 >
                   查询
                 </button>
-                <button className="btn success" onClick={handleBatchAnalyze} disabled={Boolean(qualityBusyId) || batchAnalyzeQueue.length > 0}>
+                <button className="btn success" onClick={handleBatchAnalyze} disabled={!canBatchGenerate || Boolean(qualityBusyId) || batchAnalyzeQueue.length > 0}>
                   {batchAnalyzeQueue.length > 0 ? `批量分析中 (${batchAnalyzeQueue.length})` : "批量调用大模型分析"}
                 </button>
               </div>

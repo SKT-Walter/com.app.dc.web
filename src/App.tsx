@@ -1,8 +1,10 @@
-import { Suspense, lazy } from "react";
+import React, { Suspense, lazy } from "react";
 import { Navigate, Outlet, RouterProvider, createBrowserRouter, useLocation } from "react-router-dom";
-import { LoginPage } from "./pages/LoginPage";
-import { isAuthed } from "./lib/auth";
+import { isAuthed, logout } from "./lib/auth";
+import { ensurePermissionInfo, getFirstAllowedWorkbenchPath, hasModulePermission } from "./lib/permission";
+import { resolveWorkbenchNav } from "./lib/workbenchNav";
 import { loadWorkbenchRouteModule } from "./lib/workbenchRouteModules";
+import { LoginPage } from "./pages/LoginPage";
 
 const AppLayout = lazy(() => loadWorkbenchRouteModule("layout"));
 const WorkbenchGeneratePage = lazy(() => loadWorkbenchRouteModule("generate"));
@@ -16,21 +18,90 @@ const basename = import.meta.env.VITE_APP_BASE || "/web";
 
 function AuthGate() {
   const location = useLocation();
+  const pathname = location.pathname || "/";
+  const [state, setState] = React.useState<"loading" | "ready" | "error">("loading");
+  const [error, setError] = React.useState("");
+
   if (!isAuthed()) {
     return <Navigate to="/login" replace state={{ from: location }} />;
   }
+
+  React.useEffect(() => {
+    let cancelled = false;
+    setState("loading");
+    setError("");
+    ensurePermissionInfo()
+      .then(() => {
+        if (!cancelled) {
+          setState("ready");
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "权限信息加载失败");
+          setState("error");
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (state === "loading") {
+    return <RouteFallback text="权限加载中..." />;
+  }
+
+  if (state === "error") {
+    return (
+      <div className="route-loading-mask visible">
+        <div className="route-loading-card">
+          <div className="route-loading-text">{error || "权限信息加载失败"}</div>
+          <div className="actions center">
+            <button
+              type="button"
+              className="btn light"
+              onClick={() => {
+                logout();
+                window.location.href = `${import.meta.env.VITE_APP_BASE || "/web"}/login`;
+              }}
+            >
+              重新登录
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const nav = resolveWorkbenchNav(pathname);
+  if (nav && !hasModulePermission(nav.moduleId)) {
+    return <Navigate to={getFirstAllowedWorkbenchPath()} replace />;
+  }
+
   return <Outlet />;
 }
 
-function RouteFallback() {
+function RouteFallback({ text = "页面加载中..." }: { text?: string }) {
   return (
     <div className="route-loading-mask visible">
       <div className="route-loading-card">
         <div className="route-loading-spinner" />
-        <div className="route-loading-text">页面加载中...</div>
+        <div className="route-loading-text">{text}</div>
       </div>
     </div>
   );
+}
+
+function HomeRedirect() {
+  return <Navigate to={getFirstAllowedWorkbenchPath()} replace />;
+}
+
+function ModuleRedirect({ preferredPath }: { preferredPath: string }) {
+  const nav = resolveWorkbenchNav(preferredPath);
+  if (!nav) {
+    return <Navigate to={getFirstAllowedWorkbenchPath()} replace />;
+  }
+  return <Navigate to={hasModulePermission(nav.moduleId) ? preferredPath : getFirstAllowedWorkbenchPath()} replace />;
 }
 
 const router = createBrowserRouter(
@@ -47,7 +118,7 @@ const router = createBrowserRouter(
             </Suspense>
           ),
           children: [
-            { index: true, element: <Navigate to="live" replace /> },
+            { index: true, element: <HomeRedirect /> },
             {
               path: "generate",
               element: (
@@ -96,9 +167,9 @@ const router = createBrowserRouter(
                 </Suspense>
               ),
             },
-            { path: "dashboard", element: <Navigate to="/system" replace /> },
-            { path: "selection", element: <Navigate to="/live" replace /> },
-            { path: "strategy-generate", element: <Navigate to="/generate" replace /> },
+            { path: "dashboard", element: <ModuleRedirect preferredPath="/system" /> },
+            { path: "selection", element: <ModuleRedirect preferredPath="/live" /> },
+            { path: "strategy-generate", element: <ModuleRedirect preferredPath="/generate" /> },
           ],
         },
       ],

@@ -1,5 +1,6 @@
 ﻿import { useEffect, useMemo, useState } from "react";
 import { WorkbenchModal } from "../../components/WorkbenchModal";
+import { hasActionPermission } from "../../lib/permission";
 import { useResizableColumns } from "../../lib/useResizableColumns";
 import {
   batchDeleteOfflineLiveStrategies,
@@ -759,6 +760,12 @@ function PaginationBar({
 }
 
 export function WorkbenchLivePage() {
+  const canGenerate = hasActionPermission("generate.create");
+  const canBatchGenerate = hasActionPermission("generate.batchCreate");
+  const canOnline = hasActionPermission("live.online");
+  const canOffline = hasActionPermission("live.offline");
+  const canGapFill = hasActionPermission("live.gapFill");
+  const canBatchDeleteOffline = hasActionPermission("live.batchDeleteOffline");
   const initialReportDate = localDateText();
   const strategyColumns = useResizableColumns([220, 176, 280, 88, 120, 88, 88, 88, 260, 260, 160, 160, 110], 88);
   const signalColumns = useResizableColumns([168, 120, 72, 72, 72, 88, 88, 150, 88, 100, 100, 100, 220], 88);
@@ -1928,10 +1935,10 @@ export function WorkbenchLivePage() {
                   卡片模式
                 </button>
               </div>
-              <button className="btn success" onClick={handleBatchRegenerate}>
+              <button className="btn success" onClick={handleBatchRegenerate} disabled={!canBatchGenerate}>
                 批量策略生成并回测
               </button>
-              {strategyViewMode === "cards" ? (
+              {strategyViewMode === "cards" && canGapFill ? (
                 <button
                   className="btn primary"
                   onClick={handleFillAllMissingScenes}
@@ -1943,7 +1950,7 @@ export function WorkbenchLivePage() {
               <button
                 className="btn danger"
                 onClick={handleBatchDeleteOfflineStrategies}
-                disabled={currentPageOfflineStrategyCount === 0}
+                disabled={!canBatchDeleteOffline || currentPageOfflineStrategyCount === 0}
               >
                 批量删除已下线策略{currentPageOfflineStrategyCount > 0 ? `（${currentPageOfflineStrategyCount}）` : ""}
               </button>
@@ -2039,7 +2046,7 @@ export function WorkbenchLivePage() {
                         </div>
                         <div className="strategy-symbol-card-foot">
                           <div>最近上线：{textOrDash(card.latestEffectiveTime)}</div>
-                          {card.missingScenes.length > 0 ? (
+                          {card.missingScenes.length > 0 && canGapFill ? (
                             <button
                               className="btn light"
                               onClick={() => handleFillSingleCard(card)}
@@ -2088,13 +2095,13 @@ export function WorkbenchLivePage() {
                                 <div className="strategy-row-actions">
                                   {row.status === "ACTIVE" ? (
                                     <>
-                                      <button className="btn danger" onClick={() => handleOffline(row)}>下线</button>
-                                      <button className="btn success" onClick={() => handleRegenerate(row)}>策略生成并回测</button>
+                                      <button className="btn danger" onClick={() => handleOffline(row)} disabled={!canOffline}>下线</button>
+                                      <button className="btn success" onClick={() => handleRegenerate(row)} disabled={!canGenerate}>策略生成并回测</button>
                                     </>
                                   ) : (
                                     <>
-                                      <button className="btn success" onClick={() => handleOnline(row)}>上线</button>
-                                      <button className="btn success" onClick={() => handleRegenerate(row)}>策略生成并回测</button>
+                                      <button className="btn success" onClick={() => handleOnline(row)} disabled={!canOnline}>上线</button>
+                                      <button className="btn success" onClick={() => handleRegenerate(row)} disabled={!canGenerate}>策略生成并回测</button>
                                     </>
                                   )}
                                 </div>
