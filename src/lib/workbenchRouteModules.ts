@@ -8,6 +8,7 @@ const moduleLoaders: Record<WorkbenchRouteKey, () => LazyModule<any>> = {
   live: () => import("../pages/workbench/LivePage").then((module) => ({ default: module.WorkbenchLivePage })),
   review: () => import("../pages/workbench/ReviewPage").then((module) => ({ default: module.WorkbenchReviewPage })),
   system: () => import("../pages/workbench/SystemPage").then((module) => ({ default: module.WorkbenchSystemPage })),
+  settings: () => import("../pages/workbench/SettingsPage").then((module) => ({ default: module.WorkbenchSettingsPage })),
   workflow: () => import("../pages/workbench/WorkflowPage").then((module) => ({ default: module.WorkbenchWorkflowPage })),
 };
 
@@ -38,6 +39,6 @@ export function preloadWorkbenchRouteByPath(pathname: string) {
 export function preloadWorkbenchCoreRoutes(routeKeys?: Array<Exclude<WorkbenchRouteKey, "layout">>) {
   const targets = routeKeys && routeKeys.length > 0
     ? routeKeys
-    : (["generate", "backtest", "live", "review", "workflow"] as Array<Exclude<WorkbenchRouteKey, "layout">>);
+    : (["generate", "backtest", "live", "review", "settings", "workflow"] as Array<Exclude<WorkbenchRouteKey, "layout">>);
   return Promise.all(targets.map((routeKey) => loadWorkbenchRouteModule(routeKey))).then(() => undefined);
 }

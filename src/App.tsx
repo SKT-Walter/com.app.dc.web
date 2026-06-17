@@ -12,6 +12,7 @@ const WorkbenchBacktestPage = lazy(() => loadWorkbenchRouteModule("backtest"));
 const WorkbenchLivePage = lazy(() => loadWorkbenchRouteModule("live"));
 const WorkbenchReviewPage = lazy(() => loadWorkbenchRouteModule("review"));
 const WorkbenchSystemPage = lazy(() => loadWorkbenchRouteModule("system"));
+const WorkbenchSettingsPage = lazy(() => loadWorkbenchRouteModule("settings"));
 const WorkbenchWorkflowPage = lazy(() => loadWorkbenchRouteModule("workflow"));
 
 const basename = import.meta.env.VITE_APP_BASE || "/web";
@@ -192,6 +193,14 @@ const router = createBrowserRouter(
               element: (
                 <Suspense fallback={<RouteFallback />}>
                   <WorkbenchSystemPage />
+                </Suspense>
+              ),
+            },
+            {
+              path: "settings",
+              element: (
+                <Suspense fallback={<RouteFallback />}>
+                  <WorkbenchSettingsPage />
                 </Suspense>
               ),
             },

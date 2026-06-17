@@ -14,6 +14,8 @@ type QuantReviewRow = {
   strategySummary: string;
   generatedAt: string;
   realizedPnl: string;
+  fee: string;
+  floatingPnl: string;
   tradeCount: string;
   htmlExists: boolean;
 };
@@ -42,7 +44,7 @@ function readHtmlPayload(data: any): { html: string; path: string } {
 }
 
 export function WorkbenchReviewPage() {
-  const reviewColumns = useResizableColumns([112, 156, 300, 168, 108, 96, 132], 88);
+  const reviewColumns = useResizableColumns([112, 156, 300, 168, 108, 108, 108, 96, 132], 88);
   const [dailyRows, setDailyRows] = useState<QuantReviewRow[]>([]);
   const [cards, setCards] = useState<ReportCard[]>([
     {
@@ -79,6 +81,8 @@ export function WorkbenchReviewPage() {
           strategySummary: String(item.strategySummary ?? "-"),
           generatedAt: String(item.generatedAt ?? "-"),
           realizedPnl: String(item.realizedPnl ?? "-"),
+          fee: String(item.fee ?? "-"),
+          floatingPnl: String(item.floatingPnl ?? "-"),
           tradeCount: String(item.tradeCount ?? "-"),
           htmlExists: Boolean(item.htmlExists),
         }));
@@ -122,10 +126,14 @@ export function WorkbenchReviewPage() {
 
   const summary = useMemo(() => {
     const pnlTotal = dailyRows.reduce((sum, row) => sum + Number(row.realizedPnl || 0), 0);
+    const feeTotal = dailyRows.reduce((sum, row) => sum + Number(row.fee || 0), 0);
+    const floatingPnlTotal = dailyRows.reduce((sum, row) => sum + Number(row.floatingPnl || 0), 0);
     const tradeTotal = dailyRows.reduce((sum, row) => sum + Number(row.tradeCount || 0), 0);
     return {
       reportCount: dailyRows.length,
       pnlTotal: pnlTotal.toFixed(2),
+      feeTotal: feeTotal.toFixed(2),
+      floatingPnlTotal: floatingPnlTotal.toFixed(2),
       tradeTotal: String(tradeTotal),
     };
   }, [dailyRows]);

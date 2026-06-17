@@ -35,6 +35,13 @@ export const workbenchMethods = {
   liveStrategyOffline: { serverName: "INDSvr", method: "dc.ind.workbench.live.strategy.offline" },
   liveStrategyBatchDelete: { serverName: "INDSvr", method: "dc.ind.workbench.live.strategy.batch.delete" },
   liveStrategyGapFill: { serverName: "INDSvr", method: "dc.ind.workbench.live.strategy.gap.fill" },
+  liveStrategyBackupExport: { serverName: "INDSvr", method: "dc.ind.workbench.live.strategy.backup.export" },
+  liveStrategyBackupRestore: { serverName: "INDSvr", method: "dc.ind.workbench.live.strategy.backup.restore" },
+  systemDeepSeekSettingsQuery: { serverName: "INDSvr", method: "dc.ind.workbench.system.deepseek.settings.query" },
+  systemDeepSeekSettingsSave: { serverName: "INDSvr", method: "dc.ind.workbench.system.deepseek.settings.save" },
+  systemTelegramSettingsQuery: { serverName: "QuantSvr", method: "dc.quant.workbench.system.telegram.settings.query" },
+  systemTelegramSettingsSave: { serverName: "QuantSvr", method: "dc.quant.workbench.system.telegram.settings.save" },
+  systemTelegramTestSend: { serverName: "QuantSvr", method: "dc.quant.workbench.system.telegram.test.send" },
 
   reviewYesterday: { serverName: "BatchSvr", method: "dc.batch.workbench.review.system.yesterday.query" },
   reviewRuntime: { serverName: "BatchSvr", method: "dc.batch.workbench.review.system.runtime.query" },
@@ -235,6 +242,34 @@ export async function fetchLiveBalanceSnapshotList(content: Record<string, unkno
 
 export async function fillLiveStrategyGaps(content: Record<string, unknown>) {
   return unwrap<any>(await postWorkbench("liveStrategyGapFill", content));
+}
+
+export async function exportLiveStrategyBackup(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("liveStrategyBackupExport", content));
+}
+
+export async function restoreLiveStrategyBackup(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("liveStrategyBackupRestore", content));
+}
+
+export async function fetchDeepSeekSettings(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("systemDeepSeekSettingsQuery", content));
+}
+
+export async function saveDeepSeekSettings(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("systemDeepSeekSettingsSave", content));
+}
+
+export async function fetchTelegramSettings(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("systemTelegramSettingsQuery", content));
+}
+
+export async function saveTelegramSettings(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("systemTelegramSettingsSave", content));
+}
+
+export async function sendTelegramTestMessage(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("systemTelegramTestSend", content));
 }
 
 export async function onlineLiveStrategy(content: Record<string, unknown>) {

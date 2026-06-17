@@ -71,7 +71,9 @@ export function AppLayout() {
     void preloadWorkbenchRouteByPath(path);
   };
 
-  const showSymbols = !location.pathname.startsWith("/review") && !location.pathname.startsWith("/system");
+  const showSymbols = !location.pathname.startsWith("/review")
+    && !location.pathname.startsWith("/system")
+    && !location.pathname.startsWith("/settings");
 
   return (
     <div className="app-shell">
