@@ -4,7 +4,6 @@ import {
   fetchStrategyOptimizationDetail,
   fetchStrategyOptimizationOverview,
   refreshStrategyOptimization,
-  rerunWorkflowTasks,
 } from "../../lib/workbenchApi";
 
 type OptimizationItem = {
@@ -22,6 +21,8 @@ type OptimizationItem = {
   qualityFailureCount: number;
   qualitySuccessCount: number;
   qualityNearPassCount: number;
+  reserveCandidateCount: number;
+  reserveShortageCount: number;
   latestQualityReasonCode: string;
   qualityMaxSeverity: number;
 };
@@ -67,6 +68,7 @@ type OptimizationDetail = {
     successCount?: number;
     failureCount?: number;
     nearPassCount?: number;
+    reserveCandidateCount?: number;
     maxSeverity?: number;
     latestReasonCode?: string;
     latestEventTime?: string;
@@ -142,6 +144,8 @@ function normalizeOverview(raw: any): OptimizationOverview {
       qualityFailureCount: Number(item?.qualityFailureCount ?? 0) || 0,
       qualitySuccessCount: Number(item?.qualitySuccessCount ?? 0) || 0,
       qualityNearPassCount: Number(item?.qualityNearPassCount ?? 0) || 0,
+      reserveCandidateCount: Number(item?.reserveCandidateCount ?? 0) || 0,
+      reserveShortageCount: Number(item?.reserveShortageCount ?? 0) || 0,
       latestQualityReasonCode: String(item?.latestQualityReasonCode ?? "").trim(),
       qualityMaxSeverity: Number(item?.qualityMaxSeverity ?? 0) || 0,
     })),
@@ -163,6 +167,7 @@ function normalizeDetail(raw: any): OptimizationDetail {
       successCount: Number(qualitySnapshot?.successCount ?? 0) || 0,
       failureCount: Number(qualitySnapshot?.failureCount ?? 0) || 0,
       nearPassCount: Number(qualitySnapshot?.nearPassCount ?? 0) || 0,
+      reserveCandidateCount: Number(qualitySnapshot?.reserveCandidateCount ?? 0) || 0,
       maxSeverity: Number(qualitySnapshot?.maxSeverity ?? 0) || 0,
       latestReasonCode: String(qualitySnapshot?.latestReasonCode ?? "").trim(),
       latestEventTime: String(qualitySnapshot?.latestEventTime ?? "").trim(),
@@ -214,29 +219,14 @@ function fallbackLatestIssue(item: OptimizationItem | null, detail: Optimization
   return detail.qualitySnapshot.latestReasonCode || item?.latestQualityReasonCode || "-";
 }
 
-function formatDateInput(value: Date) {
-  const year = value.getFullYear();
-  const month = `${value.getMonth() + 1}`.padStart(2, "0");
-  const day = `${value.getDate()}`.padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-function daysAgo(days: number) {
-  const value = new Date();
-  value.setDate(value.getDate() - days);
-  return value;
-}
-
 export function StrategyOptimizationWorkbench() {
   const canRefresh = hasActionPermission("workflow.batchRerun") || hasActionPermission("workflow.rerun");
-  const canRerunBatch = hasActionPermission("workflow.batchRerun");
   const [overview, setOverview] = useState<OptimizationOverview>(emptyOverview);
   const [detail, setDetail] = useState<OptimizationDetail>(emptyDetail);
   const [loading, setLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [backfilling, setBackfilling] = useState(false);
-  const [rerunLoading, setRerunLoading] = useState(false);
   const [error, setError] = useState("");
   const [detailError, setDetailError] = useState("");
   const [notice, setNotice] = useState("");
@@ -391,36 +381,6 @@ export function StrategyOptimizationWorkbench() {
     }
   };
 
-  const handleRerunFilteredProblems = async () => {
-    const symbol = (selectedItem?.symbol || symbolFilter.trim()).toUpperCase();
-    const scene = selectedItem?.scene || sceneFilter;
-    if (!symbol && !scene) {
-      setError("请先选择一个缺口场景后再发起重跑");
-      return;
-    }
-    setRerunLoading(true);
-    setError("");
-    setNotice("");
-    try {
-      const data = await rerunWorkflowTasks({
-        inventoryMode: "problem",
-        mode: "generation",
-        onlyProblem: true,
-        limit: 30,
-        dateFrom: formatDateInput(daysAgo(365)),
-        dateTo: formatDateInput(new Date()),
-        symbol,
-        scene,
-      });
-      const submitted = Number(data?.submittedCount ?? 0) || 0;
-      setNotice(submitted > 0 ? `已按当前筛选发起 ${submitted} 条问题策略重跑` : "当前筛选范围没有可发起的问题策略");
-    } catch (err: any) {
-      setError(String(err?.message ?? err ?? "批量重跑失败"));
-    } finally {
-      setRerunLoading(false);
-    }
-  };
-
   return (
     <div className="workflow-band-card opt-workbench-card">
       <div className="workflow-band-head">
@@ -488,14 +448,6 @@ export function StrategyOptimizationWorkbench() {
             >
               {backfilling ? "回灌中..." : "回灌历史记忆"}
             </button>
-            <button
-              type="button"
-              className="btn light"
-              onClick={() => void handleRerunFilteredProblems()}
-              disabled={rerunLoading || !canRerunBatch}
-            >
-              {rerunLoading ? "重跑中..." : "重跑当前筛选问题策略"}
-            </button>
           </div>
         </div>
       </div>
@@ -545,6 +497,7 @@ export function StrategyOptimizationWorkbench() {
 
                   <div className="opt-list-card-stats">
                     <span className="tag orange">缺口 {item.shortageCount}</span>
+                    <span className="tag blue">候选 {item.reserveCandidateCount}</span>
                     <span className="tag red">失败 {item.qualityFailureCount}</span>
                     <span className="tag purple">临近通过 {item.qualityNearPassCount}</span>
                   </div>
@@ -589,6 +542,10 @@ export function StrategyOptimizationWorkbench() {
                   <strong>{detail.qualitySnapshot.eventCount ?? 0}</strong>
                 </div>
                 <div className="workflow-mini-stat">
+                  <span>候选样本</span>
+                  <strong>{selectedItem.reserveCandidateCount}</strong>
+                </div>
+                <div className="workflow-mini-stat">
                   <span>最新问题</span>
                   <strong>{fallbackLatestIssue(selectedItem, detail)}</strong>
                 </div>
@@ -619,6 +576,7 @@ export function StrategyOptimizationWorkbench() {
                   <span>成功 {detail.qualitySnapshot.successCount ?? 0}</span>
                   <span>失败 {detail.qualitySnapshot.failureCount ?? 0}</span>
                   <span>临近通过 {detail.qualitySnapshot.nearPassCount ?? 0}</span>
+                  <span>候选样本 {detail.qualitySnapshot.reserveCandidateCount ?? selectedItem.reserveCandidateCount}</span>
                 </div>
               </section>
 
