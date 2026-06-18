@@ -73,6 +73,12 @@ type OptimizationDetail = {
   recentEvents: OptimizationEvent[];
 };
 
+type MemorySection = {
+  key: string;
+  title: string;
+  text: string;
+};
+
 const SCENE_OPTIONS = [
   { value: "", label: "全部场景" },
   { value: "trend", label: "趋势" },
@@ -196,15 +202,15 @@ function eventTone(eventType: string) {
   return "red";
 }
 
-function scoreText(value: number) {
-  if (!Number.isFinite(value)) {
-    return "-";
+function activeProgress(activeCount: number, requiredActiveCount: number) {
+  if (!Number.isFinite(activeCount) || !Number.isFinite(requiredActiveCount) || requiredActiveCount <= 0) {
+    return 0;
   }
-  return value > 0 ? `+${value}` : `${value}`;
+  return Math.max(0, Math.min(100, Math.round((activeCount / requiredActiveCount) * 100)));
 }
 
-function memoryText(value: string, fallback: string) {
-  return value || fallback;
+function fallbackLatestIssue(item: OptimizationItem | null, detail: OptimizationDetail) {
+  return detail.qualitySnapshot.latestReasonCode || item?.latestQualityReasonCode || "-";
 }
 
 export function StrategyOptimizationWorkbench() {
@@ -220,18 +226,20 @@ export function StrategyOptimizationWorkbench() {
   const [sceneFilter, setSceneFilter] = useState("");
   const [symbolFilter, setSymbolFilter] = useState("");
   const [requiredActiveCount, setRequiredActiveCount] = useState(2);
-  const [summaryDays, setSummaryDays] = useState(30);
+  const [summaryDays] = useState(30);
   const [selectedKey, setSelectedKey] = useState("");
 
   const loadOverview = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      const data = normalizeOverview(await fetchStrategyOptimizationOverview({
-        text: "15m",
-        requiredActiveCount,
-        summaryDays,
-      }));
+      const data = normalizeOverview(
+        await fetchStrategyOptimizationOverview({
+          text: "15m",
+          requiredActiveCount,
+          summaryDays,
+        }),
+      );
       setOverview(data);
     } catch (err: any) {
       setOverview(emptyOverview);
@@ -249,12 +257,14 @@ export function StrategyOptimizationWorkbench() {
     setDetailLoading(true);
     setDetailError("");
     try {
-      const data = normalizeDetail(await fetchStrategyOptimizationDetail({
-        symbol,
-        scene,
-        summaryDays,
-        eventLimit: 30,
-      }));
+      const data = normalizeDetail(
+        await fetchStrategyOptimizationDetail({
+          symbol,
+          scene,
+          summaryDays,
+          eventLimit: 30,
+        }),
+      );
       setDetail(data);
     } catch (err: any) {
       setDetail(emptyDetail);
@@ -293,6 +303,17 @@ export function StrategyOptimizationWorkbench() {
     [filteredItems, selectedKey],
   );
 
+  const memorySections = useMemo(() => {
+    const sections: MemorySection[] = [
+      { key: "generation", title: "生成建议", text: detail.generationMemorySummary },
+      { key: "scene", title: "场景提醒", text: detail.sceneMemorySummary },
+      { key: "selection", title: "选择提醒", text: detail.selectionMemorySummary },
+    ];
+    return sections.filter((item) => item.text);
+  }, [detail.generationMemorySummary, detail.sceneMemorySummary, detail.selectionMemorySummary]);
+
+  const compactRecentEvents = useMemo(() => detail.recentEvents.slice(0, 8), [detail.recentEvents]);
+
   useEffect(() => {
     if (!selectedItem) {
       setDetail(emptyDetail);
@@ -311,7 +332,11 @@ export function StrategyOptimizationWorkbench() {
         lookbackDays: 30,
         summaryDays,
       });
-      setNotice(`优化记忆已刷新，事件 ${Number(data?.insertedEvents ?? 0) || 0}，摘要 ${Number(data?.refreshedSummaryCount ?? 0) || 0}`);
+      setNotice(
+        `优化记忆已刷新，新增事件 ${Number(data?.insertedEvents ?? 0) || 0}，刷新摘要 ${
+          Number(data?.refreshedSummaryCount ?? 0) || 0
+        }`,
+      );
       await loadOverview();
       if (selectedItem) {
         await loadDetail(selectedItem.symbol, selectedItem.scene);
@@ -328,7 +353,7 @@ export function StrategyOptimizationWorkbench() {
       <div className="workflow-band-head">
         <div>
           <h2>策略优化工作台</h2>
-          <p>把武器库缺口、场景记忆、策略选择记忆和最近质量事件放在一个工作台里，直接看清哪里缺、哪里弱、下一步该补什么。</p>
+          <p>只保留补库和优化真正需要的信息：哪里缺、哪里弱、下一步该先做什么。</p>
         </div>
         <div className="workflow-toolbar-group">
           <span className="tag blue">订阅品种 {overview.trackedSymbolCount}</span>
@@ -338,12 +363,14 @@ export function StrategyOptimizationWorkbench() {
       </div>
 
       <div className="workflow-filter-panel opt-filter-panel">
-        <div className="workflow-filter-grid opt-filter-grid">
+        <div className="workflow-filter-grid opt-filter-grid opt-filter-grid-compact">
           <label className="field">
             <span>场景</span>
             <select value={sceneFilter} onChange={(event) => setSceneFilter(event.target.value)}>
               {SCENE_OPTIONS.map((item) => (
-                <option key={item.value} value={item.value}>{item.label}</option>
+                <option key={item.value} value={item.value}>
+                  {item.label}
+                </option>
               ))}
             </select>
           </label>
@@ -368,67 +395,31 @@ export function StrategyOptimizationWorkbench() {
             />
           </label>
 
-          <label className="field">
-            <span>记忆窗口天数</span>
-            <input
-              type="number"
-              min={7}
-              max={365}
-              value={summaryDays}
-              onChange={(event) => setSummaryDays(Math.max(7, Math.min(365, Number(event.target.value) || 30)))}
-            />
-          </label>
-
           <div className="field field-actions">
             <button type="button" className="btn light" onClick={() => void loadOverview()} disabled={loading}>
-              刷新总览
+              刷新列表
             </button>
-            <button type="button" className="btn primary" onClick={() => void handleRefresh()} disabled={refreshing || !canRefresh}>
+            <button
+              type="button"
+              className="btn primary"
+              onClick={() => void handleRefresh()}
+              disabled={refreshing || !canRefresh}
+            >
               {refreshing ? "刷新中..." : "刷新优化记忆"}
             </button>
           </div>
-        </div>
-
-        <div className="workflow-summary-strip">
-          <span className="tag blue">生成记忆 {overview.generationMemoryReadyCount}</span>
-          <span className="tag purple">场景记忆 {overview.sceneMemoryReadyCount}</span>
-          <span className="tag orange">选择记忆 {overview.selectionMemoryReadyCount}</span>
-          <span className="tag red">质量快照 {overview.qualitySnapshotReadyCount}</span>
         </div>
       </div>
 
       {error ? <p className="danger-text">{error}</p> : null}
       {notice ? <p className="success-text">{notice}</p> : null}
 
-      <div className="opt-summary-grid">
-        <article className="workflow-metric-card">
-          <div className="workflow-card-head"><span className="workflow-dot workflow-tone-orange" />当前缺口</div>
-          <strong>{overview.shortageSceneCount}</strong>
-          <p className="workflow-tone-orange">至少补到每场景 {overview.requiredActiveCount} 个活跃策略</p>
-        </article>
-        <article className="workflow-metric-card">
-          <div className="workflow-card-head"><span className="workflow-dot workflow-tone-green" />已满足</div>
-          <strong>{overview.satisfiedSceneCount}</strong>
-          <p className="workflow-tone-green">当前已达到武器库要求的 symbol + scene 组合</p>
-        </article>
-        <article className="workflow-metric-card">
-          <div className="workflow-card-head"><span className="workflow-dot workflow-tone-purple" />当前筛选</div>
-          <strong>{filteredItems.length}</strong>
-          <p className="workflow-tone-purple">按当前场景 / 品种筛选后的工作项数量</p>
-        </article>
-        <article className="workflow-metric-card">
-          <div className="workflow-card-head"><span className="workflow-dot workflow-tone-blue" />记忆窗口</div>
-          <strong>{overview.summaryDays}</strong>
-          <p className="workflow-tone-blue">最近 {overview.summaryDays} 天的场景与策略优化沉淀</p>
-        </article>
-      </div>
-
       <div className="opt-main-grid">
         <div className="opt-list-panel">
           <div className="workflow-section-head">
             <div>
-              <h3>缺口与覆盖清单</h3>
-              <p>先从这里看每个品种每个场景当前缺了多少，以及最近是不是已经积累了足够的优化记忆。</p>
+              <h3>缺口清单</h3>
+              <p>先找最该补的格子，左边只看缺口和最近风险。</p>
             </div>
             <span className="tag blue">当前 {filteredItems.length}</span>
           </div>
@@ -447,32 +438,48 @@ export function StrategyOptimizationWorkbench() {
                     <strong>{item.symbol}</strong>
                     <span className={`tag ${statusTagClass(item.status)}`}>{statusLabel(item.status)}</span>
                   </div>
+
                   <div className="opt-list-card-meta">
                     <span>{sceneLabel(item.scene)}</span>
                     <span>{item.text || overview.text}</span>
-                    <span>活跃 {item.activeCount}/{item.requiredActiveCount}</span>
+                    <span>
+                      活跃 {item.activeCount}/{item.requiredActiveCount}
+                    </span>
                   </div>
+
+                  <div className="opt-progress">
+                    <div
+                      className="opt-progress-bar"
+                      style={{ width: `${activeProgress(item.activeCount, item.requiredActiveCount)}%` }}
+                    />
+                  </div>
+
                   <div className="opt-list-card-stats">
                     <span className="tag orange">缺口 {item.shortageCount}</span>
                     <span className="tag red">失败 {item.qualityFailureCount}</span>
-                    <span className="tag green">成功 {item.qualitySuccessCount}</span>
                     <span className="tag purple">临近通过 {item.qualityNearPassCount}</span>
                   </div>
-                  <p>{item.latestQualityReasonCode || "最近没有明显失败聚类"}</p>
+
+                  <p>{item.latestQualityReasonCode || "最近没有需要特别关注的问题"}</p>
                 </button>
               );
             })}
-            {!loading && !filteredItems.length ? <div className="workflow-board-empty">当前筛选下暂无优化工作项</div> : null}
+
+            {!loading && !filteredItems.length ? <div className="workflow-board-empty">当前筛选下暂无优化项</div> : null}
           </div>
         </div>
 
         <div className="opt-detail-panel">
           <div className="workflow-section-head">
             <div>
-              <h3>策略优化详情</h3>
-              <p>这里直接看场景记忆、策略选择记忆和最近质量事件，不用再去手工翻表。</p>
+              <h3>优化建议</h3>
+              <p>右边只看系统结论，不再堆太多原始统计。</p>
             </div>
-            {selectedItem ? <span className="tag purple">{selectedItem.symbol} / {sceneLabel(selectedItem.scene)}</span> : null}
+            {selectedItem ? (
+              <span className="tag purple">
+                {selectedItem.symbol} / {sceneLabel(selectedItem.scene)}
+              </span>
+            ) : null}
           </div>
 
           {detailError ? <p className="danger-text">{detailError}</p> : null}
@@ -485,72 +492,73 @@ export function StrategyOptimizationWorkbench() {
                   <strong>{selectedItem.activeCount}</strong>
                 </div>
                 <div className="workflow-mini-stat">
-                  <span>目标活跃</span>
-                  <strong>{selectedItem.requiredActiveCount}</strong>
+                  <span>还缺多少</span>
+                  <strong>{selectedItem.shortageCount}</strong>
                 </div>
                 <div className="workflow-mini-stat">
                   <span>最近事件</span>
                   <strong>{detail.qualitySnapshot.eventCount ?? 0}</strong>
                 </div>
                 <div className="workflow-mini-stat">
-                  <span>最大严重度</span>
-                  <strong>{detail.qualitySnapshot.maxSeverity ?? 0}</strong>
+                  <span>最新问题</span>
+                  <strong>{fallbackLatestIssue(selectedItem, detail)}</strong>
                 </div>
               </div>
 
-              <div className="opt-memory-grid">
+              {memorySections.length ? (
+                <div className="opt-memory-grid opt-memory-grid-compact">
+                  {memorySections.map((item) => (
+                    <section key={item.key} className="opt-memory-block">
+                      <h4>{item.title}</h4>
+                      <pre>{item.text}</pre>
+                    </section>
+                  ))}
+                </div>
+              ) : (
                 <section className="opt-memory-block">
-                  <h4>生成记忆</h4>
-                  <pre>{memoryText(detail.generationMemorySummary, "当前还没有可用的生成记忆。")}</pre>
+                  <h4>优化记忆</h4>
+                  <pre>当前还没有可用的结构化优化记忆，可以先继续积累样本。</pre>
                 </section>
-                <section className="opt-memory-block">
-                  <h4>场景记忆</h4>
-                  <pre>{memoryText(detail.sceneMemorySummary, "当前还没有可用的场景记忆。")}</pre>
-                </section>
-                <section className="opt-memory-block">
-                  <h4>选择记忆</h4>
-                  <pre>{memoryText(detail.selectionMemorySummary, "当前还没有可用的策略选择记忆。")}</pre>
-                </section>
-              </div>
+              )}
 
               <section className="opt-quality-block">
                 <div className="workflow-detail-head">
-                  <strong>质量快照</strong>
+                  <strong>最近质量概况</strong>
                   <span className="tag blue">{detail.qualitySnapshot.latestEventTime || "-"}</span>
                 </div>
                 <div className="workflow-detail-meta">
                   <span>成功 {detail.qualitySnapshot.successCount ?? 0}</span>
                   <span>失败 {detail.qualitySnapshot.failureCount ?? 0}</span>
                   <span>临近通过 {detail.qualitySnapshot.nearPassCount ?? 0}</span>
-                  <span>最新原因 {detail.qualitySnapshot.latestReasonCode || "-"}</span>
                 </div>
               </section>
 
               <section className="opt-event-block">
                 <div className="workflow-detail-head">
-                  <strong>最近质量事件</strong>
-                  <span className="tag orange">{detail.recentEvents.length} 条</span>
+                  <strong>最近问题</strong>
+                  <span className="tag orange">{compactRecentEvents.length} 条</span>
                 </div>
                 <div className="opt-event-list">
                   {detailLoading ? <div className="workflow-board-empty">详情加载中...</div> : null}
-                  {!detailLoading && detail.recentEvents.map((item, index) => (
-                    <article key={`${item.eventTime}-${item.reasonCode}-${index}`} className="opt-event-row">
-                      <div className="opt-event-row-top">
-                        <span className={`tag ${eventTone(item.eventType)}`}>{item.eventType || "-"}</span>
-                        <strong>{item.reasonCode || "-"}</strong>
-                        <span className="tag blue">{item.sourceStage || "-"}</span>
-                      </div>
-                      <div className="opt-event-row-meta">
-                        <span>{item.strategyName || "-"}</span>
-                        <span>{item.strategyVersion || "-"}</span>
-                        <span>严重度 {item.severity}</span>
-                        <span>影响 {scoreText(item.scoreImpact)}</span>
-                        <span>{item.eventTime || "-"}</span>
-                      </div>
-                      <p>{item.reasonText || "-"}</p>
-                    </article>
-                  ))}
-                  {!detailLoading && !detail.recentEvents.length ? <div className="workflow-board-empty">当前没有最近质量事件</div> : null}
+                  {!detailLoading &&
+                    compactRecentEvents.map((item, index) => (
+                      <article key={`${item.eventTime}-${item.reasonCode}-${index}`} className="opt-event-row">
+                        <div className="opt-event-row-top">
+                          <span className={`tag ${eventTone(item.eventType)}`}>{item.eventType || "-"}</span>
+                          <strong>{item.reasonCode || "-"}</strong>
+                          <span className="tag blue">{item.eventTime || "-"}</span>
+                        </div>
+                        <div className="opt-event-row-meta">
+                          <span>{item.strategyName || "-"}</span>
+                          <span>{item.strategyVersion || "-"}</span>
+                          <span>严重度 {item.severity}</span>
+                        </div>
+                        <p>{item.reasonText || "-"}</p>
+                      </article>
+                    ))}
+                  {!detailLoading && !compactRecentEvents.length ? (
+                    <div className="workflow-board-empty">当前没有最近质量事件</div>
+                  ) : null}
                 </div>
               </section>
             </div>
@@ -562,4 +570,3 @@ export function StrategyOptimizationWorkbench() {
     </div>
   );
 }
-
