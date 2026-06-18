@@ -673,6 +673,29 @@
   margin-top: 16px;
 }
 
+.opt-source-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.opt-source-strip.compact {
+  margin-top: 0;
+}
+
+.opt-source-chip {
+  border: 1px solid #dbeafe;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+  padding: 6px 10px;
+  white-space: nowrap;
+}
+
 .opt-list-panel,
 .opt-detail-panel {
   border: 1px solid #e6ebf2;

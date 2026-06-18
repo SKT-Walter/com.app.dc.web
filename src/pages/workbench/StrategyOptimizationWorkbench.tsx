@@ -32,6 +32,22 @@ type OptimizationItem = {
   qualityMaxSeverity: number;
 };
 
+type GapFillSourceConversion = {
+  source: string;
+  submittedCount: number;
+  generationSuccessCount: number;
+  generationFailedCount: number;
+  backtestCreatedCount: number;
+  backtestSuccessCount: number;
+  backtestFailedCount: number;
+  livePublishedCount: number;
+  activePublishedCount: number;
+  generationSuccessRate: number;
+  backtestSuccessRate: number;
+  publishRate: number;
+  latestUpdateTime: string;
+};
+
 type GapFillConversion = {
   submittedCount: number;
   generationSuccessCount: number;
@@ -45,6 +61,7 @@ type GapFillConversion = {
   backtestSuccessRate: number;
   publishRate: number;
   latestUpdateTime: string;
+  sourceBreakdown: GapFillSourceConversion[];
 };
 
 type OptimizationOverview = {
@@ -125,6 +142,7 @@ const emptyGapFillConversion: GapFillConversion = {
   backtestSuccessRate: 0,
   publishRate: 0,
   latestUpdateTime: "",
+  sourceBreakdown: [],
 };
 
 const emptyOverview: OptimizationOverview = {
@@ -197,7 +215,27 @@ function normalizeOverview(raw: any): OptimizationOverview {
 }
 
 function normalizeGapFillConversion(raw: any): GapFillConversion {
+  const sourceBreakdown = Array.isArray(raw?.sourceBreakdown) ? raw.sourceBreakdown : [];
   return {
+    submittedCount: Number(raw?.submittedCount ?? 0) || 0,
+    generationSuccessCount: Number(raw?.generationSuccessCount ?? 0) || 0,
+    generationFailedCount: Number(raw?.generationFailedCount ?? 0) || 0,
+    backtestCreatedCount: Number(raw?.backtestCreatedCount ?? 0) || 0,
+    backtestSuccessCount: Number(raw?.backtestSuccessCount ?? 0) || 0,
+    backtestFailedCount: Number(raw?.backtestFailedCount ?? 0) || 0,
+    livePublishedCount: Number(raw?.livePublishedCount ?? 0) || 0,
+    activePublishedCount: Number(raw?.activePublishedCount ?? 0) || 0,
+    generationSuccessRate: Number(raw?.generationSuccessRate ?? 0) || 0,
+    backtestSuccessRate: Number(raw?.backtestSuccessRate ?? 0) || 0,
+    publishRate: Number(raw?.publishRate ?? 0) || 0,
+    latestUpdateTime: String(raw?.latestUpdateTime ?? "").trim(),
+    sourceBreakdown: sourceBreakdown.map(normalizeGapFillSourceConversion),
+  };
+}
+
+function normalizeGapFillSourceConversion(raw: any): GapFillSourceConversion {
+  return {
+    source: String(raw?.source ?? "UNKNOWN").trim().toUpperCase() || "UNKNOWN",
     submittedCount: Number(raw?.submittedCount ?? 0) || 0,
     generationSuccessCount: Number(raw?.generationSuccessCount ?? 0) || 0,
     generationFailedCount: Number(raw?.generationFailedCount ?? 0) || 0,
@@ -281,6 +319,15 @@ function formatRate(value: number) {
     return "0%";
   }
   return `${Math.round(value * 100)}%`;
+}
+
+function sourceLabel(value: string) {
+  const source = String(value || "").toUpperCase();
+  if (source === "CLASSIC_TEMPLATE") return "经典";
+  if (source === "NEAR_PASS_REPAIR") return "修复";
+  if (source === "LIVE_DERIVED") return "实盘参考";
+  if (source === "EXPLORATION") return "探索";
+  return "未知";
 }
 
 function fallbackLatestIssue(item: OptimizationItem | null, detail: OptimizationDetail) {
@@ -466,6 +513,16 @@ export function StrategyOptimizationWorkbench() {
           </span>
         </div>
       </div>
+
+      {overview.gapFillConversion.sourceBreakdown.length ? (
+        <div className="opt-source-strip">
+          {overview.gapFillConversion.sourceBreakdown.slice(0, 5).map((item) => (
+            <span key={item.source} className="opt-source-chip">
+              {sourceLabel(item.source)}：发布 {item.livePublishedCount}/{item.submittedCount}（{formatRate(item.publishRate)}）
+            </span>
+          ))}
+        </div>
+      ) : null}
 
       <div className="workflow-filter-panel opt-filter-panel">
         <div className="workflow-filter-grid opt-filter-grid opt-filter-grid-compact">
@@ -659,6 +716,15 @@ export function StrategyOptimizationWorkbench() {
                     ，发布 {selectedItem.gapFillConversion.livePublishedCount}
                   </span>
                 </div>
+                {selectedItem.gapFillConversion.sourceBreakdown.length ? (
+                  <div className="opt-source-strip compact">
+                    {selectedItem.gapFillConversion.sourceBreakdown.slice(0, 5).map((item) => (
+                      <span key={item.source} className="opt-source-chip">
+                        {sourceLabel(item.source)} {item.livePublishedCount}/{item.submittedCount}（{formatRate(item.publishRate)}）
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
               </section>
 
               <section className="opt-event-block">
