@@ -10,6 +10,9 @@ export const workbenchMethods = {
   workflowRerun: { serverName: "INDSvr", method: "dc.ind.workbench.workflow.rerun" },
   workflowPromptCatalog: { serverName: "INDSvr", method: "dc.ind.workbench.workflow.prompt.catalog.query" },
   workflowPromptSave: { serverName: "INDSvr", method: "dc.ind.workbench.workflow.prompt.save" },
+  strategyOptimizationOverview: { serverName: "INDSvr", method: "dc.ind.workbench.strategy.optimization.overview.query" },
+  strategyOptimizationDetail: { serverName: "INDSvr", method: "dc.ind.workbench.strategy.optimization.detail.query" },
+  strategyOptimizationRefresh: { serverName: "INDSvr", method: "dc.ind.workbench.strategy.optimization.refresh" },
   externalStrategyQualityList: { serverName: "BatchSvr", method: "dc.batch.workbench.external.strategy.quality.list.query" },
   externalStrategyQualityDetail: { serverName: "BatchSvr", method: "dc.batch.workbench.external.strategy.quality.detail.query" },
   externalStrategyQualityPrompt: { serverName: "BatchSvr", method: "dc.batch.workbench.external.strategy.quality.prompt.query" },
@@ -142,6 +145,18 @@ export async function fetchWorkflowPromptCatalog(content: Record<string, unknown
 
 export async function saveWorkflowPromptItem(content: Record<string, unknown>) {
   return unwrap<any>(await postWorkbench("workflowPromptSave", content));
+}
+
+export async function fetchStrategyOptimizationOverview(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("strategyOptimizationOverview", content));
+}
+
+export async function fetchStrategyOptimizationDetail(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("strategyOptimizationDetail", content));
+}
+
+export async function refreshStrategyOptimization(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("strategyOptimizationRefresh", content));
 }
 
 export async function fetchExternalStrategyQualityList(content: Record<string, unknown>) {

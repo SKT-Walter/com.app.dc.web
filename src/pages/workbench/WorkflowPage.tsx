@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { hasActionPermission } from "../../lib/permission";
 import { fetchWorkflowOverview, rerunWorkflowTasks } from "../../lib/workbenchApi";
+import { StrategyOptimizationWorkbench } from "./StrategyOptimizationWorkbench";
 import { WorkflowPromptPanel } from "./WorkflowPromptPanel";
 
 type WorkflowMode = "generation" | "evolution" | "trace";
@@ -629,6 +630,7 @@ export function WorkbenchWorkflowPage() {
         </div>
 
         <WorkflowPromptPanel canEdit={canEditPrompt} />
+        <StrategyOptimizationWorkbench />
 
         {inventoryMode ? (
           <div className="workflow-filter-panel">
