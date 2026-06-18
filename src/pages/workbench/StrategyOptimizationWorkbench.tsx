@@ -23,8 +23,28 @@ type OptimizationItem = {
   qualityNearPassCount: number;
   reserveCandidateCount: number;
   reserveShortageCount: number;
+  gapFillSubmittedCount: number;
+  gapFillBacktestSuccessCount: number;
+  gapFillPublishedCount: number;
+  gapFillPublishRate: number;
+  gapFillConversion: GapFillConversion;
   latestQualityReasonCode: string;
   qualityMaxSeverity: number;
+};
+
+type GapFillConversion = {
+  submittedCount: number;
+  generationSuccessCount: number;
+  generationFailedCount: number;
+  backtestCreatedCount: number;
+  backtestSuccessCount: number;
+  backtestFailedCount: number;
+  livePublishedCount: number;
+  activePublishedCount: number;
+  generationSuccessRate: number;
+  backtestSuccessRate: number;
+  publishRate: number;
+  latestUpdateTime: string;
 };
 
 type OptimizationOverview = {
@@ -38,6 +58,7 @@ type OptimizationOverview = {
   sceneMemoryReadyCount: number;
   selectionMemoryReadyCount: number;
   qualitySnapshotReadyCount: number;
+  gapFillConversion: GapFillConversion;
   items: OptimizationItem[];
 };
 
@@ -91,6 +112,21 @@ const SCENE_OPTIONS = [
   { value: "reversal", label: "反转" },
 ];
 
+const emptyGapFillConversion: GapFillConversion = {
+  submittedCount: 0,
+  generationSuccessCount: 0,
+  generationFailedCount: 0,
+  backtestCreatedCount: 0,
+  backtestSuccessCount: 0,
+  backtestFailedCount: 0,
+  livePublishedCount: 0,
+  activePublishedCount: 0,
+  generationSuccessRate: 0,
+  backtestSuccessRate: 0,
+  publishRate: 0,
+  latestUpdateTime: "",
+};
+
 const emptyOverview: OptimizationOverview = {
   text: "15m",
   summaryDays: 30,
@@ -102,6 +138,7 @@ const emptyOverview: OptimizationOverview = {
   sceneMemoryReadyCount: 0,
   selectionMemoryReadyCount: 0,
   qualitySnapshotReadyCount: 0,
+  gapFillConversion: emptyGapFillConversion,
   items: [],
 };
 
@@ -118,6 +155,7 @@ const emptyDetail: OptimizationDetail = {
 
 function normalizeOverview(raw: any): OptimizationOverview {
   const items = Array.isArray(raw?.items) ? raw.items : [];
+  const overviewGapFillConversion = normalizeGapFillConversion(raw?.gapFillConversion);
   return {
     text: String(raw?.text ?? "15m").trim() || "15m",
     summaryDays: Number(raw?.summaryDays ?? 30) || 30,
@@ -129,6 +167,7 @@ function normalizeOverview(raw: any): OptimizationOverview {
     sceneMemoryReadyCount: Number(raw?.sceneMemoryReadyCount ?? 0) || 0,
     selectionMemoryReadyCount: Number(raw?.selectionMemoryReadyCount ?? 0) || 0,
     qualitySnapshotReadyCount: Number(raw?.qualitySnapshotReadyCount ?? 0) || 0,
+    gapFillConversion: overviewGapFillConversion,
     items: items.map((item: any) => ({
       symbol: String(item?.symbol ?? "").trim().toUpperCase(),
       scene: String(item?.scene ?? "").trim().toLowerCase(),
@@ -146,9 +185,31 @@ function normalizeOverview(raw: any): OptimizationOverview {
       qualityNearPassCount: Number(item?.qualityNearPassCount ?? 0) || 0,
       reserveCandidateCount: Number(item?.reserveCandidateCount ?? 0) || 0,
       reserveShortageCount: Number(item?.reserveShortageCount ?? 0) || 0,
+      gapFillSubmittedCount: Number(item?.gapFillSubmittedCount ?? 0) || 0,
+      gapFillBacktestSuccessCount: Number(item?.gapFillBacktestSuccessCount ?? 0) || 0,
+      gapFillPublishedCount: Number(item?.gapFillPublishedCount ?? 0) || 0,
+      gapFillPublishRate: Number(item?.gapFillPublishRate ?? 0) || 0,
+      gapFillConversion: normalizeGapFillConversion(item?.gapFillConversion),
       latestQualityReasonCode: String(item?.latestQualityReasonCode ?? "").trim(),
       qualityMaxSeverity: Number(item?.qualityMaxSeverity ?? 0) || 0,
     })),
+  };
+}
+
+function normalizeGapFillConversion(raw: any): GapFillConversion {
+  return {
+    submittedCount: Number(raw?.submittedCount ?? 0) || 0,
+    generationSuccessCount: Number(raw?.generationSuccessCount ?? 0) || 0,
+    generationFailedCount: Number(raw?.generationFailedCount ?? 0) || 0,
+    backtestCreatedCount: Number(raw?.backtestCreatedCount ?? 0) || 0,
+    backtestSuccessCount: Number(raw?.backtestSuccessCount ?? 0) || 0,
+    backtestFailedCount: Number(raw?.backtestFailedCount ?? 0) || 0,
+    livePublishedCount: Number(raw?.livePublishedCount ?? 0) || 0,
+    activePublishedCount: Number(raw?.activePublishedCount ?? 0) || 0,
+    generationSuccessRate: Number(raw?.generationSuccessRate ?? 0) || 0,
+    backtestSuccessRate: Number(raw?.backtestSuccessRate ?? 0) || 0,
+    publishRate: Number(raw?.publishRate ?? 0) || 0,
+    latestUpdateTime: String(raw?.latestUpdateTime ?? "").trim(),
   };
 }
 
@@ -213,6 +274,13 @@ function activeProgress(activeCount: number, requiredActiveCount: number) {
     return 0;
   }
   return Math.max(0, Math.min(100, Math.round((activeCount / requiredActiveCount) * 100)));
+}
+
+function formatRate(value: number) {
+  if (!Number.isFinite(value) || value <= 0) {
+    return "0%";
+  }
+  return `${Math.round(value * 100)}%`;
 }
 
 function fallbackLatestIssue(item: OptimizationItem | null, detail: OptimizationDetail) {
@@ -392,6 +460,10 @@ export function StrategyOptimizationWorkbench() {
           <span className="tag blue">订阅品种 {overview.trackedSymbolCount}</span>
           <span className="tag orange">缺口场景 {overview.shortageSceneCount}</span>
           <span className="tag green">已满足 {overview.satisfiedSceneCount}</span>
+          <span className="tag purple">
+            补库发布 {overview.gapFillConversion.livePublishedCount}/{overview.gapFillConversion.submittedCount}
+            （{formatRate(overview.gapFillConversion.publishRate)}）
+          </span>
         </div>
       </div>
 
@@ -498,6 +570,7 @@ export function StrategyOptimizationWorkbench() {
                   <div className="opt-list-card-stats">
                     <span className="tag orange">缺口 {item.shortageCount}</span>
                     <span className="tag blue">候选 {item.reserveCandidateCount}</span>
+                    <span className="tag green">发布 {item.gapFillPublishedCount}/{item.gapFillSubmittedCount}</span>
                     <span className="tag red">失败 {item.qualityFailureCount}</span>
                     <span className="tag purple">临近通过 {item.qualityNearPassCount}</span>
                   </div>
@@ -546,6 +619,10 @@ export function StrategyOptimizationWorkbench() {
                   <strong>{selectedItem.reserveCandidateCount}</strong>
                 </div>
                 <div className="workflow-mini-stat">
+                  <span>补库发布率</span>
+                  <strong>{formatRate(selectedItem.gapFillPublishRate)}</strong>
+                </div>
+                <div className="workflow-mini-stat">
                   <span>最新问题</span>
                   <strong>{fallbackLatestIssue(selectedItem, detail)}</strong>
                 </div>
@@ -577,6 +654,10 @@ export function StrategyOptimizationWorkbench() {
                   <span>失败 {detail.qualitySnapshot.failureCount ?? 0}</span>
                   <span>临近通过 {detail.qualitySnapshot.nearPassCount ?? 0}</span>
                   <span>候选样本 {detail.qualitySnapshot.reserveCandidateCount ?? selectedItem.reserveCandidateCount}</span>
+                  <span>
+                    补库转化 {selectedItem.gapFillConversion.backtestSuccessCount}/{selectedItem.gapFillConversion.submittedCount}
+                    ，发布 {selectedItem.gapFillConversion.livePublishedCount}
+                  </span>
                 </div>
               </section>
 
