@@ -8,6 +8,8 @@ export const workbenchMethods = {
   generationResponse: { serverName: "INDSvr", method: "dc.ind.workbench.generation.response.query" },
   workflowOverview: { serverName: "INDSvr", method: "dc.ind.workbench.workflow.overview.query" },
   workflowRerun: { serverName: "INDSvr", method: "dc.ind.workbench.workflow.rerun" },
+  workflowPromptCatalog: { serverName: "INDSvr", method: "dc.ind.workbench.workflow.prompt.catalog.query" },
+  workflowPromptSave: { serverName: "INDSvr", method: "dc.ind.workbench.workflow.prompt.save" },
   externalStrategyQualityList: { serverName: "BatchSvr", method: "dc.batch.workbench.external.strategy.quality.list.query" },
   externalStrategyQualityDetail: { serverName: "BatchSvr", method: "dc.batch.workbench.external.strategy.quality.detail.query" },
   externalStrategyQualityPrompt: { serverName: "BatchSvr", method: "dc.batch.workbench.external.strategy.quality.prompt.query" },
@@ -132,6 +134,14 @@ export async function fetchWorkflowOverview(content: Record<string, unknown>) {
 
 export async function rerunWorkflowTasks(content: Record<string, unknown>) {
   return unwrap<any>(await postWorkbench("workflowRerun", content));
+}
+
+export async function fetchWorkflowPromptCatalog(content: Record<string, unknown> = {}) {
+  return unwrap<any>(await postWorkbench("workflowPromptCatalog", content));
+}
+
+export async function saveWorkflowPromptItem(content: Record<string, unknown>) {
+  return unwrap<any>(await postWorkbench("workflowPromptSave", content));
 }
 
 export async function fetchExternalStrategyQualityList(content: Record<string, unknown>) {

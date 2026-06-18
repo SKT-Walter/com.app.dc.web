@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { hasActionPermission } from "../../lib/permission";
 import { fetchWorkflowOverview, rerunWorkflowTasks } from "../../lib/workbenchApi";
+import { WorkflowPromptPanel } from "./WorkflowPromptPanel";
 
 type WorkflowMode = "generation" | "evolution" | "trace";
 type Tone = "blue" | "green" | "orange" | "red" | "purple";
@@ -293,6 +294,7 @@ function normalizeOverview(raw: any): WorkflowOverview {
 export function WorkbenchWorkflowPage() {
   const canRerunSingle = hasActionPermission("workflow.rerun");
   const canRerunBatch = hasActionPermission("workflow.batchRerun");
+  const canEditPrompt = hasActionPermission("workflow.promptEdit") || hasActionPermission("system.configSave");
   const recentWeekRange = useMemo(() => createRecentWeekRange(), []);
   const [overview, setOverview] = useState<WorkflowOverview>(emptyOverview);
   const [mode, setMode] = useState<WorkflowMode>("generation");
@@ -625,6 +627,8 @@ export function WorkbenchWorkflowPage() {
             </button>
           </div>
         </div>
+
+        <WorkflowPromptPanel canEdit={canEditPrompt} />
 
         {inventoryMode ? (
           <div className="workflow-filter-panel">
