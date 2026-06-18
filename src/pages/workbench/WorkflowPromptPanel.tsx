@@ -138,7 +138,7 @@ export function WorkflowPromptPanel({ canEdit }: WorkflowPromptPanelProps) {
       <div className="workflow-section-head">
         <div>
           <h3>提示词优化</h3>
-          <p>直接维护策略生成、场景选择、策略选择这三段核心提示词，帮助系统稳定性和正确性持续收敛。</p>
+          <p>直接维护策略生成、场景选择、策略选择和优化记忆提示词，帮助系统稳定性和正确性持续收敛。</p>
         </div>
         <div className="workflow-toolbar-group">
           <span className="workflow-status-pill blue">运行时读取覆盖文件</span>
