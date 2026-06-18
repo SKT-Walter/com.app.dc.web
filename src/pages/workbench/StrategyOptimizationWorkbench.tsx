@@ -4,6 +4,7 @@ import {
   fetchStrategyOptimizationDetail,
   fetchStrategyOptimizationOverview,
   refreshStrategyOptimization,
+  rerunWorkflowTasks,
 } from "../../lib/workbenchApi";
 
 type OptimizationItem = {
@@ -213,20 +214,36 @@ function fallbackLatestIssue(item: OptimizationItem | null, detail: Optimization
   return detail.qualitySnapshot.latestReasonCode || item?.latestQualityReasonCode || "-";
 }
 
+function formatDateInput(value: Date) {
+  const year = value.getFullYear();
+  const month = `${value.getMonth() + 1}`.padStart(2, "0");
+  const day = `${value.getDate()}`.padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function daysAgo(days: number) {
+  const value = new Date();
+  value.setDate(value.getDate() - days);
+  return value;
+}
+
 export function StrategyOptimizationWorkbench() {
   const canRefresh = hasActionPermission("workflow.batchRerun") || hasActionPermission("workflow.rerun");
+  const canRerunBatch = hasActionPermission("workflow.batchRerun");
   const [overview, setOverview] = useState<OptimizationOverview>(emptyOverview);
   const [detail, setDetail] = useState<OptimizationDetail>(emptyDetail);
   const [loading, setLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [backfilling, setBackfilling] = useState(false);
+  const [rerunLoading, setRerunLoading] = useState(false);
   const [error, setError] = useState("");
   const [detailError, setDetailError] = useState("");
   const [notice, setNotice] = useState("");
   const [sceneFilter, setSceneFilter] = useState("");
   const [symbolFilter, setSymbolFilter] = useState("");
   const [requiredActiveCount, setRequiredActiveCount] = useState(2);
-  const [summaryDays] = useState(30);
+  const [summaryDays] = useState(90);
   const [selectedKey, setSelectedKey] = useState("");
 
   const loadOverview = useCallback(async () => {
@@ -348,6 +365,62 @@ export function StrategyOptimizationWorkbench() {
     }
   };
 
+  const handleBackfill = async () => {
+    setBackfilling(true);
+    setError("");
+    setNotice("");
+    try {
+      const data = await refreshStrategyOptimization({
+        mode: "backfill",
+        lookbackDays: 365,
+        summaryDays,
+      });
+      setNotice(
+        `历史样本已回灌，新增事件 ${Number(data?.insertedEvents ?? 0) || 0}，刷新摘要 ${
+          Number(data?.refreshedSummaryCount ?? 0) || 0
+        }`,
+      );
+      await loadOverview();
+      if (selectedItem) {
+        await loadDetail(selectedItem.symbol, selectedItem.scene);
+      }
+    } catch (err: any) {
+      setError(String(err?.message ?? err ?? "历史样本回灌失败"));
+    } finally {
+      setBackfilling(false);
+    }
+  };
+
+  const handleRerunFilteredProblems = async () => {
+    const symbol = (selectedItem?.symbol || symbolFilter.trim()).toUpperCase();
+    const scene = selectedItem?.scene || sceneFilter;
+    if (!symbol && !scene) {
+      setError("请先选择一个缺口场景后再发起重跑");
+      return;
+    }
+    setRerunLoading(true);
+    setError("");
+    setNotice("");
+    try {
+      const data = await rerunWorkflowTasks({
+        inventoryMode: "problem",
+        mode: "generation",
+        onlyProblem: true,
+        limit: 30,
+        dateFrom: formatDateInput(daysAgo(365)),
+        dateTo: formatDateInput(new Date()),
+        symbol,
+        scene,
+      });
+      const submitted = Number(data?.submittedCount ?? 0) || 0;
+      setNotice(submitted > 0 ? `已按当前筛选发起 ${submitted} 条问题策略重跑` : "当前筛选范围没有可发起的问题策略");
+    } catch (err: any) {
+      setError(String(err?.message ?? err ?? "批量重跑失败"));
+    } finally {
+      setRerunLoading(false);
+    }
+  };
+
   return (
     <div className="workflow-band-card opt-workbench-card">
       <div className="workflow-band-head">
@@ -406,6 +479,22 @@ export function StrategyOptimizationWorkbench() {
               disabled={refreshing || !canRefresh}
             >
               {refreshing ? "刷新中..." : "刷新优化记忆"}
+            </button>
+            <button
+              type="button"
+              className="btn light"
+              onClick={() => void handleBackfill()}
+              disabled={backfilling || !canRefresh}
+            >
+              {backfilling ? "回灌中..." : "回灌历史记忆"}
+            </button>
+            <button
+              type="button"
+              className="btn light"
+              onClick={() => void handleRerunFilteredProblems()}
+              disabled={rerunLoading || !canRerunBatch}
+            >
+              {rerunLoading ? "重跑中..." : "重跑当前筛选问题策略"}
             </button>
           </div>
         </div>
