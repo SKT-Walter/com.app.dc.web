@@ -4,10 +4,65 @@ import type { GatewayRequest, GatewayResponse } from "../types/gateway";
 
 const gatewayUrl = import.meta.env.VITE_GATEWAY_URL || "http://14.0.47.20:3002";
 const gatewayApiKey = "1";
+const gatewayRequestTimeoutMs = 30000;
+
+type GatewayActivitySnapshot = {
+  oldestStartedAt: number | null;
+  pendingCount: number;
+};
+
+type GatewayActivityListener = (snapshot: GatewayActivitySnapshot) => void;
+
+const gatewayActivityListeners = new Set<GatewayActivityListener>();
+const gatewayPendingRequests = new Map<number, number>();
+let gatewayRequestSeq = 0;
+
+function currentGatewayActivity(): GatewayActivitySnapshot {
+  let oldestStartedAt: number | null = null;
+  gatewayPendingRequests.forEach((startedAt) => {
+    if (oldestStartedAt === null || startedAt < oldestStartedAt) {
+      oldestStartedAt = startedAt;
+    }
+  });
+  return {
+    oldestStartedAt,
+    pendingCount: gatewayPendingRequests.size,
+  };
+}
+
+function emitGatewayActivity() {
+  const snapshot = currentGatewayActivity();
+  gatewayActivityListeners.forEach((listener) => {
+    try {
+      listener(snapshot);
+    } catch (error) {
+      console.warn("[gateway] activity listener error", error);
+    }
+  });
+}
+
+function beginGatewayActivity() {
+  const requestId = ++gatewayRequestSeq;
+  gatewayPendingRequests.set(requestId, Date.now());
+  emitGatewayActivity();
+  return () => {
+    gatewayPendingRequests.delete(requestId);
+    emitGatewayActivity();
+  };
+}
+
+export function subscribeGatewayActivity(listener: GatewayActivityListener) {
+  gatewayActivityListeners.add(listener);
+  listener(currentGatewayActivity());
+  return () => {
+    gatewayActivityListeners.delete(listener);
+  };
+}
 
 export async function postGateway<TReq, TResp>(
   req: GatewayRequest<TReq>,
 ): Promise<GatewayResponse<TResp>> {
+  const finishActivity = beginGatewayActivity();
   const session = typeof window !== "undefined" ? readStoredAuthSession() : null;
   const headers = new Headers();
   headers.set("Content-Type", "application/json");
@@ -28,24 +83,42 @@ export async function postGateway<TReq, TResp>(
     apiMethod: req.method,
   });
 
-  const response = await fetch(gatewayUrl, {
-    method: "POST",
-    headers,
-    body: JSON.stringify(req),
-  });
+  try {
+    const controller = new AbortController();
+    const timeoutHandle = window.setTimeout(() => {
+      controller.abort();
+    }, gatewayRequestTimeoutMs);
+    try {
+      const response = await fetch(gatewayUrl, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(req),
+        signal: controller.signal,
+      });
 
-  if (!response.ok) {
-    throw new Error(`Gateway request failed: ${response.status}`);
-  }
+      if (!response.ok) {
+        throw new Error(`Gateway request failed: ${response.status}`);
+      }
 
-  const json = await response.json();
-  const normalized = normalizeGatewayResponse(json);
-  const parsed = gatewayResponseSchema.safeParse(normalized);
-  if (!parsed.success) {
-    const msg = readGatewayMessage(json);
-    throw new Error(msg || "Gateway response format is invalid");
+      const json = await response.json();
+      const normalized = normalizeGatewayResponse(json);
+      const parsed = gatewayResponseSchema.safeParse(normalized);
+      if (!parsed.success) {
+        const msg = readGatewayMessage(json);
+        throw new Error(msg || "Gateway response format is invalid");
+      }
+      return parsed.data as GatewayResponse<TResp>;
+    } finally {
+      window.clearTimeout(timeoutHandle);
+    }
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw new Error("请求超时，后端查询较慢，请稍后重试");
+    }
+    throw error;
+  } finally {
+    finishActivity();
   }
-  return parsed.data as GatewayResponse<TResp>;
 }
 
 function normalizeGatewayResponse(value: any) {

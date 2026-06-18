@@ -14,21 +14,25 @@ export function LoginPage() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   if (isAuthed()) {
     const from = resolveAuthedTarget((location.state as { from?: { pathname?: string } } | null)?.from?.pathname);
     return <Navigate to={from} replace />;
   }
 
-  async function onSubmit(event: FormEvent) {
+async function onSubmit(event: FormEvent) {
     event.preventDefault();
     setError("");
+    setSubmitting(true);
     try {
       await loginByPassword(username, password);
       const from = resolveAuthedTarget((location.state as { from?: { pathname?: string } } | null)?.from?.pathname);
       navigate(from, { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : "登录失败");
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -39,19 +43,20 @@ export function LoginPage() {
           <div className="login-logo">Q</div>
           <h1>量化策略工作台</h1>
         </div>
-        <form className="login-form" onSubmit={onSubmit}>
+<form className="login-form" onSubmit={onSubmit}>
           <div className="field">
             <label>账号</label>
-            <input value={username} onChange={(e) => setUsername(e.target.value)} />
+            <input value={username} onChange={(e) => setUsername(e.target.value)} disabled={submitting} />
           </div>
           <div className="field">
             <label>密码</label>
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} disabled={submitting} />
           </div>
           {error ? <div className="alert error">{error}</div> : null}
+          {submitting ? <div className="alert info">登录中，正在验证账号和权限...</div> : null}
           <div className="actions center">
-            <button type="submit" className="btn primary">
-              登录
+            <button type="submit" className="btn primary" disabled={submitting}>
+              {submitting ? "登录中..." : "登录"}
             </button>
           </div>
         </form>
