@@ -1609,6 +1609,14 @@ export function WorkbenchLivePage() {
       const acceptedCount = Number(data?.acceptedCount ?? 0);
       const submittedCount = Number(data?.submittedCount ?? 0);
       const batchId = String(data?.batchId ?? "").trim();
+      const memoryRefresh = data?.memoryRefresh ?? {};
+      const memoryRefreshText = memoryRefresh?.enabled === false
+        ? "，优化记忆未刷新"
+        : memoryRefresh?.accepted
+          ? "，优化记忆已刷新"
+          : memoryRefresh?.reason
+            ? `，优化记忆未刷新：${String(memoryRefresh.reason).slice(0, 40)}`
+            : "";
       const sampleTaskIds = Array.isArray(data?.items)
         ? data.items
           .map((item: any) => String(item?.generationTaskId ?? "").trim())
@@ -1618,6 +1626,7 @@ export function WorkbenchLivePage() {
       setMessage(
         `${successPrefix}：已提交 ${submittedCount} 条，accepted ${acceptedCount} 条`
         + (batchId ? `，批次 ${batchId}` : "")
+        + memoryRefreshText
         + (sampleTaskIds.length > 0 ? `，任务 ${sampleTaskIds.join(" / ")}` : ""),
       );
       setStrategyReloadTick((value) => value + 1);
