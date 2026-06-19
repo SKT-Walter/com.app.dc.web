@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { PageLoadingOverlay } from "../../components/PageLoadingOverlay";
 import { WorkbenchModal } from "../../components/WorkbenchModal";
 import { useResizableColumns } from "../../lib/useResizableColumns";
 import {
@@ -67,6 +68,7 @@ export function WorkbenchReviewPage() {
   const [viewerTitle, setViewerTitle] = useState("");
   const [viewerHtml, setViewerHtml] = useState("");
   const [viewerLoading, setViewerLoading] = useState(false);
+  const [initialLoading, setInitialLoading] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
@@ -112,6 +114,10 @@ export function WorkbenchReviewPage() {
       } catch (error: any) {
         if (!cancelled) {
           setMessage(`日末复盘获取失败：${error?.message || "unknown error"}`);
+        }
+      } finally {
+        if (!cancelled) {
+          setInitialLoading(false);
         }
       }
     }
@@ -244,6 +250,7 @@ export function WorkbenchReviewPage() {
 
   return (
     <section className="section active">
+      <PageLoadingOverlay visible={initialLoading} text="正在加载复盘报告..." />
       <div className="report-grid">
         {cards.map((card, index) => (
           <article key={card.title} className="report-card">

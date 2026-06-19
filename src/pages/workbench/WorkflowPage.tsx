@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { PageLoadingOverlay } from "../../components/PageLoadingOverlay";
 import { hasActionPermission } from "../../lib/permission";
 import { fetchWorkflowOverview, rerunWorkflowTasks } from "../../lib/workbenchApi";
 import { StrategyOptimizationWorkbench } from "./StrategyOptimizationWorkbench";
@@ -315,10 +316,14 @@ export function WorkbenchWorkflowPage() {
   const [notice, setNotice] = useState("");
   const [reloadTick, setReloadTick] = useState(0);
   const [taskPage, setTaskPage] = useState(1);
+  const firstOverviewLoadedRef = useRef(false);
   const taskPageSize = 80;
 
   const loadOverview = useCallback(async () => {
-    setLoading(true);
+    const showInitialLoading = !firstOverviewLoadedRef.current;
+    if (showInitialLoading) {
+      setLoading(true);
+    }
     setError("");
     try {
       const data = normalizeOverview(
@@ -345,7 +350,10 @@ export function WorkbenchWorkflowPage() {
       setOverview(emptyOverview);
       setError(String(err?.message ?? err ?? "加载失败"));
     } finally {
-      setLoading(false);
+      if (showInitialLoading) {
+        firstOverviewLoadedRef.current = true;
+        setLoading(false);
+      }
     }
   }, [dateFrom, dateTo, inventoryIssueCode, inventoryMode, inventoryScene, inventorySymbol, mode, requestedBatchId, taskPage]);
 
@@ -547,6 +555,7 @@ export function WorkbenchWorkflowPage() {
 
   return (
     <section className="workflow-page">
+      <PageLoadingOverlay visible={loading} text="正在加载策略优化工作流..." />
       <div className="workflow-workbench-card">
         <div className="workflow-workbench-top">
           <div>

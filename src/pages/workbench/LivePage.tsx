@@ -1,4 +1,5 @@
 ﻿import { useEffect, useMemo, useState } from "react";
+import { PageLoadingOverlay } from "../../components/PageLoadingOverlay";
 import { WorkbenchModal } from "../../components/WorkbenchModal";
 import { hasActionPermission } from "../../lib/permission";
 import { useResizableColumns } from "../../lib/useResizableColumns";
@@ -805,6 +806,8 @@ export function WorkbenchLivePage() {
   const [balanceFilters, setBalanceFilters] = useState<BalanceFilterState>(defaultBalanceFilters());
   const [balanceQueryFilters, setBalanceQueryFilters] = useState<BalanceFilterState>(defaultBalanceFilters());
   const [message, setMessage] = useState("");
+  const [initialSelectionsLoaded, setInitialSelectionsLoaded] = useState(false);
+  const [initialStrategiesLoaded, setInitialStrategiesLoaded] = useState(false);
   const [strategyReloadTick, setStrategyReloadTick] = useState(0);
   const [strategyViewMode, setStrategyViewMode] = useState<StrategyViewMode>("list");
   const [gapFillBusyKey, setGapFillBusyKey] = useState("");
@@ -978,6 +981,10 @@ export function WorkbenchLivePage() {
         if (!cancelled) {
           setMessage(`当前实盘选择获取失败：${error?.message || "unknown error"}`);
         }
+      } finally {
+        if (!cancelled) {
+          setInitialSelectionsLoaded(true);
+        }
       }
     };
     loadSelections();
@@ -1041,6 +1048,10 @@ export function WorkbenchLivePage() {
       } catch (error: any) {
         if (!cancelled) {
           setMessage(`当前运行实盘策略获取失败：${error?.message || "unknown error"}`);
+        }
+      } finally {
+        if (!cancelled) {
+          setInitialStrategiesLoaded(true);
         }
       }
     };
@@ -1819,6 +1830,10 @@ export function WorkbenchLivePage() {
 
   return (
     <section className="section active">
+      <PageLoadingOverlay
+        visible={!initialSelectionsLoaded || !initialStrategiesLoaded}
+        text="正在加载实盘运行数据..."
+      />
       {message ? <div className="alert error">{message}</div> : null}
 
       <div className="card">

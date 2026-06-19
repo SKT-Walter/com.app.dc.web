@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { PageLoadingOverlay } from "../../components/PageLoadingOverlay";
 import { WorkbenchModal } from "../../components/WorkbenchModal";
 import { hasActionPermission } from "../../lib/permission";
 import { useResizableColumns } from "../../lib/useResizableColumns";
@@ -432,6 +433,8 @@ export function WorkbenchGeneratePage() {
   const [qualityBusyId, setQualityBusyId] = useState("");
   const [qualityBusyAction, setQualityBusyAction] = useState<"" | "analyze" | "submit">("");
   const [batchAnalyzeQueue, setBatchAnalyzeQueue] = useState<string[]>([]);
+  const [initialMetaLoaded, setInitialMetaLoaded] = useState(false);
+  const [initialRowsLoaded, setInitialRowsLoaded] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -445,7 +448,11 @@ export function WorkbenchGeneratePage() {
       if (cancelled) return;
       setSymbols(items);
       setSymbol((current) => current || items[0] || "");
-    })().catch(() => undefined);
+    })()
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) setInitialMetaLoaded(true);
+      });
     return () => {
       cancelled = true;
     };
@@ -481,6 +488,9 @@ export function WorkbenchGeneratePage() {
           if (!cancelled) {
             openNotice("提示", `生成任务列表获取失败：${error?.message || "unknown error"}`);
           }
+        })
+        .finally(() => {
+          if (!cancelled) setInitialRowsLoaded(true);
         });
     };
     loadRows();
@@ -956,6 +966,7 @@ export function WorkbenchGeneratePage() {
 
   return (
     <section className="section active">
+      <PageLoadingOverlay visible={!initialMetaLoaded || !initialRowsLoaded} text="正在加载策略生成数据..." />
       <div className="grid">
         {metrics.map((metric) => (
           <div key={metric.label} className="metric">

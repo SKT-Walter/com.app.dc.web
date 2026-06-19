@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { PageLoadingOverlay } from "../../components/PageLoadingOverlay";
 import type { ServiceTopologyGraphHandle } from "../../components/ServiceTopologyGraph";
 import { WorkbenchModal } from "../../components/WorkbenchModal";
 import { useResizableColumns } from "../../lib/useResizableColumns";
@@ -395,6 +396,8 @@ export function WorkbenchSystemPage() {
   const [networkPositions, setNetworkPositions] = useState<Record<string, NetworkNodePosition>>({});
   const [draggingNode, setDraggingNode] = useState<{ serviceName: string; offsetX: number; offsetY: number } | null>(null);
   const [networkTooltip, setNetworkTooltip] = useState<NetworkTooltipState | null>(null);
+  const [initialOverviewLoaded, setInitialOverviewLoaded] = useState(false);
+  const [initialErrorsLoaded, setInitialErrorsLoaded] = useState(false);
   const topologySvgRef = useRef<SVGSVGElement | null>(null);
   const topologyGraphRef = useRef<ServiceTopologyGraphHandle | null>(null);
 
@@ -432,6 +435,9 @@ export function WorkbenchSystemPage() {
           if (!cancelled) {
             setMessage(`系统总览获取失败：${error?.message || "unknown error"}`);
           }
+        })
+        .finally(() => {
+          if (!cancelled) setInitialOverviewLoaded(true);
         });
     };
     loadOverview();
@@ -458,6 +464,9 @@ export function WorkbenchSystemPage() {
           if (!cancelled) {
             setMessage(`错误日志获取失败：${error?.message || "unknown error"}`);
           }
+        })
+        .finally(() => {
+          if (!cancelled) setInitialErrorsLoaded(true);
         });
     };
     loadErrors();
@@ -867,6 +876,10 @@ export function WorkbenchSystemPage() {
 
   return (
     <section className="section active">
+      <PageLoadingOverlay
+        visible={!initialOverviewLoaded || !initialErrorsLoaded}
+        text="正在加载系统状态数据..."
+      />
       <div className="grid system-metrics-grid">
         {metricCards.map((metric) => (
           <div key={metric.label} className="metric">

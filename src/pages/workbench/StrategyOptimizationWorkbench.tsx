@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { PageLoadingOverlay } from "../../components/PageLoadingOverlay";
 import { hasActionPermission } from "../../lib/permission";
 import {
   fetchStrategyOptimizationDetail,
@@ -351,8 +352,10 @@ export function StrategyOptimizationWorkbench() {
   const [summaryDays] = useState(90);
   const [selectedKey, setSelectedKey] = useState("");
 
-  const loadOverview = useCallback(async () => {
-    setLoading(true);
+  const loadOverview = useCallback(async (showInitialLoading = false) => {
+    if (showInitialLoading) {
+      setLoading(true);
+    }
     setError("");
     try {
       const data = normalizeOverview(
@@ -397,7 +400,7 @@ export function StrategyOptimizationWorkbench() {
   }, [summaryDays]);
 
   useEffect(() => {
-    void loadOverview();
+    void loadOverview(true);
   }, [loadOverview]);
 
   const filteredItems = useMemo(() => {
@@ -498,6 +501,7 @@ export function StrategyOptimizationWorkbench() {
 
   return (
     <div className="workflow-band-card opt-workbench-card">
+      <PageLoadingOverlay visible={loading} text="正在加载策略优化数据..." />
       <div className="workflow-band-head">
         <div>
           <h2>策略优化工作台</h2>

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { PageLoadingOverlay } from "../../components/PageLoadingOverlay";
 import { WorkbenchModal } from "../../components/WorkbenchModal";
 import { hasActionPermission } from "../../lib/permission";
 import { useResizableColumns } from "../../lib/useResizableColumns";
@@ -525,6 +526,8 @@ export function WorkbenchBacktestPage() {
   const [reportLoading, setReportLoading] = useState(false);
   const [noticeTitle, setNoticeTitle] = useState("");
   const [noticeContent, setNoticeContent] = useState("");
+  const initialDataLoadedRef = useRef(false);
+  const [initialDataLoading, setInitialDataLoading] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
@@ -550,6 +553,15 @@ export function WorkbenchBacktestPage() {
     let cancelled = false;
 
     const loadData = () => {
+      let firstLoadPending = initialDataLoadedRef.current ? 0 : 2;
+      const markFirstLoadSettled = () => {
+        if (initialDataLoadedRef.current || firstLoadPending <= 0) return;
+        firstLoadPending -= 1;
+        if (firstLoadPending <= 0 && !cancelled) {
+          initialDataLoadedRef.current = true;
+          setInitialDataLoading(false);
+        }
+      };
       fetchBacktestList({
         dateFrom: taskQuery.start,
         dateTo: taskQuery.end,
@@ -576,7 +588,8 @@ export function WorkbenchBacktestPage() {
         })
         .catch((error: any) => {
           if (!cancelled) openNotice("提示", `回测任务列表获取失败：${error?.message || "unknown error"}`);
-        });
+        })
+        .finally(markFirstLoadSettled);
 
       fetchPublishRecordList({
         dateFrom: publishQuery.start,
@@ -597,7 +610,8 @@ export function WorkbenchBacktestPage() {
         })
         .catch((error: any) => {
           if (!cancelled) openNotice("提示", `发布记录获取失败：${error?.message || "unknown error"}`);
-        });
+        })
+        .finally(markFirstLoadSettled);
     };
 
     loadData();
@@ -922,6 +936,7 @@ export function WorkbenchBacktestPage() {
 
   return (
     <section className="section active">
+      <PageLoadingOverlay visible={initialDataLoading} text="正在加载回测数据..." />
       <div className="grid">
         {metrics.map((metric) => (
           <div key={metric.label} className="metric">
