@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigation } from "react-router-dom";
 import { getAuthedSession, logout } from "../lib/auth";
 import { getAllowedWorkbenchNavItems } from "../lib/permission";
-import { subscribeGatewayActivity } from "../lib/gatewayClient";
 import { fetchSubscribedSymbols } from "../lib/workbenchApi";
 import { preloadWorkbenchCoreRoutes, preloadWorkbenchRouteByPath } from "../lib/workbenchRouteModules";
 
@@ -16,9 +15,6 @@ export function AppLayout() {
   );
   const session = useMemo(() => getAuthedSession(), []);
   const [symbols, setSymbols] = useState<string[]>([]);
-  const [gatewayPendingCount, setGatewayPendingCount] = useState(0);
-  const [oldestGatewayStartedAt, setOldestGatewayStartedAt] = useState<number | null>(null);
-  const [clockTick, setClockTick] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -33,25 +29,6 @@ export function AppLayout() {
       cancelled = true;
     };
   }, []);
-
-  useEffect(() => {
-    return subscribeGatewayActivity((snapshot) => {
-      setGatewayPendingCount(snapshot.pendingCount);
-      setOldestGatewayStartedAt(snapshot.oldestStartedAt);
-    });
-  }, []);
-
-  useEffect(() => {
-    if (gatewayPendingCount <= 0 && navigation.state === "idle") {
-      return;
-    }
-    const handle = window.setInterval(() => {
-      setClockTick((value) => value + 1);
-    }, 250);
-    return () => {
-      window.clearInterval(handle);
-    };
-  }, [gatewayPendingCount, navigation.state]);
 
   useEffect(() => {
     let cancelled = false;
@@ -99,26 +76,16 @@ export function AppLayout() {
     && !location.pathname.startsWith("/system")
     && !location.pathname.startsWith("/settings");
   const routeLoading = navigation.state !== "idle";
-  const pendingAgeMs = oldestGatewayStartedAt ? Math.max(0, Date.now() - oldestGatewayStartedAt) : 0;
-  const showGatewayBanner = gatewayPendingCount > 0 && pendingAgeMs >= 180;
-  const showSlowHint = pendingAgeMs >= 3500;
-  void clockTick;
 
   return (
     <div className="app-shell">
-      {routeLoading || showGatewayBanner ? (
-        <div className={`app-status-banner${showSlowHint ? " slow" : ""}`}>
+      {routeLoading ? (
+        <div className="app-status-banner">
           <div className="app-status-banner-inner">
             <div className="route-loading-spinner app-status-spinner" />
             <div className="app-status-copy">
-              <strong>{routeLoading ? "页面切换中..." : "正在加载数据..."}</strong>
-              <span>
-                {routeLoading
-                  ? "正在准备页面内容，请稍候。"
-                  : (showSlowHint
-                    ? "本次查询比平时慢一些，通常是查询范围较大或服务正在忙。"
-                    : "已发起后端查询，数据返回后会自动显示。")}
-              </span>
+              <strong>页面切换中...</strong>
+              <span>正在准备页面内容，请稍候。</span>
             </div>
           </div>
         </div>
