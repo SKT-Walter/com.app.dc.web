@@ -2,6 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { PageLoadingOverlay } from "../../components/PageLoadingOverlay";
 import { hasActionPermission } from "../../lib/permission";
 import {
+  fetchQuantDailyReview,
+  fetchQuantDailyReviewList,
+  fetchWorkflowOverview,
   fetchStrategyOptimizationDetail,
   fetchStrategyOptimizationOverview,
   refreshStrategyOptimization,
@@ -121,6 +124,69 @@ type MemorySection = {
   text: string;
 };
 
+type LoopTone = "blue" | "green" | "orange" | "red" | "purple";
+
+type LoopMetric = {
+  label: string;
+  value: string;
+};
+
+type LoopStage = {
+  id: string;
+  title: string;
+  shortTitle: string;
+  tone: LoopTone;
+  stateLabel: string;
+  value: string;
+  summary: string;
+  detail: string;
+  metrics: LoopMetric[];
+};
+
+type EvolutionLoopSnapshot = {
+  problemTotal: number;
+  taskTotal: number;
+  runningCount: number;
+  successCount: number;
+  latestUpdateTime: string;
+  focus: string;
+};
+
+type ReviewAiAdvice = {
+  summary: string;
+  systemStability: string;
+  pnlAssessment: string;
+  signalLogicAssessment: string;
+  shouldEvolve: boolean;
+  evolvePriority: string;
+  evolveReason: string;
+  keyProblems: string[];
+  operationSuggestions: string[];
+  codeSuggestions: string[];
+  status: string;
+};
+
+type ReviewAiInsight = {
+  quantId: string;
+  tradeDate: string;
+  generatedAt: string;
+  strategySummary: string;
+  realizedPnl: string;
+  fee: string;
+  floatingPnl: string;
+  tradeCount: string;
+  advice: ReviewAiAdvice;
+};
+
+type ReviewAiSnapshot = {
+  items: ReviewAiInsight[];
+  latest: ReviewAiInsight | null;
+  total: number;
+  evolveCount: number;
+  riskCount: number;
+  latestSummary: string;
+};
+
 const SCENE_OPTIONS = [
   { value: "", label: "全部场景" },
   { value: "trend", label: "趋势" },
@@ -170,6 +236,24 @@ const emptyDetail: OptimizationDetail = {
   selectionMemorySummary: "",
   qualitySnapshot: {},
   recentEvents: [],
+};
+
+const emptyEvolutionLoopSnapshot: EvolutionLoopSnapshot = {
+  problemTotal: 0,
+  taskTotal: 0,
+  runningCount: 0,
+  successCount: 0,
+  latestUpdateTime: "",
+  focus: "",
+};
+
+const emptyReviewAiSnapshot: ReviewAiSnapshot = {
+  items: [],
+  latest: null,
+  total: 0,
+  evolveCount: 0,
+  riskCount: 0,
+  latestSummary: "",
 };
 
 function normalizeOverview(raw: any): OptimizationOverview {
@@ -289,6 +373,124 @@ function normalizeDetail(raw: any): OptimizationDetail {
   };
 }
 
+function normalizeEvolutionLoopSnapshot(raw: any): EvolutionLoopSnapshot {
+  const summary = raw?.summary ?? {};
+  const latestBatch = Array.isArray(raw?.batches) && raw.batches.length ? raw.batches[0] : null;
+  const problemDistribution = Array.isArray(raw?.problemDistribution) ? raw.problemDistribution : [];
+  const topProblem = problemDistribution[0];
+  return {
+    problemTotal: Number(summary?.problemTotal ?? raw?.problemTotal ?? 0) || 0,
+    taskTotal: Number(summary?.taskTotal ?? raw?.taskTotal ?? 0) || 0,
+    runningCount: Number(summary?.runningCount ?? raw?.runningCount ?? 0) || 0,
+    successCount: Number(summary?.successCount ?? raw?.successCount ?? 0) || 0,
+    latestUpdateTime: String(summary?.latestUpdateTime ?? latestBatch?.updatedAt ?? "").trim(),
+    focus: String(topProblem?.problemCode ?? latestBatch?.focusCode ?? "").trim(),
+  };
+}
+
+function normalizeStringList(value: any): string[] {
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => String(item ?? "").trim())
+      .filter(Boolean);
+  }
+  const text = String(value ?? "").trim();
+  return text ? [text] : [];
+}
+
+function normalizeReviewAiAdvice(raw: any): ReviewAiAdvice | null {
+  if (!raw || typeof raw !== "object") {
+    return null;
+  }
+  const summary = String(raw?.summary ?? "").trim();
+  const systemStability = String(raw?.systemStability ?? "").trim().toUpperCase();
+  const pnlAssessment = String(raw?.pnlAssessment ?? "").trim().toUpperCase();
+  const signalLogicAssessment = String(raw?.signalLogicAssessment ?? "").trim().toUpperCase();
+  const evolveReason = String(raw?.evolveReason ?? "").trim();
+  const keyProblems = normalizeStringList(raw?.keyProblems);
+  const operationSuggestions = normalizeStringList(raw?.operationSuggestions);
+  const codeSuggestions = normalizeStringList(raw?.codeSuggestions);
+  const status = String(raw?.status ?? "").trim().toUpperCase();
+  const shouldEvolve =
+    raw?.shouldEvolve === true ||
+    raw?.shouldEvolve === 1 ||
+    String(raw?.shouldEvolve ?? "")
+      .trim()
+      .toLowerCase() === "true";
+  if (
+    !summary &&
+    !systemStability &&
+    !pnlAssessment &&
+    !signalLogicAssessment &&
+    !evolveReason &&
+    !keyProblems.length &&
+    !operationSuggestions.length &&
+    !codeSuggestions.length
+  ) {
+    return null;
+  }
+  return {
+    summary,
+    systemStability,
+    pnlAssessment,
+    signalLogicAssessment,
+    shouldEvolve,
+    evolvePriority: String(raw?.evolvePriority ?? "").trim().toUpperCase(),
+    evolveReason,
+    keyProblems,
+    operationSuggestions,
+    codeSuggestions,
+    status,
+  };
+}
+
+function parseReviewAiInsight(row: any, raw: any): ReviewAiInsight | null {
+  const jsonText = String(raw?.jsonContent ?? "").trim();
+  if (!jsonText) {
+    return null;
+  }
+  try {
+    const report = JSON.parse(jsonText);
+    const advice = normalizeReviewAiAdvice(report?.aiReview);
+    if (!advice) {
+      return null;
+    }
+    return {
+      quantId: String(row?.quantId ?? "").trim(),
+      tradeDate: String(row?.tradeDate ?? "").trim(),
+      generatedAt: String(row?.generatedAt ?? "").trim(),
+      strategySummary: String(row?.strategySummary ?? "").trim(),
+      realizedPnl: String(row?.realizedPnl ?? "").trim(),
+      fee: String(row?.fee ?? "").trim(),
+      floatingPnl: String(row?.floatingPnl ?? "").trim(),
+      tradeCount: String(row?.tradeCount ?? "").trim(),
+      advice,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function normalizeReviewAiSnapshot(items: Array<ReviewAiInsight | null | undefined>): ReviewAiSnapshot {
+  const normalized = items.filter(Boolean) as ReviewAiInsight[];
+  const latest = normalized[0] ?? null;
+  const evolveCount = normalized.filter((item) => item.advice.shouldEvolve).length;
+  const riskCount = normalized.filter((item) => {
+    const stability = item.advice.systemStability;
+    const pnl = item.advice.pnlAssessment;
+    const signal = item.advice.signalLogicAssessment;
+    return stability === "RISK" || pnl === "POOR" || signal === "BAD";
+  }).length;
+  return {
+    items: normalized,
+    latest,
+    total: normalized.length,
+    evolveCount,
+    riskCount,
+    latestSummary: latest?.advice.summary || "",
+  };
+}
+
 function sceneLabel(scene: string) {
   return SCENE_OPTIONS.find((item) => item.value === scene)?.label ?? (scene || "-");
 }
@@ -308,6 +510,47 @@ function eventTone(eventType: string) {
   return "red";
 }
 
+function reviewStabilityLabel(value: string) {
+  if (value === "STABLE") return "稳定";
+  if (value === "RISK") return "高风险";
+  if (value === "WATCH") return "需观察";
+  return "-";
+}
+
+function reviewPnlLabel(value: string) {
+  if (value === "GOOD") return "健康";
+  if (value === "POOR") return "偏弱";
+  if (value === "MEDIUM") return "一般";
+  return "-";
+}
+
+function reviewSignalLabel(value: string) {
+  if (value === "GOOD") return "正常";
+  if (value === "BAD") return "需修正";
+  if (value === "WATCH") return "需观察";
+  return "-";
+}
+
+function reviewAdviceTone(advice: ReviewAiAdvice | null | undefined): LoopTone {
+  if (!advice) {
+    return "blue";
+  }
+  if (
+    advice.systemStability === "RISK" ||
+    advice.pnlAssessment === "POOR" ||
+    advice.signalLogicAssessment === "BAD"
+  ) {
+    return "red";
+  }
+  if (advice.shouldEvolve || advice.systemStability === "WATCH" || advice.signalLogicAssessment === "WATCH") {
+    return "orange";
+  }
+  if (advice.systemStability === "STABLE" && advice.pnlAssessment === "GOOD" && advice.signalLogicAssessment === "GOOD") {
+    return "green";
+  }
+  return "blue";
+}
+
 function activeProgress(activeCount: number, requiredActiveCount: number) {
   if (!Number.isFinite(activeCount) || !Number.isFinite(requiredActiveCount) || requiredActiveCount <= 0) {
     return 0;
@@ -320,6 +563,43 @@ function formatRate(value: number) {
     return "0%";
   }
   return `${Math.round(value * 100)}%`;
+}
+
+function ratioTone(value: number, goodThreshold: number, warnThreshold: number): LoopTone {
+  if (!Number.isFinite(value)) {
+    return "orange";
+  }
+  if (value >= goodThreshold) {
+    return "green";
+  }
+  if (value >= warnThreshold) {
+    return "orange";
+  }
+  return "red";
+}
+
+function toneClassName(tone: LoopTone) {
+  return `workflow-tone-${tone}`;
+}
+
+function buildLoopGradient(stages: LoopStage[]) {
+  if (!stages.length) {
+    return "conic-gradient(#dbe4f0 0deg 360deg)";
+  }
+  const colorMap: Record<LoopTone, string> = {
+    blue: "#bfdbfe",
+    green: "#86efac",
+    orange: "#fdba74",
+    red: "#fca5a5",
+    purple: "#c4b5fd",
+  };
+  const step = 360 / stages.length;
+  const parts = stages.map((stage, index) => {
+    const start = Math.round(index * step);
+    const end = Math.round((index + 1) * step);
+    return `${colorMap[stage.tone]} ${start}deg ${end}deg`;
+  });
+  return `conic-gradient(${parts.join(", ")})`;
 }
 
 function sourceLabel(value: string) {
@@ -335,11 +615,152 @@ function fallbackLatestIssue(item: OptimizationItem | null, detail: Optimization
   return detail.qualitySnapshot.latestReasonCode || item?.latestQualityReasonCode || "-";
 }
 
+function buildLoopStages(
+  overview: OptimizationOverview,
+  evolution: EvolutionLoopSnapshot,
+  reviewSnapshot: ReviewAiSnapshot,
+): LoopStage[] {
+  const memoryReady =
+    overview.generationMemoryReadyCount + overview.sceneMemoryReadyCount + overview.selectionMemoryReadyCount;
+  const memoryTarget = Math.max(overview.trackedSymbolCount * 3, 1);
+  const memoryRatio = memoryReady / memoryTarget;
+  const coverageTotal = Math.max(overview.satisfiedSceneCount + overview.shortageSceneCount, 1);
+  const coverageRatio = overview.satisfiedSceneCount / coverageTotal;
+  const generationRatio = overview.gapFillConversion.generationSuccessRate || 0;
+  const backtestRatio = overview.gapFillConversion.backtestSuccessRate || 0;
+  const publishRatio = overview.gapFillConversion.publishRate || 0;
+
+  let evolutionTone: LoopTone = "green";
+  let evolutionLabel = "进化稳定";
+  if (evolution.problemTotal > 0 && evolution.taskTotal <= 0) {
+    evolutionTone = "red";
+    evolutionLabel = "有问题待处理";
+  } else if (evolution.runningCount > 0) {
+    evolutionTone = "blue";
+    evolutionLabel = "正在进化";
+  } else if (evolution.taskTotal > 0 || evolution.problemTotal > 0) {
+    evolutionTone = "orange";
+    evolutionLabel = "有待观察";
+  }
+
+  const latestAdvice = reviewSnapshot.latest?.advice ?? null;
+  const reviewTone = reviewAdviceTone(latestAdvice);
+  if (reviewTone === "red") {
+    evolutionTone = "red";
+    evolutionLabel = "复盘提示高风险";
+  } else if (reviewTone === "orange" && evolutionTone !== "red") {
+    evolutionTone = "orange";
+    evolutionLabel = "复盘建议继续优化";
+  }
+
+  return [
+    {
+      id: "memory",
+      title: "经验沉淀",
+      shortTitle: "沉淀",
+      tone: ratioTone(memoryRatio, 0.85, 0.55),
+      stateLabel: memoryReady >= memoryTarget ? "记忆已备齐" : "还在补记忆",
+      value: `${memoryReady}/${memoryTarget}`,
+      summary: "把最近的生成、场景、选择经验沉淀下来，后面的生成和优化才有学习材料。",
+      detail: `当前已准备 ${memoryReady} 份优化记忆，目标 ${memoryTarget} 份，覆盖订阅品种最近 ${overview.summaryDays} 天的经验样本。`,
+      metrics: [
+        { label: "生成记忆", value: String(overview.generationMemoryReadyCount) },
+        { label: "场景记忆", value: String(overview.sceneMemoryReadyCount) },
+        { label: "选择记忆", value: String(overview.selectionMemoryReadyCount) },
+        { label: "质量快照", value: String(overview.qualitySnapshotReadyCount) },
+      ],
+    },
+    {
+      id: "coverage",
+      title: "库存覆盖",
+      shortTitle: "覆盖",
+      tone: ratioTone(coverageRatio, 0.8, 0.55),
+      stateLabel: overview.shortageSceneCount > 0 ? "还有缺口" : "覆盖完整",
+      value: `${overview.satisfiedSceneCount}/${coverageTotal}`,
+      summary: "先看订阅品种和场景组合里，哪些已经有足够策略，哪些还在缺库。",
+      detail: `当前已满足 ${overview.satisfiedSceneCount} 个场景组合，仍有 ${overview.shortageSceneCount} 个缺口等待补齐。`,
+      metrics: [
+        { label: "订阅品种", value: String(overview.trackedSymbolCount) },
+        { label: "目标活跃数", value: String(overview.requiredActiveCount) },
+        { label: "已满足场景", value: String(overview.satisfiedSceneCount) },
+        { label: "缺口场景", value: String(overview.shortageSceneCount) },
+      ],
+    },
+    {
+      id: "generation",
+      title: "策略生成",
+      shortTitle: "生成",
+      tone: ratioTone(generationRatio, 0.72, 0.45),
+      stateLabel: overview.gapFillConversion.submittedCount > 0 ? "生成已运行" : "等待生成",
+      value: formatRate(generationRatio),
+      summary: "补库时先看生成成功率，生成失败多说明提示词、模板或代码结构还不稳。",
+      detail: `当前提交 ${overview.gapFillConversion.submittedCount} 个补库任务，生成成功 ${overview.gapFillConversion.generationSuccessCount} 个，失败 ${overview.gapFillConversion.generationFailedCount} 个。`,
+      metrics: [
+        { label: "提交数", value: String(overview.gapFillConversion.submittedCount) },
+        { label: "生成成功", value: String(overview.gapFillConversion.generationSuccessCount) },
+        { label: "生成失败", value: String(overview.gapFillConversion.generationFailedCount) },
+        { label: "成功率", value: formatRate(generationRatio) },
+      ],
+    },
+    {
+      id: "backtest",
+      title: "回测筛选",
+      shortTitle: "回测",
+      tone: ratioTone(backtestRatio, 0.45, 0.2),
+      stateLabel: overview.gapFillConversion.backtestCreatedCount > 0 ? "正在筛选质量" : "等待回测",
+      value: formatRate(backtestRatio),
+      summary: "生成出来不代表能上线，回测筛选负责把结构差、质量差的策略挡在外面。",
+      detail: `当前创建 ${overview.gapFillConversion.backtestCreatedCount} 个回测任务，回测通过 ${overview.gapFillConversion.backtestSuccessCount} 个，失败 ${overview.gapFillConversion.backtestFailedCount} 个。`,
+      metrics: [
+        { label: "回测任务", value: String(overview.gapFillConversion.backtestCreatedCount) },
+        { label: "回测通过", value: String(overview.gapFillConversion.backtestSuccessCount) },
+        { label: "回测失败", value: String(overview.gapFillConversion.backtestFailedCount) },
+        { label: "通过率", value: formatRate(backtestRatio) },
+      ],
+    },
+    {
+      id: "publish",
+      title: "自动发布",
+      shortTitle: "发布",
+      tone: ratioTone(publishRatio, 0.25, 0.08),
+      stateLabel: overview.gapFillConversion.livePublishedCount > 0 ? "已有上线结果" : "尚未上线",
+      value: formatRate(publishRatio),
+      summary: "补库真正有价值的结果，是回测通过后自动发布到实盘，变成可选武器。",
+      detail: `当前已发布 ${overview.gapFillConversion.livePublishedCount} 个补库策略，其中 ${overview.gapFillConversion.activePublishedCount} 个仍处于活跃状态。`,
+      metrics: [
+        { label: "发布数", value: String(overview.gapFillConversion.livePublishedCount) },
+        { label: "活跃发布", value: String(overview.gapFillConversion.activePublishedCount) },
+        { label: "最后更新时间", value: overview.gapFillConversion.latestUpdateTime || "-" },
+        { label: "发布率", value: formatRate(publishRatio) },
+      ],
+    },
+    {
+      id: "evolution",
+      title: "实盘进化",
+      shortTitle: "进化",
+      tone: evolutionTone,
+      stateLabel: evolutionLabel,
+      value: evolution.problemTotal > 0 ? `${evolution.problemTotal} 个问题` : "闭环稳定",
+      summary: "发布上线后还要继续观察实盘表现，把问题策略重新拉回优化链路，形成真正闭环。",
+      detail: `当前识别 ${evolution.problemTotal} 个待优化问题，累计进化任务 ${evolution.taskTotal} 个，成功 ${evolution.successCount} 个，最近一次更新 ${evolution.latestUpdateTime || "-"}。`,
+      metrics: [
+        { label: "问题数", value: String(evolution.problemTotal) },
+        { label: "任务数", value: String(evolution.taskTotal) },
+        { label: "运行中", value: String(evolution.runningCount) },
+        { label: "关注点", value: evolution.focus || "-" },
+      ],
+    },
+  ];
+}
+
 export function StrategyOptimizationWorkbench() {
   const canRefresh = hasActionPermission("workflow.batchRerun") || hasActionPermission("workflow.rerun");
   const [overview, setOverview] = useState<OptimizationOverview>(emptyOverview);
+  const [evolutionSnapshot, setEvolutionSnapshot] = useState<EvolutionLoopSnapshot>(emptyEvolutionLoopSnapshot);
+  const [reviewAiSnapshot, setReviewAiSnapshot] = useState<ReviewAiSnapshot>(emptyReviewAiSnapshot);
   const [detail, setDetail] = useState<OptimizationDetail>(emptyDetail);
   const [loading, setLoading] = useState(true);
+  const [reviewAiLoading, setReviewAiLoading] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [backfilling, setBackfilling] = useState(false);
@@ -351,6 +772,7 @@ export function StrategyOptimizationWorkbench() {
   const [requiredActiveCount, setRequiredActiveCount] = useState(2);
   const [summaryDays] = useState(90);
   const [selectedKey, setSelectedKey] = useState("");
+  const [selectedLoopStageId, setSelectedLoopStageId] = useState("memory");
 
   const loadOverview = useCallback(async (showInitialLoading = false) => {
     if (showInitialLoading) {
@@ -358,21 +780,68 @@ export function StrategyOptimizationWorkbench() {
     }
     setError("");
     try {
-      const data = normalizeOverview(
-        await fetchStrategyOptimizationOverview({
+      const today = new Date();
+      const dateTo = today.toISOString().slice(0, 10);
+      const dateFrom = new Date(today.getTime() - 29 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const [optimizationRaw, evolutionRaw] = await Promise.all([
+        fetchStrategyOptimizationOverview({
           text: "15m",
           requiredActiveCount,
           summaryDays,
         }),
-      );
+        fetchWorkflowOverview({
+          mode: "evolution",
+          inventoryMode: "batch",
+          batchId: "",
+          batchLimit: 8,
+          taskLimit: 80,
+          taskPage: 1,
+          taskPageSize: 80,
+          dateFrom,
+          dateTo,
+        }).catch(() => null),
+      ]);
+      const data = normalizeOverview(optimizationRaw);
       setOverview(data);
+      setEvolutionSnapshot(evolutionRaw ? normalizeEvolutionLoopSnapshot(evolutionRaw) : emptyEvolutionLoopSnapshot);
     } catch (err: any) {
       setOverview(emptyOverview);
+      setEvolutionSnapshot(emptyEvolutionLoopSnapshot);
       setError(String(err?.message ?? err ?? "加载策略优化总览失败"));
     } finally {
       setLoading(false);
     }
   }, [requiredActiveCount, summaryDays]);
+
+  const loadReviewAiSnapshot = useCallback(async () => {
+    setReviewAiLoading(true);
+    try {
+      const listRaw = await fetchQuantDailyReviewList({ days: 7, limit: 6 });
+      const rows = Array.isArray(listRaw?.items) ? listRaw.items.slice(0, 3) : [];
+      if (!rows.length) {
+        setReviewAiSnapshot(emptyReviewAiSnapshot);
+        return;
+      }
+      const details = await Promise.all(
+        rows.map(async (row: any) => {
+          try {
+            const reviewRaw = await fetchQuantDailyReview({
+              quantId: String(row?.quantId ?? "").trim(),
+              tradeDate: String(row?.tradeDate ?? "").trim(),
+            });
+            return parseReviewAiInsight(row, reviewRaw);
+          } catch {
+            return null;
+          }
+        }),
+      );
+      setReviewAiSnapshot(normalizeReviewAiSnapshot(details));
+    } catch {
+      setReviewAiSnapshot(emptyReviewAiSnapshot);
+    } finally {
+      setReviewAiLoading(false);
+    }
+  }, []);
 
   const loadDetail = useCallback(async (symbol: string, scene: string) => {
     if (!symbol || !scene) {
@@ -401,7 +870,8 @@ export function StrategyOptimizationWorkbench() {
 
   useEffect(() => {
     void loadOverview(true);
-  }, [loadOverview]);
+    void loadReviewAiSnapshot();
+  }, [loadOverview, loadReviewAiSnapshot]);
 
   const filteredItems = useMemo(() => {
     const wantedSymbol = symbolFilter.trim().toUpperCase();
@@ -439,6 +909,35 @@ export function StrategyOptimizationWorkbench() {
 
   const compactRecentEvents = useMemo(() => detail.recentEvents.slice(0, 8), [detail.recentEvents]);
 
+  const loopStages = useMemo(
+    () => buildLoopStages(overview, evolutionSnapshot, reviewAiSnapshot),
+    [overview, evolutionSnapshot, reviewAiSnapshot],
+  );
+  const loopGradient = useMemo(() => buildLoopGradient(loopStages), [loopStages]);
+  const selectedLoopStage = useMemo(
+    () => loopStages.find((item) => item.id === selectedLoopStageId) ?? loopStages[0] ?? null,
+    [loopStages, selectedLoopStageId],
+  );
+  const loopCenterLabel = useMemo(() => {
+    if (overview.shortageSceneCount > 0) {
+      return `缺口 ${overview.shortageSceneCount}`;
+    }
+    if (evolutionSnapshot.problemTotal > 0) {
+      return `进化 ${evolutionSnapshot.problemTotal}`;
+    }
+    return "闭环稳定";
+  }, [evolutionSnapshot.problemTotal, overview.shortageSceneCount]);
+
+  useEffect(() => {
+    if (!loopStages.length) {
+      setSelectedLoopStageId("memory");
+      return;
+    }
+    if (!loopStages.some((item) => item.id === selectedLoopStageId)) {
+      setSelectedLoopStageId(loopStages[0].id);
+    }
+  }, [loopStages, selectedLoopStageId]);
+
   useEffect(() => {
     if (!selectedItem) {
       setDetail(emptyDetail);
@@ -463,6 +962,7 @@ export function StrategyOptimizationWorkbench() {
         }`,
       );
       await loadOverview();
+      await loadReviewAiSnapshot();
       if (selectedItem) {
         await loadDetail(selectedItem.symbol, selectedItem.scene);
       }
@@ -489,6 +989,7 @@ export function StrategyOptimizationWorkbench() {
         }`,
       );
       await loadOverview();
+      await loadReviewAiSnapshot();
       if (selectedItem) {
         await loadDetail(selectedItem.symbol, selectedItem.scene);
       }
@@ -587,6 +1088,217 @@ export function StrategyOptimizationWorkbench() {
 
       {error ? <p className="danger-text">{error}</p> : null}
       {notice ? <p className="success-text">{notice}</p> : null}
+
+      <section className="opt-loop-shell">
+        <div className="opt-loop-visual-card">
+          <div className="workflow-section-head">
+            <div>
+              <h3>闭环状态</h3>
+              <p>从经验沉淀到实盘进化，先看整条链有没有卡在某一段。</p>
+            </div>
+            <span className={`tag ${selectedLoopStage ? toneClassName(selectedLoopStage.tone) : "blue"}`}>
+              {selectedLoopStage?.stateLabel || "闭环观察"}
+            </span>
+          </div>
+
+          <div className="opt-loop-ring" style={{ ["--loop-gradient" as any]: loopGradient }}>
+            <div className="opt-loop-center">
+              <span>策略优化</span>
+              <strong>{loopCenterLabel}</strong>
+              <small>目标是让武器库越来越满，发布越来越稳</small>
+            </div>
+            {loopStages.map((stage, index) => (
+              <button
+                key={stage.id}
+                type="button"
+                className={`opt-loop-node${selectedLoopStage?.id === stage.id ? " active" : ""}`}
+                style={{ ["--loop-angle" as any]: `${-90 + index * (360 / Math.max(loopStages.length, 1))}deg` }}
+                onClick={() => setSelectedLoopStageId(stage.id)}
+              >
+                <span className={`opt-loop-node-dot ${toneClassName(stage.tone)}`} />
+                <strong>{stage.shortTitle}</strong>
+                <small>{stage.value}</small>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="opt-loop-detail-card">
+          <div className="workflow-detail-head">
+            <strong>{selectedLoopStage?.title || "闭环详情"}</strong>
+            {selectedLoopStage ? (
+              <span className={`workflow-status-pill ${toneClassName(selectedLoopStage.tone)}`}>
+                {selectedLoopStage.stateLabel}
+              </span>
+            ) : null}
+          </div>
+          <p className="opt-loop-detail-text">{selectedLoopStage?.summary || "当前没有可展示的闭环状态。"}</p>
+          <div className="opt-loop-metric-grid">
+            {(selectedLoopStage?.metrics || []).map((metric) => (
+              <div key={`${selectedLoopStage?.id}-${metric.label}`} className="opt-loop-metric">
+                <span>{metric.label}</span>
+                <strong>{metric.value}</strong>
+              </div>
+            ))}
+          </div>
+          <p className="opt-loop-detail-text subtle">{selectedLoopStage?.detail || ""}</p>
+          <div className="opt-loop-stage-strip">
+            {loopStages.map((stage) => (
+              <button
+                key={`${stage.id}-strip`}
+                type="button"
+                className={`opt-loop-stage-pill${selectedLoopStage?.id === stage.id ? " active" : ""}`}
+                onClick={() => setSelectedLoopStageId(stage.id)}
+              >
+                <span className={`opt-loop-node-dot ${toneClassName(stage.tone)}`} />
+                {stage.title}
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="opt-ai-shell">
+        <div className="opt-ai-card">
+          <div className="workflow-section-head">
+            <div>
+              <h3>最近 AI 复盘结论</h3>
+              <p>把日末复盘里最值得关心的判断放到这里，看系统是卡在稳定性、盈亏结构，还是信号逻辑。</p>
+            </div>
+            <span
+              className={`tag ${
+                reviewAiSnapshot.latest ? toneClassName(reviewAdviceTone(reviewAiSnapshot.latest.advice)) : "blue"
+              }`}
+            >
+              {reviewAiLoading
+                ? "加载中"
+                : reviewAiSnapshot.latest?.advice.shouldEvolve
+                  ? "建议继续优化"
+                  : reviewAiSnapshot.latest
+                    ? "复盘已更新"
+                    : "暂无数据"}
+            </span>
+          </div>
+
+          {reviewAiSnapshot.latest ? (
+            <div className="opt-ai-stack">
+              <div className="opt-ai-meta">
+                <span className="tag blue">{reviewAiSnapshot.latest.tradeDate || "-"}</span>
+                <span className="tag light">{reviewAiSnapshot.latest.quantId || "-"}</span>
+                <span className="tag purple">{reviewAiSnapshot.latest.strategySummary || "-"}</span>
+              </div>
+
+              <div className="opt-ai-metric-grid">
+                <div className="opt-ai-metric">
+                  <span>系统稳定性</span>
+                  <strong>{reviewStabilityLabel(reviewAiSnapshot.latest.advice.systemStability)}</strong>
+                </div>
+                <div className="opt-ai-metric">
+                  <span>盈亏质量</span>
+                  <strong>{reviewPnlLabel(reviewAiSnapshot.latest.advice.pnlAssessment)}</strong>
+                </div>
+                <div className="opt-ai-metric">
+                  <span>信号逻辑</span>
+                  <strong>{reviewSignalLabel(reviewAiSnapshot.latest.advice.signalLogicAssessment)}</strong>
+                </div>
+                <div className="opt-ai-metric">
+                  <span>建议进化</span>
+                  <strong>
+                    {reviewAiSnapshot.latest.advice.shouldEvolve
+                      ? `是 / ${reviewAiSnapshot.latest.advice.evolvePriority || "MEDIUM"}`
+                      : "否"}
+                  </strong>
+                </div>
+              </div>
+
+              <section className="opt-ai-block">
+                <h4>AI 结论</h4>
+                <p>{reviewAiSnapshot.latest.advice.summary || "最近复盘暂未给出结论。"}</p>
+                {reviewAiSnapshot.latest.advice.evolveReason ? (
+                  <p className="opt-ai-subtle">进化原因：{reviewAiSnapshot.latest.advice.evolveReason}</p>
+                ) : null}
+              </section>
+
+              <div className="opt-ai-grid">
+                <section className="opt-ai-block">
+                  <h4>关键问题</h4>
+                  {reviewAiSnapshot.latest.advice.keyProblems.length ? (
+                    <ul>
+                      {reviewAiSnapshot.latest.advice.keyProblems.map((item) => (
+                        <li key={item}>{item}</li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p>最近复盘没有额外关键问题。</p>
+                  )}
+                </section>
+
+                <section className="opt-ai-block">
+                  <h4>运行建议</h4>
+                  {reviewAiSnapshot.latest.advice.operationSuggestions.length ? (
+                    <ul>
+                      {reviewAiSnapshot.latest.advice.operationSuggestions.map((item) => (
+                        <li key={item}>{item}</li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p>最近复盘没有额外运行建议。</p>
+                  )}
+                </section>
+
+                <section className="opt-ai-block">
+                  <h4>代码建议</h4>
+                  {reviewAiSnapshot.latest.advice.codeSuggestions.length ? (
+                    <ul>
+                      {reviewAiSnapshot.latest.advice.codeSuggestions.map((item) => (
+                        <li key={item}>{item}</li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p>最近复盘没有额外代码建议。</p>
+                  )}
+                </section>
+              </div>
+            </div>
+          ) : (
+            <div className="workflow-board-empty">
+              {reviewAiLoading ? "正在加载最近 AI 复盘..." : "最近日末复盘里还没有可展示的 AI 建议。"}
+            </div>
+          )}
+        </div>
+
+        <div className="opt-ai-card">
+          <div className="workflow-section-head">
+            <div>
+              <h3>最近复盘样本</h3>
+              <p>这里不展开全部报告，只保留最近几次 AI 判断，方便快速看趋势有没有变好。</p>
+            </div>
+            <span className="tag blue">样本 {reviewAiSnapshot.total}</span>
+          </div>
+
+          <div className="opt-ai-review-list">
+            {reviewAiSnapshot.items.map((item) => (
+              <article key={`${item.quantId}-${item.tradeDate}`} className="opt-ai-review-row">
+                <div className="opt-ai-review-top">
+                  <strong>{item.tradeDate}</strong>
+                  <span className={`tag ${toneClassName(reviewAdviceTone(item.advice))}`}>
+                    {item.advice.shouldEvolve ? "继续优化" : "保持观察"}
+                  </span>
+                </div>
+                <div className="opt-ai-review-meta">
+                  <span>{item.quantId}</span>
+                  <span>{item.strategySummary || "-"}</span>
+                  <span>已实现 {item.realizedPnl || "-"}</span>
+                </div>
+                <p>{item.advice.summary || "暂无复盘摘要"}</p>
+              </article>
+            ))}
+            {!reviewAiLoading && !reviewAiSnapshot.items.length ? (
+              <div className="workflow-board-empty">最近没有带 AI 建议的复盘样本。</div>
+            ) : null}
+          </div>
+        </div>
+      </section>
 
       <div className="opt-main-grid">
         <div className="opt-list-panel">
