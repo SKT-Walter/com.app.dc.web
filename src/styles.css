@@ -827,6 +827,111 @@
   padding-top: 0;
 }
 
+.opt-status-grid {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.opt-status-card,
+.opt-matrix-card {
+  border: 1px solid #e6ebf2;
+  border-radius: 8px;
+  background: #fff;
+  padding: 16px;
+}
+
+.opt-status-card {
+  display: grid;
+  gap: 8px;
+}
+
+.opt-status-card p,
+.opt-status-card small {
+  margin: 0;
+  color: #667085;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.opt-status-card strong {
+  color: #101828;
+  font-size: 20px;
+  line-height: 1.2;
+}
+
+.opt-matrix-card {
+  margin-top: 16px;
+  display: grid;
+  gap: 14px;
+}
+
+.opt-matrix-grid {
+  display: grid;
+  gap: 10px;
+  overflow-x: auto;
+}
+
+.opt-matrix-row {
+  min-width: 720px;
+  display: grid;
+  grid-template-columns: 132px repeat(5, minmax(110px, 1fr));
+  gap: 10px;
+  align-items: stretch;
+}
+
+.opt-matrix-head span,
+.opt-matrix-row > strong {
+  display: flex;
+  align-items: center;
+  color: #10213d;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.opt-matrix-head span {
+  color: #667085;
+}
+
+.opt-matrix-cell {
+  border: 1px solid #dbe4f0;
+  border-radius: 8px;
+  background: #f8fafc;
+  padding: 12px 10px;
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  text-align: left;
+}
+
+.opt-matrix-cell.ready {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+}
+
+.opt-matrix-cell.shortage {
+  background: #fff7ed;
+  border-color: #fed7aa;
+}
+
+.opt-matrix-cell.active {
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.14);
+  border-color: #93c5fd;
+}
+
+.opt-matrix-cell strong {
+  color: #101828;
+  font-size: 14px;
+  line-height: 1.25;
+}
+
+.opt-matrix-cell small {
+  color: #667085;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
 .opt-loop-shell {
   margin-top: 16px;
   display: grid;
@@ -1335,6 +1440,10 @@
     grid-template-columns: 1fr;
   }
 
+  .opt-status-grid {
+    grid-template-columns: 1fr;
+  }
+
   .opt-loop-ring {
     min-height: 380px;
   }
@@ -1379,7 +1488,8 @@
   .opt-filter-grid,
   .opt-detail-summary,
   .opt-ai-metric-grid,
-  .opt-ai-grid {
+  .opt-ai-grid,
+  .opt-status-grid {
     grid-template-columns: 1fr;
   }
 

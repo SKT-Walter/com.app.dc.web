@@ -328,7 +328,6 @@ export function WorkbenchWorkflowPage() {
       const data = normalizeOverview(
         await fetchWorkflowOverview({
           mode,
-          inventoryMode: "batch",
           batchId: requestedBatchId,
           batchLimit: 12,
           taskLimit: 160,
@@ -434,7 +433,7 @@ export function WorkbenchWorkflowPage() {
     try {
       const data = await rerunWorkflowTasks({ taskIds: [selectedTask.id], onlyProblem: true, limit: 1 });
       const submitted = Number(data?.submittedCount ?? 0) || 0;
-      const actionLabel = mode === "evolution" ? "实盘进化任务" : "问题策略重跑";
+      const actionLabel = mode === "evolution" ? "实盘进化任务" : "策略优化重跑";
       setNotice(submitted > 0 ? `已发起 ${submitted} 条${actionLabel}` : "当前策略没有可发起的任务");
       setReloadTick((value) => value + 1);
     } catch (err: any) {
@@ -454,13 +453,12 @@ export function WorkbenchWorkflowPage() {
         batchId: overview.batchId,
         onlyProblem: true,
         limit: 10,
-        inventoryMode: "batch",
         dateFrom,
         dateTo,
         mode,
       });
       const submitted = Number(data?.submittedCount ?? 0) || 0;
-      const actionLabel = mode === "evolution" ? "实盘进化任务" : "问题策略重跑";
+      const actionLabel = mode === "evolution" ? "实盘进化任务" : "策略优化重跑";
       setNotice(submitted > 0 ? `当前批次已发起 ${submitted} 条${actionLabel}` : "当前批次没有可发起的任务");
       setReloadTick((value) => value + 1);
     } catch (err: any) {
@@ -518,7 +516,7 @@ export function WorkbenchWorkflowPage() {
               onClick={handleRerunSelected}
               disabled={!canRerunSingle || rerunLoading || !selectedTask?.primaryIssueCode}
             >
-              {mode === "evolution" ? "发起当前实盘进化" : "重跑当前问题策略"}
+              {mode === "evolution" ? "发起当前实盘进化" : "重跑当前策略"}
             </button>
             <button
               type="button"
@@ -526,7 +524,7 @@ export function WorkbenchWorkflowPage() {
               onClick={handleRerunBatch}
               disabled={!canRerunBatch || rerunLoading || !overview.batchId}
             >
-              {mode === "evolution" ? "批量发起当前批次实盘进化" : "批量重跑当前批次问题策略"}
+              {mode === "evolution" ? "批量发起当前批次实盘进化" : "批量重跑当前批次策略"}
             </button>
           </div>
         </div>

@@ -73,6 +73,7 @@ type OptimizationOverview = {
   summaryDays: number;
   requiredActiveCount: number;
   trackedSymbolCount: number;
+  trackedSymbols: string[];
   shortageSceneCount: number;
   satisfiedSceneCount: number;
   generationMemoryReadyCount: number;
@@ -80,6 +81,8 @@ type OptimizationOverview = {
   selectionMemoryReadyCount: number;
   qualitySnapshotReadyCount: number;
   gapFillConversion: GapFillConversion;
+  memoryRefreshStatus: AutomationStatus;
+  autoEvolutionStatus: AutomationStatus;
   items: OptimizationItem[];
 };
 
@@ -152,6 +155,13 @@ type EvolutionLoopSnapshot = {
   focus: string;
 };
 
+type AutomationStatus = {
+  state: string;
+  running: boolean;
+  updateTime: string;
+  data: Record<string, any> | null;
+};
+
 type ReviewAiAdvice = {
   summary: string;
   systemStability: string;
@@ -217,6 +227,7 @@ const emptyOverview: OptimizationOverview = {
   summaryDays: 30,
   requiredActiveCount: 2,
   trackedSymbolCount: 0,
+  trackedSymbols: [],
   shortageSceneCount: 0,
   satisfiedSceneCount: 0,
   generationMemoryReadyCount: 0,
@@ -224,6 +235,8 @@ const emptyOverview: OptimizationOverview = {
   selectionMemoryReadyCount: 0,
   qualitySnapshotReadyCount: 0,
   gapFillConversion: emptyGapFillConversion,
+  memoryRefreshStatus: { state: "", running: false, updateTime: "", data: null },
+  autoEvolutionStatus: { state: "", running: false, updateTime: "", data: null },
   items: [],
 };
 
@@ -264,6 +277,9 @@ function normalizeOverview(raw: any): OptimizationOverview {
     summaryDays: Number(raw?.summaryDays ?? 30) || 30,
     requiredActiveCount: Number(raw?.requiredActiveCount ?? 2) || 2,
     trackedSymbolCount: Number(raw?.trackedSymbolCount ?? 0) || 0,
+    trackedSymbols: Array.isArray(raw?.trackedSymbols)
+      ? raw.trackedSymbols.map((item: unknown) => String(item ?? "").trim().toUpperCase()).filter(Boolean)
+      : [],
     shortageSceneCount: Number(raw?.shortageSceneCount ?? 0) || 0,
     satisfiedSceneCount: Number(raw?.satisfiedSceneCount ?? 0) || 0,
     generationMemoryReadyCount: Number(raw?.generationMemoryReadyCount ?? 0) || 0,
@@ -271,6 +287,8 @@ function normalizeOverview(raw: any): OptimizationOverview {
     selectionMemoryReadyCount: Number(raw?.selectionMemoryReadyCount ?? 0) || 0,
     qualitySnapshotReadyCount: Number(raw?.qualitySnapshotReadyCount ?? 0) || 0,
     gapFillConversion: overviewGapFillConversion,
+    memoryRefreshStatus: normalizeAutomationStatus(raw?.memoryRefreshStatus),
+    autoEvolutionStatus: normalizeAutomationStatus(raw?.autoEvolutionStatus),
     items: items.map((item: any) => ({
       symbol: String(item?.symbol ?? "").trim().toUpperCase(),
       scene: String(item?.scene ?? "").trim().toLowerCase(),
@@ -370,6 +388,15 @@ function normalizeDetail(raw: any): OptimizationDetail {
       eventTime: String(item?.eventTime ?? "").trim(),
       scoreImpact: Number(item?.scoreImpact ?? 0) || 0,
     })),
+  };
+}
+
+function normalizeAutomationStatus(raw: any): AutomationStatus {
+  return {
+    state: String(raw?.state ?? "").trim(),
+    running: Boolean(raw?.running),
+    updateTime: String(raw?.updateTime ?? "").trim(),
+    data: raw?.data && typeof raw.data === "object" ? raw.data : null,
   };
 }
 
@@ -611,6 +638,38 @@ function sourceLabel(value: string) {
   return "未知";
 }
 
+function automationStateLabel(status: AutomationStatus) {
+  if (status.running) return "运行中";
+  const state = status.state.toLowerCase();
+  if (state === "success") return "最近成功";
+  if (state === "failed") return "最近失败";
+  if (state === "idle" || state === "stopped") return "待机";
+  return state ? status.state : "未启动";
+}
+
+function automationTone(status: AutomationStatus): LoopTone {
+  if (status.running) return "blue";
+  const state = status.state.toLowerCase();
+  if (state === "success") return "green";
+  if (state === "failed") return "red";
+  if (state === "idle" || state === "stopped") return "orange";
+  return "blue";
+}
+
+function formatAutomationUpdateTime(status: AutomationStatus) {
+  const value = String(status.updateTime || "").trim();
+  if (!value) {
+    return "-";
+  }
+  if (/^\d+$/.test(value)) {
+    const timestamp = Number(value);
+    if (Number.isFinite(timestamp) && timestamp > 0) {
+      return new Date(timestamp).toLocaleString("zh-CN", { hour12: false });
+    }
+  }
+  return value;
+}
+
 function fallbackLatestIssue(item: OptimizationItem | null, detail: OptimizationDetail) {
   return detail.qualitySnapshot.latestReasonCode || item?.latestQualityReasonCode || "-";
 }
@@ -791,7 +850,6 @@ export function StrategyOptimizationWorkbench() {
         }),
         fetchWorkflowOverview({
           mode: "evolution",
-          inventoryMode: "batch",
           batchId: "",
           batchLimit: 8,
           taskLimit: 80,
@@ -896,6 +954,59 @@ export function StrategyOptimizationWorkbench() {
   const selectedItem = useMemo(
     () => filteredItems.find((item) => `${item.symbol}|${item.scene}` === selectedKey) ?? filteredItems[0] ?? null,
     [filteredItems, selectedKey],
+  );
+
+  const matrixSymbols = useMemo(() => {
+    const symbols = new Set<string>();
+    filteredItems.forEach((item) => {
+      if (item.symbol) {
+        symbols.add(item.symbol);
+      }
+    });
+    return Array.from(symbols.values());
+  }, [filteredItems]);
+
+  const matrixScenes = useMemo(() => {
+    if (sceneFilter) {
+      return SCENE_OPTIONS.filter((item) => item.value === sceneFilter);
+    }
+    return SCENE_OPTIONS.filter((item) => item.value);
+  }, [sceneFilter]);
+
+  const matrixMap = useMemo(() => {
+    const map = new Map<string, OptimizationItem>();
+    filteredItems.forEach((item) => {
+      map.set(`${item.symbol}|${item.scene}`, item);
+    });
+    return map;
+  }, [filteredItems]);
+
+  const automationCards = useMemo(
+    () => [
+      {
+        id: "memory-refresh",
+        title: "记忆刷新",
+        tone: automationTone(overview.memoryRefreshStatus),
+        state: automationStateLabel(overview.memoryRefreshStatus),
+        updateTime: formatAutomationUpdateTime(overview.memoryRefreshStatus),
+        detail:
+          Number(overview.memoryRefreshStatus.data?.insertedEvents ?? 0) > 0
+            ? `最近新增 ${Number(overview.memoryRefreshStatus.data?.insertedEvents ?? 0)} 条经验事件`
+            : "负责把失败、临近通过、实盘结果整理成系统记忆",
+      },
+      {
+        id: "auto-evolution",
+        title: "自动进化",
+        tone: automationTone(overview.autoEvolutionStatus),
+        state: automationStateLabel(overview.autoEvolutionStatus),
+        updateTime: formatAutomationUpdateTime(overview.autoEvolutionStatus),
+        detail:
+          Number(overview.autoEvolutionStatus.data?.submittedCount ?? 0) > 0
+            ? `最近自动发起 ${Number(overview.autoEvolutionStatus.data?.submittedCount ?? 0)} 个升级任务`
+            : "负责把实盘短板自动拉回生成、回测、发布链路",
+      },
+    ],
+    [overview.autoEvolutionStatus, overview.memoryRefreshStatus],
   );
 
   const memorySections = useMemo(() => {
@@ -1088,6 +1199,73 @@ export function StrategyOptimizationWorkbench() {
 
       {error ? <p className="danger-text">{error}</p> : null}
       {notice ? <p className="success-text">{notice}</p> : null}
+
+      <section className="opt-status-grid">
+        {automationCards.map((card) => (
+          <article key={card.id} className="opt-status-card">
+            <div className="workflow-card-head">
+              <span className={`workflow-dot ${toneClassName(card.tone)}`} />
+              <span>{card.title}</span>
+            </div>
+            <strong>{card.state}</strong>
+            <p>{card.detail}</p>
+            <small>最近更新：{card.updateTime}</small>
+          </article>
+        ))}
+      </section>
+
+      <section className="opt-matrix-card">
+        <div className="workflow-section-head">
+          <div>
+            <h3>武器库矩阵</h3>
+            <p>先看每个交易品种在五个场景下还缺多少，不用再靠翻列表摸索。</p>
+          </div>
+          <span className="tag blue">目标每格 {overview.requiredActiveCount}</span>
+        </div>
+
+        <div className="opt-matrix-grid">
+          <div
+            className="opt-matrix-row opt-matrix-head"
+            style={{ gridTemplateColumns: `132px repeat(${Math.max(matrixScenes.length, 1)}, minmax(110px, 1fr))` }}
+          >
+            <span>品种</span>
+            {matrixScenes.map((scene) => (
+              <span key={`head-${scene.value}`}>{scene.label}</span>
+            ))}
+          </div>
+
+          {matrixSymbols.map((symbol) => (
+            <div
+              key={symbol}
+              className="opt-matrix-row"
+              style={{ gridTemplateColumns: `132px repeat(${Math.max(matrixScenes.length, 1)}, minmax(110px, 1fr))` }}
+            >
+              <strong>{symbol}</strong>
+              {matrixScenes.map((scene) => {
+                const item = matrixMap.get(`${symbol}|${scene.value}`);
+                const ready = item?.status === "READY";
+                return (
+                  <button
+                    key={`${symbol}-${scene.value}`}
+                    type="button"
+                    className={`opt-matrix-cell ${ready ? "ready" : "shortage"}${
+                      selectedKey === `${symbol}|${scene.value}` ? " active" : ""
+                    }`}
+                    onClick={() => setSelectedKey(`${symbol}|${scene.value}`)}
+                  >
+                    <strong>
+                      {item ? `${item.activeCount}/${item.requiredActiveCount}` : `0/${overview.requiredActiveCount}`}
+                    </strong>
+                    <small>{item ? `${item.gapFillPublishedCount} 已发布` : "暂无"}</small>
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+
+          {!matrixSymbols.length ? <div className="workflow-board-empty">当前筛选下暂无可展示的场景矩阵</div> : null}
+        </div>
+      </section>
 
       <section className="opt-loop-shell">
         <div className="opt-loop-visual-card">

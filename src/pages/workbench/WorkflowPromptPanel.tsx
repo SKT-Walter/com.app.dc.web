@@ -41,6 +41,7 @@ function groupLabel(group: string) {
   if (normalized.includes("generation")) return "\u7b56\u7565\u751f\u6210";
   if (normalized.includes("scene")) return "\u573a\u666f\u5206\u6790";
   if (normalized.includes("selection")) return "\u7b56\u7565\u9009\u62e9";
+  if (normalized.includes("review")) return "\u590d\u76d8\u5efa\u8bae";
   if (normalized.includes("memory")) return "\u7cfb\u7edf\u8bb0\u5fc6";
   if (normalized.includes("workflow")) return "\u5de5\u4f5c\u6d41";
   return group || "\u5176\u5b83";
@@ -153,7 +154,7 @@ export function WorkflowPromptPanel({ canEdit }: WorkflowPromptPanelProps) {
           <h3>{"\u89c4\u5219\u8c03\u4f18"}</h3>
           <p>
             {
-              "\u8fd9\u91cc\u53ea\u7ef4\u62a4\u4f1a\u5f71\u54cd\u7cfb\u7edf\u8868\u73b0\u7684\u6587\u672c\u89c4\u5219\uff1a\u7b56\u7565\u751f\u6210\u3001\u573a\u666f\u5206\u6790\u3001\u7b56\u7565\u9009\u62e9\u548c\u7cfb\u7edf\u8bb0\u5fc6\u3002"
+              "\u8fd9\u91cc\u53ea\u7ef4\u62a4\u4f1a\u5f71\u54cd\u7cfb\u7edf\u8868\u73b0\u7684\u6587\u672c\u89c4\u5219\uff1a\u7b56\u7565\u751f\u6210\u3001\u573a\u666f\u5206\u6790\u3001\u7b56\u7565\u9009\u62e9\u3001\u590d\u76d8\u5efa\u8bae\u548c\u7cfb\u7edf\u8bb0\u5fc6\u3002"
             }
           </p>
         </div>
