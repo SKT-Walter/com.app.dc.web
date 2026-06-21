@@ -1299,6 +1299,28 @@ export function StrategyOptimizationWorkbench() {
               </button>
             ))}
           </div>
+          <div className="opt-loop-mobile-list">
+            {loopStages.map((stage) => (
+              <button
+                key={`${stage.id}-mobile`}
+                type="button"
+                className={`opt-loop-mobile-card${selectedLoopStage?.id === stage.id ? " active" : ""}`}
+                onClick={() => setSelectedLoopStageId(stage.id)}
+              >
+                <div className="opt-loop-mobile-top">
+                  <div className="opt-loop-mobile-title">
+                    <span className={`opt-loop-node-dot ${toneClassName(stage.tone)}`} />
+                    <strong>{stage.title}</strong>
+                  </div>
+                  <span className={`tag ${toneClassName(stage.tone)}`}>{stage.stateLabel}</span>
+                </div>
+                <div className="opt-loop-mobile-body">
+                  <strong>{stage.value}</strong>
+                  <span>{stage.summary}</span>
+                </div>
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="opt-loop-detail-card">
