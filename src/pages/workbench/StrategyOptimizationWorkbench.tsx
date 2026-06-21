@@ -146,6 +146,25 @@ type LoopStage = {
   metrics: LoopMetric[];
 };
 
+type EvolutionIssueSummary = {
+  code: string;
+  count: number;
+};
+
+type EvolutionTask = {
+  id: string;
+  symbol: string;
+  scene: string;
+  strategy: string;
+  stageLabel: string;
+  status: string;
+  updateTime: string;
+  primaryIssueCode: string;
+  issueReason: string;
+  nextAction: string;
+  summary: string;
+};
+
 type EvolutionLoopSnapshot = {
   problemTotal: number;
   taskTotal: number;
@@ -153,6 +172,8 @@ type EvolutionLoopSnapshot = {
   successCount: number;
   latestUpdateTime: string;
   focus: string;
+  issueSummary: EvolutionIssueSummary[];
+  tasks: EvolutionTask[];
 };
 
 type AutomationStatus = {
@@ -258,6 +279,8 @@ const emptyEvolutionLoopSnapshot: EvolutionLoopSnapshot = {
   successCount: 0,
   latestUpdateTime: "",
   focus: "",
+  issueSummary: [],
+  tasks: [],
 };
 
 const emptyReviewAiSnapshot: ReviewAiSnapshot = {
@@ -403,15 +426,35 @@ function normalizeAutomationStatus(raw: any): AutomationStatus {
 function normalizeEvolutionLoopSnapshot(raw: any): EvolutionLoopSnapshot {
   const summary = raw?.summary ?? {};
   const latestBatch = Array.isArray(raw?.batches) && raw.batches.length ? raw.batches[0] : null;
-  const problemDistribution = Array.isArray(raw?.problemDistribution) ? raw.problemDistribution : [];
-  const topProblem = problemDistribution[0];
+  const issueSummary = Array.isArray(raw?.issueSummary) ? raw.issueSummary : [];
+  const tasks = Array.isArray(raw?.tasks) ? raw.tasks : [];
+  const topProblem = issueSummary[0];
   return {
     problemTotal: Number(summary?.problemTotal ?? raw?.problemTotal ?? 0) || 0,
     taskTotal: Number(summary?.taskTotal ?? raw?.taskTotal ?? 0) || 0,
     runningCount: Number(summary?.runningCount ?? raw?.runningCount ?? 0) || 0,
     successCount: Number(summary?.successCount ?? raw?.successCount ?? 0) || 0,
     latestUpdateTime: String(summary?.latestUpdateTime ?? latestBatch?.updatedAt ?? "").trim(),
-    focus: String(topProblem?.problemCode ?? latestBatch?.focusCode ?? "").trim(),
+    focus: String(topProblem?.code ?? latestBatch?.focus ?? latestBatch?.focusCode ?? "").trim(),
+    issueSummary: issueSummary
+      .map((item: any) => ({
+        code: String(item?.code ?? "").trim(),
+        count: Number(item?.count ?? 0) || 0,
+      }))
+      .filter((item: EvolutionIssueSummary) => item.code),
+    tasks: tasks.map((item: any) => ({
+      id: String(item?.id ?? "").trim(),
+      symbol: String(item?.symbol ?? "").trim().toUpperCase(),
+      scene: String(item?.scene ?? "").trim().toLowerCase(),
+      strategy: String(item?.strategy ?? "").trim(),
+      stageLabel: String(item?.stageLabel ?? "").trim(),
+      status: String(item?.status ?? "").trim().toUpperCase(),
+      updateTime: String(item?.updateTime ?? "").trim(),
+      primaryIssueCode: String(item?.primaryIssueCode ?? "").trim(),
+      issueReason: String(item?.issueReason ?? "").trim(),
+      nextAction: String(item?.nextAction ?? "").trim(),
+      summary: String(item?.summary ?? "").trim(),
+    })),
   };
 }
 
@@ -668,6 +711,43 @@ function formatAutomationUpdateTime(status: AutomationStatus) {
     }
   }
   return value;
+}
+
+function workflowTaskTone(status: string): LoopTone {
+  const value = String(status ?? "").trim().toUpperCase();
+  if (value === "SUCCESS" || value === "ACTIVE") return "green";
+  if (value === "RUNNING" || value === "PENDING") return "blue";
+  if (value === "SKIPPED" || value === "SUSPENDED") return "orange";
+  if (value === "FAILED") return "red";
+  return "purple";
+}
+
+function workflowTaskStatusLabel(status: string) {
+  const value = String(status ?? "").trim().toUpperCase();
+  if (value === "SUCCESS") return "已完成";
+  if (value === "RUNNING") return "运行中";
+  if (value === "PENDING") return "等待中";
+  if (value === "SKIPPED") return "已跳过";
+  if (value === "FAILED") return "失败";
+  if (value === "SUSPENDED") return "已挂起";
+  if (value === "ACTIVE") return "已生效";
+  return value || "-";
+}
+
+function compactText(value: string, limit = 120) {
+  const text = String(value ?? "").replace(/\s+/g, " ").trim();
+  if (!text) {
+    return "";
+  }
+  return text.length > limit ? `${text.slice(0, limit)}...` : text;
+}
+
+function parseMemoryHighlights(text: string, limit = 5) {
+  return String(text ?? "")
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^[\-\*\d\.\s]+/, "").trim())
+    .filter(Boolean)
+    .slice(0, limit);
 }
 
 function fallbackLatestIssue(item: OptimizationItem | null, detail: OptimizationDetail) {
@@ -1018,7 +1098,26 @@ export function StrategyOptimizationWorkbench() {
     return sections.filter((item) => item.text);
   }, [detail.generationMemorySummary, detail.sceneMemorySummary, detail.selectionMemorySummary]);
 
+  const memoryInsightCards = useMemo(
+    () =>
+      memorySections.map((item) => ({
+        ...item,
+        highlights: parseMemoryHighlights(item.text, 5),
+      })),
+    [memorySections],
+  );
+
   const compactRecentEvents = useMemo(() => detail.recentEvents.slice(0, 8), [detail.recentEvents]);
+  const recentEvolutionTasks = useMemo(() => evolutionSnapshot.tasks.slice(0, 6), [evolutionSnapshot.tasks]);
+  const selectedEvolutionTasks = useMemo(() => {
+    if (!selectedItem) {
+      return [];
+    }
+    return evolutionSnapshot.tasks
+      .filter((item) => item.symbol === selectedItem.symbol && item.scene === selectedItem.scene)
+      .slice(0, 4);
+  }, [evolutionSnapshot.tasks, selectedItem]);
+  const topEvolutionIssues = useMemo(() => evolutionSnapshot.issueSummary.slice(0, 6), [evolutionSnapshot.issueSummary]);
 
   const loopStages = useMemo(
     () => buildLoopStages(overview, evolutionSnapshot, reviewAiSnapshot),
@@ -1212,6 +1311,80 @@ export function StrategyOptimizationWorkbench() {
             <small>最近更新：{card.updateTime}</small>
           </article>
         ))}
+      </section>
+
+      <section className="opt-evolution-card">
+        <div className="workflow-section-head">
+          <div>
+            <h3>自动进化回写</h3>
+            <p>直接看最近自动进化做了什么、问题集中在哪，避免闭环只在后台运行。</p>
+          </div>
+          <span className={`tag ${toneClassName(automationTone(overview.autoEvolutionStatus))}`}>
+            {automationStateLabel(overview.autoEvolutionStatus)}
+          </span>
+        </div>
+
+        <div className="opt-evolution-grid">
+          <section className="opt-evolution-panel">
+            <div className="workflow-detail-head">
+              <strong>最近任务</strong>
+              <span className="tag blue">{recentEvolutionTasks.length}</span>
+            </div>
+            <div className="opt-evolution-list">
+              {recentEvolutionTasks.map((item) => (
+                <article key={`${item.id}-${item.updateTime}`} className="opt-evolution-row">
+                  <div className="opt-evolution-row-top">
+                    <strong>{item.symbol || "-"}</strong>
+                    <span className="tag light">{sceneLabel(item.scene)}</span>
+                    <span className={`tag ${toneClassName(workflowTaskTone(item.status))}`}>
+                      {workflowTaskStatusLabel(item.status)}
+                    </span>
+                  </div>
+                  <div className="opt-evolution-row-meta">
+                    <span>{item.strategy || "-"}</span>
+                    <span>{item.stageLabel || "-"}</span>
+                    <span>{item.updateTime || "-"}</span>
+                  </div>
+                  <p>{compactText(item.summary || item.nextAction || item.issueReason, 140) || "暂无摘要"}</p>
+                </article>
+              ))}
+              {!recentEvolutionTasks.length ? <div className="workflow-board-empty">最近还没有可展示的自动进化任务</div> : null}
+            </div>
+          </section>
+
+          <section className="opt-evolution-panel">
+            <div className="workflow-detail-head">
+              <strong>当前集中问题</strong>
+              <span className="tag orange">{topEvolutionIssues.length}</span>
+            </div>
+            <div className="opt-evolution-issue-cloud">
+              {topEvolutionIssues.map((item) => (
+                <span key={item.code} className="opt-evolution-issue-chip">
+                  {item.code} · {item.count}
+                </span>
+              ))}
+              {!topEvolutionIssues.length ? <div className="workflow-board-empty">当前没有集中问题分布</div> : null}
+            </div>
+            <div className="opt-evolution-summary">
+              <div className="workflow-mini-stat">
+                <span>问题总数</span>
+                <strong>{evolutionSnapshot.problemTotal}</strong>
+              </div>
+              <div className="workflow-mini-stat">
+                <span>累计任务</span>
+                <strong>{evolutionSnapshot.taskTotal}</strong>
+              </div>
+              <div className="workflow-mini-stat">
+                <span>运行中</span>
+                <strong>{evolutionSnapshot.runningCount}</strong>
+              </div>
+              <div className="workflow-mini-stat">
+                <span>当前焦点</span>
+                <strong>{evolutionSnapshot.focus || "-"}</strong>
+              </div>
+            </div>
+          </section>
+        </div>
       </section>
 
       <section className="opt-matrix-card">
@@ -1601,12 +1774,22 @@ export function StrategyOptimizationWorkbench() {
                 </div>
               </div>
 
-              {memorySections.length ? (
+              {memoryInsightCards.length ? (
                 <div className="opt-memory-grid opt-memory-grid-compact">
-                  {memorySections.map((item) => (
+                  {memoryInsightCards.map((item) => (
                     <section key={item.key} className="opt-memory-block">
                       <h4>{item.title}</h4>
-                      <pre>{item.text}</pre>
+                      <div className="opt-memory-highlight-list">
+                        {item.highlights.map((line, index) => (
+                          <div key={`${item.key}-${index}`} className="opt-memory-highlight-item">
+                            {line}
+                          </div>
+                        ))}
+                      </div>
+                      <details className="opt-memory-details">
+                        <summary>查看完整记忆</summary>
+                        <pre>{item.text}</pre>
+                      </details>
                     </section>
                   ))}
                 </div>
@@ -1641,6 +1824,34 @@ export function StrategyOptimizationWorkbench() {
                     ))}
                   </div>
                 ) : null}
+              </section>
+
+              <section className="opt-event-block">
+                <div className="workflow-detail-head">
+                  <strong>当前格子的自动进化</strong>
+                  <span className="tag blue">{selectedEvolutionTasks.length} 条</span>
+                </div>
+                <div className="opt-evolution-list compact">
+                  {selectedEvolutionTasks.map((item) => (
+                    <article key={`${item.id}-${item.updateTime}`} className="opt-evolution-row">
+                      <div className="opt-evolution-row-top">
+                        <strong>{item.strategy || "-"}</strong>
+                        <span className={`tag ${toneClassName(workflowTaskTone(item.status))}`}>
+                          {workflowTaskStatusLabel(item.status)}
+                        </span>
+                      </div>
+                      <div className="opt-evolution-row-meta">
+                        <span>{item.primaryIssueCode || "-"}</span>
+                        <span>{item.stageLabel || "-"}</span>
+                        <span>{item.updateTime || "-"}</span>
+                      </div>
+                      <p>{compactText(item.nextAction || item.summary || item.issueReason, 140) || "暂无动作建议"}</p>
+                    </article>
+                  ))}
+                  {!selectedEvolutionTasks.length ? (
+                    <div className="workflow-board-empty">这个品种 / 场景最近还没有进入自动进化链路</div>
+                  ) : null}
+                </div>
               </section>
 
               <section className="opt-event-block">
