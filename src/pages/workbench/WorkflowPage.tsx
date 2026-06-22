@@ -1,9 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PageLoadingOverlay } from "../../components/PageLoadingOverlay";
-import { hasActionPermission } from "../../lib/permission";
-import { fetchWorkflowOverview, rerunWorkflowTasks } from "../../lib/workbenchApi";
-import { StrategyOptimizationWorkbench } from "./StrategyOptimizationWorkbench";
-import { WorkflowPromptPanel } from "./WorkflowPromptPanel";
+import { fetchWorkflowOverview } from "../../lib/workbenchApi";
 
 type WorkflowMode = "generation" | "evolution" | "trace";
 type Tone = "blue" | "green" | "orange" | "red" | "purple";
@@ -177,12 +174,6 @@ function statusLabel(status: string) {
   return "进行中";
 }
 
-function modeLabel(mode: WorkflowMode) {
-  if (mode === "generation") return "策略生成改进";
-  if (mode === "evolution") return "实盘进化";
-  return "全链路追踪";
-}
-
 function sceneCodeLabel(code: string) {
   const normalized = String(code ?? "").trim().toLowerCase();
   return sceneOptions.find((item) => item.value === normalized)?.label ?? (code || "-");
@@ -299,9 +290,6 @@ function normalizeOverview(raw: any): WorkflowOverview {
 }
 
 export function WorkbenchWorkflowPage() {
-  const canRerunSingle = hasActionPermission("workflow.rerun");
-  const canRerunBatch = hasActionPermission("workflow.batchRerun");
-  const canEditPrompt = hasActionPermission("workflow.promptEdit") || hasActionPermission("system.configSave");
   const recentWeekRange = useMemo(() => createRecentWeekRange(), []);
   const [overview, setOverview] = useState<WorkflowOverview>(emptyOverview);
   const [mode, setMode] = useState<WorkflowMode>("generation");
@@ -311,10 +299,7 @@ export function WorkbenchWorkflowPage() {
   const [stageCode, setStageCode] = useState("");
   const [selectedTaskId, setSelectedTaskId] = useState("");
   const [loading, setLoading] = useState(true);
-  const [rerunLoading, setRerunLoading] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-  const [reloadTick, setReloadTick] = useState(0);
   const firstOverviewLoadedRef = useRef(false);
   const taskPageSize = 80;
 
@@ -341,6 +326,9 @@ export function WorkbenchWorkflowPage() {
       if (requestedBatchId !== data.batchId) {
         setRequestedBatchId(data.batchId || "");
       }
+      if (data.mode !== mode) {
+        setMode(data.mode);
+      }
     } catch (err: any) {
       setOverview(emptyOverview);
       setError(String(err?.message ?? err ?? "加载失败"));
@@ -354,7 +342,7 @@ export function WorkbenchWorkflowPage() {
 
   useEffect(() => {
     void loadOverview();
-  }, [loadOverview, reloadTick]);
+  }, [loadOverview]);
 
   const stages = overview.stages;
   const tasks = overview.tasks;
@@ -408,65 +396,7 @@ export function WorkbenchWorkflowPage() {
     return { total, running, success, repair };
   }, [overview.taskTotal, tasks]);
 
-  const handleSwitchBatch = (nextBatchId: string, nextMode?: WorkflowMode) => {
-    setRequestedBatchId(nextBatchId);
-    setStageCode("");
-    setSelectedTaskId("");
-    setNotice("");
-    if (nextMode) {
-      setMode(nextMode);
-    }
-  };
 
-  const handleSwitchMode = (nextMode: WorkflowMode) => {
-    setMode(nextMode);
-    setStageCode("");
-    setSelectedTaskId("");
-    setNotice("");
-  };
-
-  const handleRerunSelected = async () => {
-    if (!selectedTask?.id) return;
-    setRerunLoading(true);
-    setNotice("");
-    setError("");
-    try {
-      const data = await rerunWorkflowTasks({ taskIds: [selectedTask.id], onlyProblem: true, limit: 1 });
-      const submitted = Number(data?.submittedCount ?? 0) || 0;
-      const actionLabel = mode === "evolution" ? "实盘进化任务" : "策略优化重跑";
-      setNotice(submitted > 0 ? `已发起 ${submitted} 条${actionLabel}` : "当前策略没有可发起的任务");
-      setReloadTick((value) => value + 1);
-    } catch (err: any) {
-      setError(String(err?.message ?? err ?? "发起任务失败"));
-    } finally {
-      setRerunLoading(false);
-    }
-  };
-
-  const handleRerunBatch = async () => {
-    if (!overview.batchId) return;
-    setRerunLoading(true);
-    setNotice("");
-    setError("");
-    try {
-      const data = await rerunWorkflowTasks({
-        batchId: overview.batchId,
-        onlyProblem: true,
-        limit: 10,
-        dateFrom,
-        dateTo,
-        mode,
-      });
-      const submitted = Number(data?.submittedCount ?? 0) || 0;
-      const actionLabel = mode === "evolution" ? "实盘进化任务" : "策略优化重跑";
-      setNotice(submitted > 0 ? `当前批次已发起 ${submitted} 条${actionLabel}` : "当前批次没有可发起的任务");
-      setReloadTick((value) => value + 1);
-    } catch (err: any) {
-      setError(String(err?.message ?? err ?? "批量发起任务失败"));
-    } finally {
-      setRerunLoading(false);
-    }
-  };
 
   return (
     <section className="workflow-page">
@@ -479,61 +409,9 @@ export function WorkbenchWorkflowPage() {
           </div>
         </div>
 
-        <div className="live-strategy-toolbar table-actions-nowrap workflow-toolbar">
-          <div className="strategy-view-toggle workflow-batch-toggle">
-            {overview.batches.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className={`btn ${item.id === overview.batchId ? "primary" : "light"} sm`}
-                onClick={() => handleSwitchBatch(item.id, item.mode)}
-              >
-                {item.name || item.id}
-              </button>
-            ))}
-          </div>
 
-          <div className="strategy-view-toggle workflow-mode-toggle">
-            {(["generation", "evolution", "trace"] as WorkflowMode[]).map((item) => (
-              <button
-                key={item}
-                type="button"
-                className={`btn ${item === mode ? "primary" : "light"} sm`}
-                onClick={() => handleSwitchMode(item)}
-              >
-                {modeLabel(item)}
-              </button>
-            ))}
-          </div>
-
-          <div className="strategy-view-toggle workflow-mode-toggle">
-            <button type="button" className="btn light sm" onClick={() => setReloadTick((value) => value + 1)} disabled={loading}>
-              刷新
-            </button>
-            <button
-              type="button"
-              className="btn light sm"
-              onClick={handleRerunSelected}
-              disabled={!canRerunSingle || rerunLoading || !selectedTask?.primaryIssueCode}
-            >
-              {mode === "evolution" ? "发起当前实盘进化" : "重跑当前策略"}
-            </button>
-            <button
-              type="button"
-              className="btn primary sm"
-              onClick={handleRerunBatch}
-              disabled={!canRerunBatch || rerunLoading || !overview.batchId}
-            >
-              {mode === "evolution" ? "批量发起当前批次实盘进化" : "批量重跑当前批次策略"}
-            </button>
-          </div>
-        </div>
-
-        <WorkflowPromptPanel canEdit={canEditPrompt} />
-        <StrategyOptimizationWorkbench />
 
         {error ? <p className="danger-text">{error}</p> : null}
-        {notice ? <p className="success-text">{notice}</p> : null}
 
         <div className="workflow-metric-grid">
           {overview.metrics.map((item) => (
@@ -556,7 +434,7 @@ export function WorkbenchWorkflowPage() {
               <h3>当前批次</h3>
               <p>{overview.focus || currentBatch?.focus || "系统内策略生成 / 回测 / 发布工作流"}</p>
             </div>
-            <span className="tag green">{modeLabel(mode)}</span>
+            <span className="tag green">{currentBatch?.latestUpdateTime || overview.dateTo || "-"}</span>
           </div>
 
           <div className="workflow-summary-grid">
@@ -726,8 +604,8 @@ export function WorkbenchWorkflowPage() {
 
               <div className="workflow-detail-block">
                 <h4>批次信息</h4>
-                <p>批次：{currentBatch?.name || overview.batchId || "-"}</p>
-                <p>目标：{overview.focus || currentBatch?.focus || "-"}</p>
+                <p>{overview.focus || currentBatch?.focus || "当前批次暂无补充说明"}</p>
+                <p>统计范围：{overview.dateFrom || "-"} 至 {overview.dateTo || "-"}</p>
               </div>
             </div>
           ) : (
@@ -737,33 +615,7 @@ export function WorkbenchWorkflowPage() {
       </div>
 
       <div className="workflow-bottom-grid">
-        <div className="workflow-funnel-card">
-          <div className="workflow-section-head">
-            <div>
-              <h3>全链路追踪</h3>
-              <p>把信号、订单、成交、持仓和盈亏闭环放在一个视角里看。</p>
-            </div>
-            <span className="tag blue">真实统计</span>
-          </div>
-          <div className="workflow-trace-list">
-            {overview.trace.map((item) => (
-              <div key={`${item.step}-${item.value}`} className="workflow-trace-row">
-                <div className="workflow-trace-head">
-                  <span className={`workflow-status-pill ${toneClass(item.tone)}`}>{item.step}</span>
-                  <strong>{item.value}</strong>
-                </div>
-                <div className="workflow-funnel-track">
-                  <div className={`workflow-funnel-fill ${toneClass(item.tone)}`} style={{ width: item.rate || "0%" }} />
-                </div>
-                <div className="workflow-trace-foot">
-                  <span>转化率 {item.rate}</span>
-                  <span>{item.note}</span>
-                </div>
-              </div>
-            ))}
-            {!overview.trace.length && !loading ? <div className="workflow-board-empty">当前批次暂无链路追踪数据</div> : null}
-          </div>
-        </div>
+
 
         <div className="workflow-timeline-card">
           <div className="workflow-section-head">

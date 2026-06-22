@@ -248,29 +248,6 @@ export function WorkbenchSettingsPage() {
 
   return (
     <section className="settings-page">
-      <div className="guide">
-        这个页面现在只保留三件事：维护 INDSvr 的 DeepSeek Key，维护 QuantSvr 的 Telegram 配置，以及做实盘策略包备份/恢复。
-        策略包会尽量包含源码和 jar；小包直接下载，大包保留在服务器并返回生成路径。
-      </div>
-
-      <div className="grid settings-metrics-grid">
-        <article className="metric">
-          <div className="label">DeepSeek</div>
-          <div className="num">INDSvr</div>
-          <div className="hint">{deepSeek.restartRequired ? "保存后重启生效" : "即时生效"}</div>
-        </article>
-        <article className="metric">
-          <div className="label">Telegram</div>
-          <div className="num">QuantSvr</div>
-          <div className="hint">{telegram.restartRequired ? "保存后重启生效" : "即时生效"}</div>
-        </article>
-        <article className="metric">
-          <div className="label">页面状态</div>
-          <div className="num">{loading ? "加载中" : "已就绪"}</div>
-          <div className="hint">当前按生产配置维护</div>
-        </article>
-      </div>
-
       <div className="settings-section-grid">
         <article className="card settings-panel">
           <div className="settings-card-head">

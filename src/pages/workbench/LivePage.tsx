@@ -6,7 +6,6 @@ import { useResizableColumns } from "../../lib/useResizableColumns";
 import {
   batchDeleteOfflineLiveStrategies,
   createGeneration,
-  fillLiveStrategyGaps,
   fetchLiveBalanceSnapshotList,
   fetchLiveOrderList,
   fetchLivePositionSnapshotList,
@@ -201,24 +200,6 @@ type BalanceFilterState = {
 };
 
 type LiveTab = "strategies" | "signals" | "orders" | "trades" | "positions" | "balances";
-type StrategyViewMode = "list" | "cards";
-
-type StrategySceneCard = {
-  scene: string;
-  rows: LiveStrategyRow[];
-};
-
-type StrategySymbolCard = {
-  symbol: string;
-  scenes: StrategySceneCard[];
-  missingScenes: string[];
-  coveredCount: number;
-  missingCount: number;
-  activeCount: number;
-  latestEffectiveTime: string;
-};
-
-const STRATEGY_SCENE_ORDER = ["trend", "channel", "breakout", "range", "reversal"];
 
 function localDateText(date = new Date()) {
   const year = date.getFullYear();
@@ -505,35 +486,6 @@ function humanSelectionReason(value: string) {
   return value;
 }
 
-function formatStrategyBadge(row: LiveStrategyRow) {
-  const strategy = String(row.strategyName ?? "").trim();
-  const version = String(row.strategyVersion ?? "").trim();
-  if (!strategy) return "-";
-  return version ? `${strategy}@${version}` : strategy;
-}
-
-function resolveStrategyTokenTone(row: LiveStrategyRow) {
-  const pnl = parseNumericValue(row.todayPnl);
-  const orderCount = parseNumericValue(row.todayOrderCount);
-  const signalCount = parseNumericValue(row.todaySignalCount);
-  if (pnl > 0) return "profit";
-  if (pnl < 0) return "loss";
-  if (orderCount > 0) return "order";
-  if (signalCount > 0) return "signal";
-  return row.status === "ACTIVE" ? "active" : "offline";
-}
-
-function buildStrategyTokenTitle(row: LiveStrategyRow) {
-  return [
-    formatStrategyBadge(row),
-    `状态：${humanStatus(row.status)}`,
-    `信号：${formatNumberOrDash(row.todaySignalCount)}`,
-    `订单：${formatNumberOrDash(row.todayOrderCount)}`,
-    `成交：${formatNumberOrDash(row.todayTradeCount)}`,
-    `盈亏：${formatNumberOrDash(row.todayPnl)}`,
-  ].join("\n");
-}
-
 function normalizeSelectionRow(item: any): SelectionRow {
   const sceneAnalysis = item?.sceneAnalysis ?? {};
   const selection = item?.selection ?? {};
@@ -769,7 +721,6 @@ export function WorkbenchLivePage() {
   const canBatchGenerate = hasActionPermission("generate.batchCreate");
   const canOnline = hasActionPermission("live.online");
   const canOffline = hasActionPermission("live.offline");
-  const canGapFill = hasActionPermission("live.gapFill");
   const canBatchDeleteOffline = hasActionPermission("live.batchDeleteOffline");
   const initialReportDate = localDateText();
   const strategyColumns = useResizableColumns([220, 176, 280, 88, 120, 88, 88, 88, 260, 260, 160, 160, 110], 88);
@@ -813,8 +764,6 @@ export function WorkbenchLivePage() {
   const [initialSelectionsLoaded, setInitialSelectionsLoaded] = useState(false);
   const [initialStrategiesLoaded, setInitialStrategiesLoaded] = useState(false);
   const [strategyReloadTick, setStrategyReloadTick] = useState(0);
-  const [strategyViewMode, setStrategyViewMode] = useState<StrategyViewMode>("list");
-  const [gapFillBusyKey, setGapFillBusyKey] = useState("");
   const [detailTitle, setDetailTitle] = useState("");
   const [detailContent, setDetailContent] = useState("");
   const [detailLoading, setDetailLoading] = useState(false);
@@ -829,86 +778,6 @@ export function WorkbenchLivePage() {
 
   const activeText = useMemo(() => firstSymbolText(selections, defaultText), [defaultText, selections]);
   const subscribedSymbolsText = useMemo(() => (symbols.length > 0 ? symbols.join(" / ") : "-"), [symbols]);
-  const strategyCards = useMemo<StrategySymbolCard[]>(() => {
-    const subscribedSymbolSet = new Set(
-      symbols.map((item) => String(item ?? "").trim().toUpperCase()).filter(Boolean),
-    );
-    const cardMap = new Map<string, Map<string, LiveStrategyRow[]>>();
-    liveRows.forEach((row) => {
-      const symbolParts = String(row.symbolScope ?? "")
-        .split(/[;,/|]/)
-        .map((item) => item.trim().toUpperCase())
-        .filter(Boolean);
-      const uniqueSymbols = (symbolParts.length > 0 ? Array.from(new Set(symbolParts)) : [])
-        .filter((symbol) => subscribedSymbolSet.size === 0 || subscribedSymbolSet.has(symbol));
-      const scene = String(row.scene ?? "").trim().toLowerCase();
-      uniqueSymbols.forEach((symbol) => {
-        const sceneMap = cardMap.get(symbol) ?? new Map<string, LiveStrategyRow[]>();
-        const rows = sceneMap.get(scene) ?? [];
-        rows.push(row);
-        sceneMap.set(scene, rows);
-        cardMap.set(symbol, sceneMap);
-      });
-    });
-    symbols
-      .map((item) => String(item ?? "").trim().toUpperCase())
-      .filter(Boolean)
-      .forEach((symbol) => {
-        if (!cardMap.has(symbol)) {
-          cardMap.set(symbol, new Map<string, LiveStrategyRow[]>());
-        }
-      });
-    return Array.from(cardMap.entries())
-      .map(([symbol, sceneMap]) => {
-        const scenes = STRATEGY_SCENE_ORDER.map((scene) => {
-          const rows = [...(sceneMap.get(scene) ?? [])].sort((left, right) => {
-            if (left.status !== right.status) {
-              return left.status === "ACTIVE" ? -1 : 1;
-            }
-            return toSortableTime(right.effectiveTime || right.retireTime) - toSortableTime(left.effectiveTime || left.retireTime);
-          });
-          return { scene, rows };
-        });
-        const coveredCount = scenes.filter((item) => item.rows.length > 0).length;
-        const latestEffectiveTime = scenes
-          .flatMap((item) => item.rows)
-          .map((row) => sanitizeDisplayTime(row.effectiveTime))
-          .sort((left, right) => toSortableTime(right) - toSortableTime(left))[0] || "";
-        const activeCount = scenes.flatMap((item) => item.rows).filter((row) => row.status === "ACTIVE").length;
-        const missingScenes = scenes.filter((item) => item.rows.length === 0).map((item) => item.scene);
-        return {
-          symbol,
-          scenes,
-          missingScenes,
-          coveredCount,
-          missingCount: STRATEGY_SCENE_ORDER.length - coveredCount,
-          activeCount,
-          latestEffectiveTime,
-        };
-      })
-      .sort((left, right) => {
-        if (left.missingCount !== right.missingCount) return left.missingCount - right.missingCount;
-        return left.symbol.localeCompare(right.symbol);
-      });
-  }, [liveRows, symbols]);
-  const strategyCardSummary = useMemo(() => {
-    const total = strategyCards.length;
-    const full = strategyCards.filter((item) => item.missingCount === 0).length;
-    const missingOne = strategyCards.filter((item) => item.missingCount === 1).length;
-    const missingTwoPlus = strategyCards.filter((item) => item.missingCount >= 2).length;
-    return { total, full, missingOne, missingTwoPlus };
-  }, [strategyCards]);
-  const strategySceneGapSummary = useMemo(() => {
-    return STRATEGY_SCENE_ORDER.map((scene) => ({
-      scene,
-      missingCount: strategyCards.filter((card) => card.missingScenes.includes(scene)).length,
-    })).sort((left, right) => right.missingCount - left.missingCount);
-  }, [strategyCards]);
-  const totalMissingSceneCount = useMemo(
-    () => strategyCards.reduce((sum, card) => sum + card.missingScenes.length, 0),
-    [strategyCards],
-  );
-
   function syncReportDate(nextDateRaw: any) {
     const nextDate = String(nextDateRaw ?? "").trim();
     if (!nextDate || nextDate === reportDate) return;
@@ -1028,8 +897,8 @@ export function WorkbenchLivePage() {
     let cancelled = false;
     const loadStrategies = async () => {
       try {
-        const requestPage = strategyViewMode === "cards" ? 1 : strategyPagination.page;
-        const requestPageSize = strategyViewMode === "cards" ? 500 : strategyPagination.pageSize;
+        const requestPage = strategyPagination.page;
+        const requestPageSize = strategyPagination.pageSize;
         const data = await fetchLiveStrategyList({
           date: reportDate,
           page: requestPage,
@@ -1046,8 +915,8 @@ export function WorkbenchLivePage() {
         setStrategyPagination((current) => ({
           ...current,
           total: Number(data?.total ?? items.length),
-          page: strategyViewMode === "cards" ? current.page : Number(data?.page ?? current.page),
-          pageSize: strategyViewMode === "cards" ? current.pageSize : Number(data?.pageSize ?? current.pageSize),
+          page: Number(data?.page ?? current.page),
+          pageSize: Number(data?.pageSize ?? current.pageSize),
         }));
       } catch (error: any) {
         if (!cancelled) {
@@ -1065,7 +934,7 @@ export function WorkbenchLivePage() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [reportDate, strategyPagination.page, strategyPagination.pageSize, strategyReloadTick, strategyQueryFilters, strategyViewMode]);
+  }, [reportDate, strategyPagination.page, strategyPagination.pageSize, strategyReloadTick, strategyQueryFilters]);
 
   useEffect(() => {
     if (activeTab !== "signals") return;
@@ -1617,88 +1486,6 @@ export function WorkbenchLivePage() {
     );
   }
 
-  async function submitGapFillRequest(payload: Record<string, unknown>, successPrefix: string) {
-    setGapFillBusyKey(String(payload.batchScope ?? "all"));
-    try {
-      const data = await fillLiveStrategyGaps(payload);
-      const acceptedCount = Number(data?.acceptedCount ?? 0);
-      const submittedCount = Number(data?.submittedCount ?? 0);
-      const batchId = String(data?.batchId ?? "").trim();
-      const memoryRefresh = data?.memoryRefresh ?? {};
-      const memoryRefreshText = memoryRefresh?.enabled === false
-        ? "，优化记忆未刷新"
-        : memoryRefresh?.accepted
-          ? "，优化记忆已刷新"
-          : memoryRefresh?.reason
-            ? `，优化记忆未刷新：${String(memoryRefresh.reason).slice(0, 40)}`
-            : "";
-      const sampleTaskIds = Array.isArray(data?.items)
-        ? data.items
-          .map((item: any) => String(item?.generationTaskId ?? "").trim())
-          .filter(Boolean)
-          .slice(0, 6)
-        : [];
-      setMessage(
-        `${successPrefix}：已提交 ${submittedCount} 条，accepted ${acceptedCount} 条`
-        + (batchId ? `，批次 ${batchId}` : "")
-        + memoryRefreshText
-        + (sampleTaskIds.length > 0 ? `，任务 ${sampleTaskIds.join(" / ")}` : ""),
-      );
-      setStrategyReloadTick((value) => value + 1);
-    } catch (error: any) {
-      setMessage(`补充缺少场景失败：${error?.message || "unknown error"}`);
-    } finally {
-      setGapFillBusyKey("");
-    }
-  }
-
-  async function handleFillSingleCard(card: StrategySymbolCard) {
-    if (card.missingScenes.length === 0) {
-      setMessage(`${card.symbol} 当前已齐全，无需补充。`);
-      return;
-    }
-    const confirmed = window.confirm(
-      `确认补齐 ${card.symbol} 的缺口场景？\n\n缺口：${card.missingScenes.map((scene) => humanScene(scene)).join(" / ")}\n默认每个场景会直接生成多条策略并提交到 INDSvr。`,
-    );
-    if (!confirmed) {
-      return;
-    }
-    await submitGapFillRequest(
-      {
-        batchScope: card.symbol,
-        symbol: card.symbol,
-        scenes: card.missingScenes,
-      },
-      `${card.symbol} 缺口补充已提交`,
-    );
-  }
-
-  async function handleFillAllMissingScenes() {
-    const gaps = strategyCards
-      .filter((card) => card.missingScenes.length > 0)
-      .map((card) => ({
-        symbol: card.symbol,
-        scenes: card.missingScenes,
-      }));
-    if (gaps.length === 0) {
-      setMessage("当前卡片范围内没有缺少场景。");
-      return;
-    }
-    const confirmed = window.confirm(
-      `确认一键补充当前卡片范围内的缺口场景？\n\n品种数：${gaps.length}\n缺口场景数：${totalMissingSceneCount}\n系统会直接生成多条策略并提交到 INDSvr。`,
-    );
-    if (!confirmed) {
-      return;
-    }
-    await submitGapFillRequest(
-      {
-        batchScope: "all",
-        gaps,
-      },
-      "一键补充缺少场景已提交",
-    );
-  }
-
   function renderStrategyQueryBar() {
     return (
       <div className="query-bar live-query-bar live-query-bar-wide">
@@ -1949,32 +1736,9 @@ export function WorkbenchLivePage() {
           <>
             {renderStrategyQueryBar()}
             <div className="table-actions-wrap table-actions-nowrap live-strategy-toolbar">
-              <div className="strategy-view-toggle" role="tablist" aria-label="实盘策略视图模式">
-                <button
-                  className={`btn ${strategyViewMode === "list" ? "primary" : "light"}`}
-                  onClick={() => setStrategyViewMode("list")}
-                >
-                  列表模式
-                </button>
-                <button
-                  className={`btn ${strategyViewMode === "cards" ? "primary" : "light"}`}
-                  onClick={() => setStrategyViewMode("cards")}
-                >
-                  卡片模式
-                </button>
-              </div>
               <button className="btn success" onClick={handleBatchRegenerate} disabled={!canBatchGenerate}>
                 批量策略生成并回测
               </button>
-              {strategyViewMode === "cards" && canGapFill ? (
-                <button
-                  className="btn primary"
-                  onClick={handleFillAllMissingScenes}
-                  disabled={totalMissingSceneCount === 0 || gapFillBusyKey === "all"}
-                >
-                  {gapFillBusyKey === "all" ? "补充中..." : `一键补充缺少场景${totalMissingSceneCount > 0 ? `（${totalMissingSceneCount}）` : ""}`}
-                </button>
-              ) : null}
               <button
                 className="btn danger"
                 onClick={handleBatchDeleteOfflineStrategies}
@@ -1983,187 +1747,77 @@ export function WorkbenchLivePage() {
                 批量删除已下线策略{currentPageOfflineStrategyCount > 0 ? `（${currentPageOfflineStrategyCount}）` : ""}
               </button>
             </div>
-            {strategyViewMode === "cards" ? (
-              <>
-                <div className="strategy-card-summary">
-                  <div className="strategy-card-summary-item">
-                    <span className="label">按当前筛选统计</span>
-                    <strong>{strategyCardSummary.total}</strong>
-                  </div>
-                  <div className="strategy-card-summary-item ok">
-                    <span className="label">已齐全</span>
-                    <strong>{strategyCardSummary.full}</strong>
-                  </div>
-                  <div className="strategy-card-summary-item warn">
-                    <span className="label">差 1 个场景</span>
-                    <strong>{strategyCardSummary.missingOne}</strong>
-                  </div>
-                  <div className="strategy-card-summary-item danger">
-                    <span className="label">缺 2 个及以上</span>
-                    <strong>{strategyCardSummary.missingTwoPlus}</strong>
-                  </div>
-                </div>
-                <div className="strategy-scene-gap-strip">
-                  {strategySceneGapSummary.map((item) => (
-                    <div key={item.scene} className={`strategy-scene-gap-chip ${item.missingCount > 0 ? "missing" : "ok"}`}>
-                      <span>{humanScene(item.scene)}</span>
-                      <strong>{item.missingCount}</strong>
-                    </div>
-                  ))}
-                </div>
-                <div className="strategy-card-grid">
-                  {strategyCards.length > 0 ? (
-                    strategyCards.map((card) => (
-                      <article key={card.symbol} className="strategy-symbol-card">
-                        <div className="strategy-symbol-card-head">
-                          <div>
-                            <div className="strategy-symbol-card-title">{card.symbol}</div>
-                            <div className="strategy-symbol-card-sub">
-                              激活 {card.activeCount} / 覆盖 {card.coveredCount}/{STRATEGY_SCENE_ORDER.length}
-                            </div>
+            <>
+              <div className="table">
+                <table className="resizable-table">
+                  <colgroup>
+                    {Array.from({ length: 13 }).map((_, index) => (
+                      <col key={index} style={strategyColumns.colStyle(index)} />
+                    ))}
+                  </colgroup>
+                  <thead>
+                    <tr>
+                      {["操作", "策略名称", "策略描述", "版本", "交易品种", "频率", "场景", "状态", "今日表现", "最近信号", "上线时间", "下线时间", "来源"].map((title, index) => (
+                        <th key={title}>
+                          <div className="th-content">
+                            <span>{title}</span>
+                            {index < 12 ? <span className="col-resize-handle" onMouseDown={(event) => strategyColumns.startResize(index, event)} /> : null}
                           </div>
-                          <span className={`strategy-completion-badge ${card.missingCount === 0 ? "ok" : card.missingCount === 1 ? "warn" : "danger"}`}>
-                            {card.coveredCount}/{STRATEGY_SCENE_ORDER.length}
-                          </span>
-                        </div>
-                        <div className="strategy-symbol-gap-row">
-                          <span className="strategy-symbol-gap-label">缺口场景</span>
-                          {card.missingScenes.length > 0 ? (
-                            <div className="strategy-symbol-gap-list">
-                              {card.missingScenes.map((scene) => (
-                                <span key={`${card.symbol}-${scene}`} className="strategy-symbol-gap-chip">
-                                  {humanScene(scene)}
-                                </span>
-                              ))}
-                            </div>
-                          ) : (
-                            <span className="strategy-symbol-gap-none">已齐全</span>
-                          )}
-                        </div>
-                        <div className="strategy-scene-grid">
-                          {card.scenes.map((sceneCard) => (
-                            <section
-                              key={`${card.symbol}-${sceneCard.scene}`}
-                              className={`strategy-scene-slot ${sceneCard.rows.length > 0 ? "filled" : "empty"}`}
-                            >
-                              <div className="strategy-scene-slot-head">
-                                <span>{humanScene(sceneCard.scene)}</span>
-                              </div>
-                              {sceneCard.rows.length > 0 ? (
-                                <div className="strategy-scene-token-list">
-                                  {sceneCard.rows.slice(0, 6).map((row, index) => (
-                                    <span
-                                      key={row.id}
-                                      className={`strategy-scene-token ${resolveStrategyTokenTone(row)}`}
-                                      title={buildStrategyTokenTitle(row)}
-                                    >
-                                      {index + 1}
-                                    </span>
-                                  ))}
-                                  {sceneCard.rows.length > 6 ? (
-                                    <span className="strategy-scene-token more" title={`还有 ${sceneCard.rows.length - 6} 条策略`}>
-                                      +{sceneCard.rows.length - 6}
-                                    </span>
-                                  ) : null}
-                                </div>
-                              ) : (
-                                <div className="strategy-scene-empty">缺少策略</div>
-                              )}
-                            </section>
-                          ))}
-                        </div>
-                        <div className="strategy-symbol-card-foot">
-                          <div>最近上线：{textOrDash(card.latestEffectiveTime)}</div>
-                          {card.missingScenes.length > 0 && canGapFill ? (
-                            <button
-                              className="btn light"
-                              onClick={() => handleFillSingleCard(card)}
-                              disabled={gapFillBusyKey === card.symbol}
-                            >
-                              {gapFillBusyKey === card.symbol ? "补充中..." : "补齐该品种缺口"}
-                            </button>
-                          ) : null}
-                        </div>
-                      </article>
-                    ))
-                  ) : (
-                    <div className="live-item">当前筛选条件下还没有可展示的策略覆盖卡片。</div>
-                  )}
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="table">
-                  <table className="resizable-table">
-                    <colgroup>
-                      {Array.from({ length: 13 }).map((_, index) => (
-                        <col key={index} style={strategyColumns.colStyle(index)} />
+                        </th>
                       ))}
-                    </colgroup>
-                    <thead>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {liveRows.length > 0 ? (
+                      liveRows.map((row) => {
+                        const todaySummary = `信号 ${row.todaySignalCount} / 订单 ${row.todayOrderCount} / 成交 ${row.todayTradeCount} / 盈亏 ${row.todayPnl}`;
+                        const latestSignal = [sanitizeDisplayTime(row.latestSignalTime), row.latestSignalAction !== "-" ? row.latestSignalAction : "", row.latestSignalSummary !== "-" ? row.latestSignalSummary : ""].filter(Boolean).join(" / ");
+                        return (
+                          <tr key={row.id}>
+                            <td className="strategy-action-cell">
+                              <div className="strategy-row-actions">
+                                {row.status === "ACTIVE" ? (
+                                  <>
+                                    <button className="btn danger" onClick={() => handleOffline(row)} disabled={!canOffline}>下线</button>
+                                    <button className="btn success" onClick={() => handleRegenerate(row)} disabled={!canGenerate}>策略生成并回测</button>
+                                  </>
+                                ) : (
+                                  <>
+                                    <button className="btn success" onClick={() => handleOnline(row)} disabled={!canOnline}>上线</button>
+                                    <button className="btn success" onClick={() => handleRegenerate(row)} disabled={!canGenerate}>策略生成并回测</button>
+                                  </>
+                                )}
+                              </div>
+                            </td>
+                            <td title={row.description || row.strategyName}>{row.strategyName}</td>
+                            <td title={row.description || "-"}>{row.description || "-"}</td>
+                            <td title={row.strategyVersion}>{row.strategyVersion}</td>
+                            <td title={row.symbolScope}>{row.symbolScope}</td>
+                            <td title={row.textScope}>{row.textScope}</td>
+                            <td title={humanScene(row.scene)}>{humanScene(row.scene)}</td>
+                            <td><span className={`tag ${row.status === "ACTIVE" ? "green" : "orange"}`}>{humanStatus(row.status)}</span></td>
+                            <td title={todaySummary}>{todaySummary}</td>
+                            <td title={latestSignal || "-"}>{latestSignal || "-"}</td>
+                            <td title={textOrDash(row.effectiveTime)}>{textOrDash(row.effectiveTime)}</td>
+                            <td title={textOrDash(row.retireTime)}>{textOrDash(row.retireTime)}</td>
+                            <td title={row.source}>{row.source}</td>
+                          </tr>
+                        );
+                      })
+                    ) : (
                       <tr>
-                        {["操作", "策略名称", "策略描述", "版本", "交易品种", "频率", "场景", "状态", "今日表现", "最近信号", "上线时间", "下线时间", "来源"].map((title, index) => (
-                          <th key={title}>
-                            <div className="th-content">
-                              <span>{title}</span>
-                              {index < 12 ? <span className="col-resize-handle" onMouseDown={(event) => strategyColumns.startResize(index, event)} /> : null}
-                            </div>
-                          </th>
-                        ))}
+                        <td colSpan={13}>当前还没有可展示的实盘策略。</td>
                       </tr>
-                    </thead>
-                    <tbody>
-                      {liveRows.length > 0 ? (
-                        liveRows.map((row) => {
-                          const todaySummary = `信号 ${row.todaySignalCount} / 订单 ${row.todayOrderCount} / 成交 ${row.todayTradeCount} / 盈亏 ${row.todayPnl}`;
-                          const latestSignal = [sanitizeDisplayTime(row.latestSignalTime), row.latestSignalAction !== "-" ? row.latestSignalAction : "", row.latestSignalSummary !== "-" ? row.latestSignalSummary : ""].filter(Boolean).join(" / ");
-                          return (
-                            <tr key={row.id}>
-                              <td className="strategy-action-cell">
-                                <div className="strategy-row-actions">
-                                  {row.status === "ACTIVE" ? (
-                                    <>
-                                      <button className="btn danger" onClick={() => handleOffline(row)} disabled={!canOffline}>下线</button>
-                                      <button className="btn success" onClick={() => handleRegenerate(row)} disabled={!canGenerate}>策略生成并回测</button>
-                                    </>
-                                  ) : (
-                                    <>
-                                      <button className="btn success" onClick={() => handleOnline(row)} disabled={!canOnline}>上线</button>
-                                      <button className="btn success" onClick={() => handleRegenerate(row)} disabled={!canGenerate}>策略生成并回测</button>
-                                    </>
-                                  )}
-                                </div>
-                              </td>
-                              <td title={row.description || row.strategyName}>{row.strategyName}</td>
-                              <td title={row.description || "-"}>{row.description || "-"}</td>
-                              <td title={row.strategyVersion}>{row.strategyVersion}</td>
-                              <td title={row.symbolScope}>{row.symbolScope}</td>
-                              <td title={row.textScope}>{row.textScope}</td>
-                              <td title={humanScene(row.scene)}>{humanScene(row.scene)}</td>
-                              <td><span className={`tag ${row.status === "ACTIVE" ? "green" : "orange"}`}>{humanStatus(row.status)}</span></td>
-                              <td title={todaySummary}>{todaySummary}</td>
-                              <td title={latestSignal || "-"}>{latestSignal || "-"}</td>
-                              <td title={textOrDash(row.effectiveTime)}>{textOrDash(row.effectiveTime)}</td>
-                              <td title={textOrDash(row.retireTime)}>{textOrDash(row.retireTime)}</td>
-                              <td title={row.source}>{row.source}</td>
-                            </tr>
-                          );
-                        })
-                      ) : (
-                        <tr>
-                          <td colSpan={13}>当前还没有可展示的实盘策略。</td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-                <PaginationBar
-                  pagination={strategyPagination}
-                  onPrev={() => setStrategyPagination((current) => ({ ...current, page: Math.max(1, current.page - 1) }))}
-                  onNext={() => setStrategyPagination((current) => ({ ...current, page: current.page + 1 }))}
-                />
-              </>
-            )}
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <PaginationBar
+                pagination={strategyPagination}
+                onPrev={() => setStrategyPagination((current) => ({ ...current, page: Math.max(1, current.page - 1) }))}
+                onNext={() => setStrategyPagination((current) => ({ ...current, page: current.page + 1 }))}
+              />
+            </>
           </>
         ) : null}
 
