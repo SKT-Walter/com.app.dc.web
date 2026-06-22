@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PageLoadingOverlay } from "../../components/PageLoadingOverlay";
 import { fetchWorkflowOverview } from "../../lib/workbenchApi";
+import { StrategyOptimizationWorkbench } from "./StrategyOptimizationWorkbench";
+import { WorkflowPromptPanel } from "./WorkflowPromptPanel";
 
 type WorkflowMode = "generation" | "evolution" | "trace";
 type Tone = "blue" | "green" | "orange" | "red" | "purple";
@@ -174,6 +176,12 @@ function statusLabel(status: string) {
   return "进行中";
 }
 
+function modeLabel(mode: WorkflowMode) {
+  if (mode === "generation") return "策略生成改进";
+  if (mode === "evolution") return "实盘进化";
+  return "全链路追踪";
+}
+
 function sceneCodeLabel(code: string) {
   const normalized = String(code ?? "").trim().toLowerCase();
   return sceneOptions.find((item) => item.value === normalized)?.label ?? (code || "-");
@@ -326,9 +334,6 @@ export function WorkbenchWorkflowPage() {
       if (requestedBatchId !== data.batchId) {
         setRequestedBatchId(data.batchId || "");
       }
-      if (data.mode !== mode) {
-        setMode(data.mode);
-      }
     } catch (err: any) {
       setOverview(emptyOverview);
       setError(String(err?.message ?? err ?? "加载失败"));
@@ -396,8 +401,6 @@ export function WorkbenchWorkflowPage() {
     return { total, running, success, repair };
   }, [overview.taskTotal, tasks]);
 
-
-
   return (
     <section className="workflow-page">
       <PageLoadingOverlay visible={loading} text="正在加载策略优化工作流..." />
@@ -409,7 +412,8 @@ export function WorkbenchWorkflowPage() {
           </div>
         </div>
 
-
+        <WorkflowPromptPanel canEdit />
+        <StrategyOptimizationWorkbench />
 
         {error ? <p className="danger-text">{error}</p> : null}
 
@@ -434,7 +438,7 @@ export function WorkbenchWorkflowPage() {
               <h3>当前批次</h3>
               <p>{overview.focus || currentBatch?.focus || "系统内策略生成 / 回测 / 发布工作流"}</p>
             </div>
-            <span className="tag green">{currentBatch?.latestUpdateTime || overview.dateTo || "-"}</span>
+            <span className="tag green">{modeLabel(mode)}</span>
           </div>
 
           <div className="workflow-summary-grid">
@@ -604,8 +608,8 @@ export function WorkbenchWorkflowPage() {
 
               <div className="workflow-detail-block">
                 <h4>批次信息</h4>
-                <p>{overview.focus || currentBatch?.focus || "当前批次暂无补充说明"}</p>
-                <p>统计范围：{overview.dateFrom || "-"} 至 {overview.dateTo || "-"}</p>
+                <p>批次：{currentBatch?.name || overview.batchId || "-"}</p>
+                <p>目标：{overview.focus || currentBatch?.focus || "-"}</p>
               </div>
             </div>
           ) : (
@@ -615,7 +619,33 @@ export function WorkbenchWorkflowPage() {
       </div>
 
       <div className="workflow-bottom-grid">
-
+        <div className="workflow-funnel-card">
+          <div className="workflow-section-head">
+            <div>
+              <h3>全链路追踪</h3>
+              <p>把信号、订单、成交、持仓和盈亏闭环放在一个视角里看。</p>
+            </div>
+            <span className="tag blue">真实统计</span>
+          </div>
+          <div className="workflow-trace-list">
+            {overview.trace.map((item) => (
+              <div key={`${item.step}-${item.value}`} className="workflow-trace-row">
+                <div className="workflow-trace-head">
+                  <span className={`workflow-status-pill ${toneClass(item.tone)}`}>{item.step}</span>
+                  <strong>{item.value}</strong>
+                </div>
+                <div className="workflow-funnel-track">
+                  <div className={`workflow-funnel-fill ${toneClass(item.tone)}`} style={{ width: item.rate || "0%" }} />
+                </div>
+                <div className="workflow-trace-foot">
+                  <span>转化率 {item.rate}</span>
+                  <span>{item.note}</span>
+                </div>
+              </div>
+            ))}
+            {!overview.trace.length && !loading ? <div className="workflow-board-empty">当前批次暂无链路追踪数据</div> : null}
+          </div>
+        </div>
 
         <div className="workflow-timeline-card">
           <div className="workflow-section-head">
