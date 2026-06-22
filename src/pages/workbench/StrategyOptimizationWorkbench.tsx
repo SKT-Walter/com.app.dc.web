@@ -434,7 +434,7 @@ function normalizeEvolutionLoopSnapshot(raw: any): EvolutionLoopSnapshot {
     taskTotal: Number(summary?.taskTotal ?? raw?.taskTotal ?? 0) || 0,
     runningCount: Number(summary?.runningCount ?? raw?.runningCount ?? 0) || 0,
     successCount: Number(summary?.successCount ?? raw?.successCount ?? 0) || 0,
-    latestUpdateTime: String(summary?.latestUpdateTime ?? latestBatch?.updatedAt ?? "").trim(),
+    latestUpdateTime: String(summary?.latestUpdateTime ?? latestBatch?.latestUpdateTime ?? latestBatch?.updatedAt ?? "").trim(),
     focus: String(topProblem?.code ?? latestBatch?.focus ?? latestBatch?.focusCode ?? "").trim(),
     issueSummary: issueSummary
       .map((item: any) => ({
@@ -930,6 +930,7 @@ export function StrategyOptimizationWorkbench() {
         }),
         fetchWorkflowOverview({
           mode: "evolution",
+          inventoryMode: "problem",
           batchId: "",
           batchLimit: 8,
           taskLimit: 80,
