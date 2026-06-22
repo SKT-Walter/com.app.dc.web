@@ -54,7 +54,32 @@ type PaginationState = {
 
 type RecordTab = "task" | "publish";
 
-const today = new Date().toISOString().slice(0, 10);
+function padDatePart(value: number) {
+  return String(value).padStart(2, "0");
+}
+
+function formatLocalDate(value: Date) {
+  return `${value.getFullYear()}-${padDatePart(value.getMonth() + 1)}-${padDatePart(value.getDate())}`;
+}
+
+function parseLocalDate(dateText: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateText ?? "").trim());
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const value = new Date(year, month - 1, day);
+  if (value.getFullYear() !== year || value.getMonth() !== month - 1 || value.getDate() !== day) {
+    return null;
+  }
+  return value;
+}
+
+function isValidDateInput(value?: string) {
+  return parseLocalDate(String(value ?? "")) !== null;
+}
+
+const today = formatLocalDate(new Date());
 const fallbackSupportedTexts = ["1m", "5m", "15m", "30m", "1h", "1d"];
 const maxBacktestBarsByText: Record<string, number> = {
   "1m": 525600,
@@ -108,9 +133,10 @@ function resolveDefaultDays(text?: string) {
 }
 
 function shiftDate(dateText: string, days: number) {
-  const value = new Date(`${dateText}T00:00:00`);
+  const value = parseLocalDate(dateText);
+  if (!value) return today;
   value.setDate(value.getDate() + days);
-  return value.toISOString().slice(0, 10);
+  return formatLocalDate(value);
 }
 
 function suggestDefaultBeginDate(text: string, endDate: string) {
@@ -122,8 +148,8 @@ function suggestMaxBeginDate(text: string, endDate: string) {
 }
 
 function estimateBacktestBars(text: string, beginDate: string, endDate: string) {
-  const begin = new Date(`${beginDate}T00:00:00`).getTime();
-  const end = new Date(`${endDate}T00:00:00`).getTime();
+  const begin = parseLocalDate(beginDate)?.getTime() ?? Number.NaN;
+  const end = parseLocalDate(endDate)?.getTime() ?? Number.NaN;
   if (!Number.isFinite(begin) || !Number.isFinite(end)) return 0;
   const orderedBegin = Math.min(begin, end);
   const orderedEnd = Math.max(begin, end);
@@ -131,8 +157,8 @@ function estimateBacktestBars(text: string, beginDate: string, endDate: string) 
   return Math.max(0, days * resolveBarsPerDay(text));
 }
 
-const defaultBacktestBeginDate = suggestDefaultBeginDate(fallbackDefaultText, today);
-const defaultBacktestEndDate = today;
+const defaultBacktestEndDate = shiftDate(today, -1);
+const defaultBacktestBeginDate = suggestDefaultBeginDate(fallbackDefaultText, defaultBacktestEndDate);
 
 function parseTime(value?: string) {
   return new Date(String(value ?? "").replace(" ", "T")).getTime() || 0;
@@ -548,6 +574,18 @@ export function WorkbenchBacktestPage() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (!isValidDateInput(endDate)) {
+      setEndDate(defaultBacktestEndDate);
+    }
+  }, [endDate]);
+
+  useEffect(() => {
+    if (!isValidDateInput(beginDate)) {
+      setBeginDate(suggestDefaultBeginDate(text || defaultText || fallbackDefaultText, isValidDateInput(endDate) ? endDate : defaultBacktestEndDate));
+    }
+  }, [beginDate, defaultText, endDate, text]);
 
   useEffect(() => {
     let cancelled = false;
