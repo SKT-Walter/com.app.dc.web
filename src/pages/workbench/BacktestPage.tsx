@@ -363,7 +363,7 @@ function normalizeTaskRow(item: any, serverTime?: string): BacktestTaskRow {
     publishLiveStatus:
       isSuccessStatus(statusCode) &&
       (
-        Boolean(publish?.active)
+        Boolean(publish?.publishedToLive)
         || String(publish?.releaseEventType ?? "").trim() !== ""
         || String(publish?.releaseEventTime ?? "").trim() !== ""
       )
@@ -685,20 +685,15 @@ export function WorkbenchBacktestPage() {
     setBeginDate(suggestDefaultBeginDate(nextText, endDate));
   }, [defaultText, endDate, selectedTaskId, taskOptions]);
 
-  const publishedTaskCount = useMemo(
-    () => tasks.filter((item) => String(item.publishLiveStatus ?? "").trim().length > 0).length,
-    [tasks],
-  );
-
   const metrics = useMemo(
     () => [
       { label: "回测任务总数", value: String(taskSummary.total), hint: "默认显示今天提交的回测任务" },
       { label: "回测成功", value: String(taskSummary.success), hint: "可以直接查看报告" },
       { label: "已挂起", value: String(taskSummary.suspended), hint: "等待重试等任务会显示在这里" },
-      { label: "发布记录", value: String(Math.max(publishPagination.total, publishedTaskCount)), hint: "当前查询范围内的发布记录" },
+      { label: "发布记录", value: String(publishPagination.total), hint: "当前查询范围内的发布记录" },
       { label: "运行中", value: String(taskSummary.running), hint: "等待任务处理完成" },
     ],
-    [publishPagination.total, publishedTaskCount, taskSummary],
+    [publishPagination.total, taskSummary],
   );
 
   function openNotice(title: string, content: string) {
