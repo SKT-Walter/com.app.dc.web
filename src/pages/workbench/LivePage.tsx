@@ -58,6 +58,16 @@ type LiveStrategyRow = {
   latestSignalTime: string;
   latestSignalAction: string;
   latestSignalSummary: string;
+  latestEvolutionTaskId: string;
+  latestEvolutionVersion: string;
+  latestEvolutionStatus: string;
+  latestEvolutionStage: string;
+  latestEvolutionStageLabel: string;
+  latestEvolutionSummary: string;
+  latestEvolutionUpdateTime: string;
+  latestEvolutionPauseSuggested: boolean;
+  latestEvolutionOfflineTriggered: boolean;
+  latestEvolutionOfflineMessage: string;
   payload: string;
 };
 
@@ -442,6 +452,48 @@ function humanScene(value: string) {
   return value;
 }
 
+function evolutionTagClass(row: LiveStrategyRow) {
+  if (!row.latestEvolutionTaskId || row.latestEvolutionTaskId === "-") return "light";
+  const status = String(row.latestEvolutionStatus ?? "").trim().toUpperCase();
+  const stage = String(row.latestEvolutionStage ?? "").trim().toLowerCase();
+  if (status.includes("FAIL") || stage.includes("fail")) return "red";
+  if (status.includes("RUNNING") || status.includes("PENDING") || stage.includes("queue")) return "blue";
+  if (row.latestEvolutionOfflineTriggered) return "orange";
+  if (status.includes("SUCCESS")) return "green";
+  return "light";
+}
+
+function evolutionLabel(row: LiveStrategyRow) {
+  if (!row.latestEvolutionTaskId || row.latestEvolutionTaskId === "-") return "未触发";
+  const stageLabel = String(row.latestEvolutionStageLabel ?? "").trim();
+  const status = String(row.latestEvolutionStatus ?? "").trim();
+  if (row.latestEvolutionOfflineTriggered && stageLabel && stageLabel !== "-") return `已下线 / ${stageLabel}`;
+  if (row.latestEvolutionOfflineTriggered) return "已下线并进化";
+  if (stageLabel && stageLabel !== "-") return stageLabel;
+  return status || "已触发";
+}
+
+function evolutionSummary(row: LiveStrategyRow) {
+  if (!row.latestEvolutionTaskId || row.latestEvolutionTaskId === "-") return "-";
+  const parts: string[] = [];
+  if (row.latestEvolutionVersion && row.latestEvolutionVersion !== "-") {
+    parts.push(row.latestEvolutionVersion);
+  }
+  if (row.latestEvolutionPauseSuggested) {
+    parts.push(row.latestEvolutionOfflineTriggered ? "AI建议暂停已执行" : "AI建议暂停");
+  }
+  if (row.latestEvolutionSummary && row.latestEvolutionSummary !== "-") {
+    parts.push(row.latestEvolutionSummary);
+  }
+  if (row.latestEvolutionOfflineMessage && row.latestEvolutionOfflineMessage !== "-") {
+    parts.push(row.latestEvolutionOfflineMessage);
+  }
+  if (row.latestEvolutionUpdateTime && row.latestEvolutionUpdateTime !== "-") {
+    parts.push(formatDisplayDateTime(row.latestEvolutionUpdateTime));
+  }
+  return parts.join(" / ") || "-";
+}
+
 function humanStructure(value: string) {
   const text = String(value ?? "").trim().toUpperCase();
   if (!text || text === "-") return "-";
@@ -559,6 +611,16 @@ function normalizeStrategyRow(item: any): LiveStrategyRow {
     latestSignalTime: sanitizeDisplayTime(item?.latestSignalTime),
     latestSignalAction: textOrDash(item?.latestSignalAction),
     latestSignalSummary: textOrDash(item?.latestSignalSummary),
+    latestEvolutionTaskId: textOrDash(item?.latestEvolutionTaskId),
+    latestEvolutionVersion: textOrDash(item?.latestEvolutionVersion),
+    latestEvolutionStatus: String(item?.latestEvolutionStatus ?? ""),
+    latestEvolutionStage: String(item?.latestEvolutionStage ?? ""),
+    latestEvolutionStageLabel: String(item?.latestEvolutionStageLabel ?? ""),
+    latestEvolutionSummary: textOrDash(item?.latestEvolutionSummary),
+    latestEvolutionUpdateTime: sanitizeDisplayTime(item?.latestEvolutionUpdateTime),
+    latestEvolutionPauseSuggested: Boolean(item?.latestEvolutionPauseSuggested),
+    latestEvolutionOfflineTriggered: Boolean(item?.latestEvolutionOfflineTriggered),
+    latestEvolutionOfflineMessage: textOrDash(item?.latestEvolutionOfflineMessage),
     payload: String(item?.payload ?? ""),
   };
 }
@@ -723,7 +785,7 @@ export function WorkbenchLivePage() {
   const canOffline = hasActionPermission("live.offline");
   const canBatchDeleteOffline = hasActionPermission("live.batchDeleteOffline");
   const initialReportDate = localDateText();
-  const strategyColumns = useResizableColumns([220, 176, 280, 88, 120, 88, 88, 88, 260, 260, 160, 160, 110], 88);
+  const strategyColumns = useResizableColumns([220, 176, 280, 88, 120, 88, 88, 88, 280, 260, 160, 160, 110, 160], 88);
   const signalColumns = useResizableColumns([168, 120, 72, 72, 72, 88, 88, 150, 88, 100, 100, 100, 220], 88);
   const orderColumns = useResizableColumns([168, 168, 120, 88, 160, 72, 104, 104, 104, 160, 88, 88, 168, 168, 96, 96, 96, 96, 96, 96, 96, 96, 110, 180], 88);
   const tradeColumns = useResizableColumns([168, 168, 120, 88, 160, 72, 104, 104, 160, 88, 88, 168, 168, 168, 96, 96, 96, 110], 88);
@@ -1751,17 +1813,17 @@ export function WorkbenchLivePage() {
               <div className="table">
                 <table className="resizable-table">
                   <colgroup>
-                    {Array.from({ length: 13 }).map((_, index) => (
+                    {Array.from({ length: 14 }).map((_, index) => (
                       <col key={index} style={strategyColumns.colStyle(index)} />
                     ))}
                   </colgroup>
                   <thead>
                     <tr>
-                      {["操作", "策略名称", "策略描述", "版本", "交易品种", "频率", "场景", "状态", "今日表现", "最近信号", "上线时间", "下线时间", "来源"].map((title, index) => (
+                      {["操作", "策略名称", "策略描述", "版本", "交易品种", "频率", "场景", "状态", "自我进化", "今日表现", "最近信号", "上线时间", "下线时间", "来源"].map((title, index) => (
                         <th key={title}>
                           <div className="th-content">
                             <span>{title}</span>
-                            {index < 12 ? <span className="col-resize-handle" onMouseDown={(event) => strategyColumns.startResize(index, event)} /> : null}
+                            {index < 13 ? <span className="col-resize-handle" onMouseDown={(event) => strategyColumns.startResize(index, event)} /> : null}
                           </div>
                         </th>
                       ))}
@@ -1772,6 +1834,7 @@ export function WorkbenchLivePage() {
                       liveRows.map((row) => {
                         const todaySummary = `信号 ${row.todaySignalCount} / 订单 ${row.todayOrderCount} / 成交 ${row.todayTradeCount} / 盈亏 ${row.todayPnl}`;
                         const latestSignal = [sanitizeDisplayTime(row.latestSignalTime), row.latestSignalAction !== "-" ? row.latestSignalAction : "", row.latestSignalSummary !== "-" ? row.latestSignalSummary : ""].filter(Boolean).join(" / ");
+                        const latestEvolution = evolutionSummary(row);
                         return (
                           <tr key={row.id}>
                             <td className="strategy-action-cell">
@@ -1796,6 +1859,10 @@ export function WorkbenchLivePage() {
                             <td title={row.textScope}>{row.textScope}</td>
                             <td title={humanScene(row.scene)}>{humanScene(row.scene)}</td>
                             <td><span className={`tag ${row.status === "ACTIVE" ? "green" : "orange"}`}>{humanStatus(row.status)}</span></td>
+                            <td title={latestEvolution}>
+                              <span className={`tag ${evolutionTagClass(row)}`}>{evolutionLabel(row)}</span>
+                              <div>{latestEvolution}</div>
+                            </td>
                             <td title={todaySummary}>{todaySummary}</td>
                             <td title={latestSignal || "-"}>{latestSignal || "-"}</td>
                             <td title={textOrDash(row.effectiveTime)}>{textOrDash(row.effectiveTime)}</td>
@@ -1806,7 +1873,7 @@ export function WorkbenchLivePage() {
                       })
                     ) : (
                       <tr>
-                        <td colSpan={13}>当前还没有可展示的实盘策略。</td>
+                        <td colSpan={14}>当前还没有可展示的实盘策略。</td>
                       </tr>
                     )}
                   </tbody>
