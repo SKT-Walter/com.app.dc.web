@@ -309,13 +309,13 @@ export function WorkbenchReviewPage() {
         <div className="table">
           <table className="resizable-table">
             <colgroup>
-              {Array.from({ length: 7 }).map((_, index) => (
+              {Array.from({ length: 9 }).map((_, index) => (
                 <col key={index} style={reviewColumns.colStyle(index)} />
               ))}
             </colgroup>
             <thead>
               <tr>
-                {["日期", "QuantId", "策略摘要", "生成时间", "实现盈亏", "成交笔数", "操作"].map((title, index, all) => (
+                {["日期", "QuantId", "策略摘要", "生成时间", "实现盈亏", "手续费", "浮动盈亏", "成交笔数", "操作"].map((title, index, all) => (
                   <th key={title}>
                     <div className="th-content">
                       <span>{title}</span>
@@ -336,6 +336,8 @@ export function WorkbenchReviewPage() {
                     <td title={row.strategySummary}>{row.strategySummary}</td>
                     <td>{row.generatedAt}</td>
                     <td>{row.realizedPnl}</td>
+                    <td>{row.fee}</td>
+                    <td>{row.floatingPnl}</td>
                     <td>{row.tradeCount}</td>
                     <td>
                       <div className="row-actions">
@@ -347,7 +349,7 @@ export function WorkbenchReviewPage() {
                 ))
               ) : (
                 <tr>
-                  <td colSpan={7}>最近 10 天暂无可展示的复盘报告。</td>
+                  <td colSpan={9}>最近 10 天暂无可展示的复盘报告。</td>
                 </tr>
               )}
             </tbody>
