@@ -53,7 +53,6 @@ async function onSubmit(event: FormEvent) {
             <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} disabled={submitting} />
           </div>
           {error ? <div className="alert error">{error}</div> : null}
-          {submitting ? <div className="alert info">登录中，正在验证账号和权限...</div> : null}
           <div className="actions center">
             <button type="submit" className="btn primary" disabled={submitting}>
               {submitting ? "登录中..." : "登录"}
