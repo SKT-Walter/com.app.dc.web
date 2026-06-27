@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { PageLoadingOverlay } from "../../components/PageLoadingOverlay";
 import { WorkbenchModal } from "../../components/WorkbenchModal";
+import { useDocumentVisible } from "../../lib/useDocumentVisible";
 import { useResizableColumns } from "../../lib/useResizableColumns";
 import {
   fetchQuantDailyReview,
@@ -27,6 +28,8 @@ type ReportCard = {
   values: string[];
 };
 
+const REVIEW_POLL_INTERVAL_MS = 15000;
+
 function downloadHtml(filename: string, html: string) {
   const blob = new Blob([html], { type: "text/html;charset=utf-8" });
   const url = URL.createObjectURL(blob);
@@ -45,6 +48,7 @@ function readHtmlPayload(data: any): { html: string; path: string } {
 }
 
 export function WorkbenchReviewPage() {
+  const documentVisible = useDocumentVisible();
   const reviewColumns = useResizableColumns([112, 156, 300, 168, 108, 108, 108, 96, 132], 88);
   const [dailyRows, setDailyRows] = useState<QuantReviewRow[]>([]);
   const [cards, setCards] = useState<ReportCard[]>([
@@ -123,12 +127,12 @@ export function WorkbenchReviewPage() {
     }
 
     loadDailyRows();
-    const timer = window.setInterval(loadDailyRows, 5000);
+    const timer = documentVisible ? window.setInterval(loadDailyRows, REVIEW_POLL_INTERVAL_MS) : undefined;
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      if (timer) window.clearInterval(timer);
     };
-  }, []);
+  }, [documentVisible]);
 
   const summary = useMemo(() => {
     const pnlTotal = dailyRows.reduce((sum, row) => sum + Number(row.realizedPnl || 0), 0);

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { PageLoadingOverlay } from "../../components/PageLoadingOverlay";
 import { WorkbenchModal } from "../../components/WorkbenchModal";
 import { hasActionPermission } from "../../lib/permission";
+import { useDocumentVisible } from "../../lib/useDocumentVisible";
 import { useResizableColumns } from "../../lib/useResizableColumns";
 import {
   analyzeExternalStrategyQuality,
@@ -79,6 +80,8 @@ const defaultBacktestDaysByText: Record<string, number> = {
   "1d": 730,
 };
 const fallbackDefaultText = "15m";
+const GENERATION_POLL_INTERVAL_MS = 15000;
+const QUALITY_POLL_INTERVAL_MS = 20000;
 const defaultDescription =
   "EMA20 大于 EMA60 时只做多，价格回踩 EMA20 后重新收阳再开多；EMA20 小于 EMA60 时只做空。";
 
@@ -400,6 +403,7 @@ function PaginationBar({
 }
 
 export function WorkbenchGeneratePage() {
+  const documentVisible = useDocumentVisible();
   const canCreateGeneration = hasActionPermission("generate.create");
   const canBatchGenerate = hasActionPermission("generate.batchCreate");
   const generationColumns = useResizableColumns([168, 176, 108, 120, 180, 300, 96, 88, 120, 96, 108, 88, 176, 136], 88);
@@ -495,12 +499,12 @@ export function WorkbenchGeneratePage() {
     };
     loadRows();
     const isTodayQuery = queryRange.start === today && queryRange.end === today;
-    const timer = isTodayQuery ? window.setInterval(loadRows, 5000) : undefined;
+    const timer = isTodayQuery && documentVisible ? window.setInterval(loadRows, GENERATION_POLL_INTERVAL_MS) : undefined;
     return () => {
       cancelled = true;
       if (timer) window.clearInterval(timer);
     };
-  }, [pagination.page, pagination.pageSize, queryRange]);
+  }, [documentVisible, pagination.page, pagination.pageSize, queryRange]);
 
   useEffect(() => {
     if (activeTab !== "quality") {
@@ -534,12 +538,12 @@ export function WorkbenchGeneratePage() {
         });
     };
     loadRows();
-    const timer = window.setInterval(loadRows, 5000);
+    const timer = documentVisible ? window.setInterval(loadRows, QUALITY_POLL_INTERVAL_MS) : undefined;
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      if (timer) window.clearInterval(timer);
     };
-  }, [activeTab, qualityPagination.page, qualityPagination.pageSize, qualityRange, qualitySourceType]);
+  }, [activeTab, documentVisible, qualityPagination.page, qualityPagination.pageSize, qualityRange, qualitySourceType]);
 
   useEffect(() => {
     if (activeTab !== "quality" || qualityBusyId || batchAnalyzeQueue.length <= 0) {

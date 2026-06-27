@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState, type MouseEvent a
 import { PageLoadingOverlay } from "../../components/PageLoadingOverlay";
 import type { ServiceTopologyGraphHandle } from "../../components/ServiceTopologyGraph";
 import { WorkbenchModal } from "../../components/WorkbenchModal";
+import { useDocumentVisible } from "../../lib/useDocumentVisible";
 import { useResizableColumns } from "../../lib/useResizableColumns";
 import type { IngressSnapshot } from "../../types/gateway";
 import {
@@ -104,6 +105,10 @@ const tenDaysAgo = (() => {
 })();
 const pageSize = 20;
 const errorDays = 2;
+const SYSTEM_OVERVIEW_POLL_INTERVAL_MS = 15000;
+const SYSTEM_ERROR_POLL_INTERVAL_MS = 15000;
+const SYSTEM_SNAPSHOT_POLL_INTERVAL_MS = 15000;
+const SYSTEM_HISTORY_POLL_INTERVAL_MS = 120000;
 
 const networkPreviewNodes: NetworkNode[] = [
   { serviceName: "GW", status: "CONNECTED", localAddress: "14.0.47.20:3002", inbound: 7, outbound: 12, inboundServices: ["BatchSvr"], outboundServices: ["QuantSvr", "INDSvr", "SIMSvr"] },
@@ -379,6 +384,7 @@ function toServerPoints(items: any[], key: "cpuUsagePct" | "memoryUsagePct") {
 }
 
 export function WorkbenchSystemPage() {
+  const documentVisible = useDocumentVisible();
   const moduleColumns = useResizableColumns([132, 108, 420], 88);
   const errorColumns = useResizableColumns([168, 96, 112, 420, 80, 88], 88);
   const processColumns = useResizableColumns([120, 96, 88, 168, 120, 96, 96, 132], 88);
@@ -441,12 +447,12 @@ export function WorkbenchSystemPage() {
         });
     };
     loadOverview();
-    const timer = window.setInterval(loadOverview, 5000);
+    const timer = documentVisible ? window.setInterval(loadOverview, SYSTEM_OVERVIEW_POLL_INTERVAL_MS) : undefined;
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      if (timer) window.clearInterval(timer);
     };
-  }, [symbols]);
+  }, [documentVisible, symbols]);
 
   useEffect(() => {
     if (activeTab !== "error") return;
@@ -470,12 +476,12 @@ export function WorkbenchSystemPage() {
         });
     };
     loadErrors();
-    const timer = window.setInterval(loadErrors, 5000);
+    const timer = documentVisible ? window.setInterval(loadErrors, SYSTEM_ERROR_POLL_INTERVAL_MS) : undefined;
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      if (timer) window.clearInterval(timer);
     };
-  }, [activeTab, currentPage]);
+  }, [activeTab, currentPage, documentVisible]);
 
   useEffect(() => {
     if (activeTab !== "server") return;
@@ -496,14 +502,14 @@ export function WorkbenchSystemPage() {
     };
     loadSnapshot();
     loadHistory();
-    const snapshotTimer = window.setInterval(loadSnapshot, 5000);
-    const historyTimer = window.setInterval(loadHistory, 60000);
+    const snapshotTimer = documentVisible ? window.setInterval(loadSnapshot, SYSTEM_SNAPSHOT_POLL_INTERVAL_MS) : undefined;
+    const historyTimer = documentVisible ? window.setInterval(loadHistory, SYSTEM_HISTORY_POLL_INTERVAL_MS) : undefined;
     return () => {
       cancelled = true;
-      window.clearInterval(snapshotTimer);
-      window.clearInterval(historyTimer);
+      if (snapshotTimer) window.clearInterval(snapshotTimer);
+      if (historyTimer) window.clearInterval(historyTimer);
     };
-  }, [activeTab]);
+  }, [activeTab, documentVisible]);
 
   useEffect(() => {
     if (activeTab !== "process") return;
@@ -531,14 +537,14 @@ export function WorkbenchSystemPage() {
     };
     loadSnapshot();
     loadHistory();
-    const snapshotTimer = window.setInterval(loadSnapshot, 5000);
-    const historyTimer = window.setInterval(loadHistory, 60000);
+    const snapshotTimer = documentVisible ? window.setInterval(loadSnapshot, SYSTEM_SNAPSHOT_POLL_INTERVAL_MS) : undefined;
+    const historyTimer = documentVisible ? window.setInterval(loadHistory, SYSTEM_HISTORY_POLL_INTERVAL_MS) : undefined;
     return () => {
       cancelled = true;
-      window.clearInterval(snapshotTimer);
-      window.clearInterval(historyTimer);
+      if (snapshotTimer) window.clearInterval(snapshotTimer);
+      if (historyTimer) window.clearInterval(historyTimer);
     };
-  }, [activeTab, selectedService]);
+  }, [activeTab, documentVisible, selectedService]);
 
   useEffect(() => {
     setNetworkPositions((current) => {
@@ -577,12 +583,12 @@ export function WorkbenchSystemPage() {
         .catch(() => undefined);
     };
     loadSnapshot();
-    const timer = window.setInterval(loadSnapshot, 5000);
+    const timer = documentVisible ? window.setInterval(loadSnapshot, SYSTEM_SNAPSHOT_POLL_INTERVAL_MS) : undefined;
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      if (timer) window.clearInterval(timer);
     };
-  }, [activeTab]);
+  }, [activeTab, documentVisible]);
 
   const metricCards = useMemo(() => {
     const info = overview?.overview ?? {};

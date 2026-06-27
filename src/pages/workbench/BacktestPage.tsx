@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { PageLoadingOverlay } from "../../components/PageLoadingOverlay";
 import { WorkbenchModal } from "../../components/WorkbenchModal";
 import { hasActionPermission } from "../../lib/permission";
+import { useDocumentVisible } from "../../lib/useDocumentVisible";
 import { useResizableColumns } from "../../lib/useResizableColumns";
 import {
   createBacktest,
@@ -106,6 +107,7 @@ const barsPerDayByText: Record<string, number> = {
   "1d": 1,
 };
 const fallbackDefaultText = "15m";
+const BACKTEST_POLL_INTERVAL_MS = 15000;
 
 function normalizeTextValue(value?: string) {
   return String(value ?? "").trim().toLowerCase();
@@ -519,6 +521,7 @@ function PaginationBar({
 }
 
 export function WorkbenchBacktestPage() {
+  const documentVisible = useDocumentVisible();
   const canCreateBacktest = hasActionPermission("backtest.create");
   const taskColumns = useResizableColumns([168, 188, 104, 104, 108, 132, 176, 280, 88, 120, 88, 120, 120, 108, 300], 88);
   const publishColumns = useResizableColumns([168, 176, 120, 88, 280, 88, 120, 88, 168, 132], 88);
@@ -655,12 +658,14 @@ export function WorkbenchBacktestPage() {
     loadData();
     const isTodayTaskQuery = taskQuery.start === today && taskQuery.end === today;
     const isTodayPublishQuery = publishQuery.start === today && publishQuery.end === today;
-    const timer = isTodayTaskQuery || isTodayPublishQuery ? window.setInterval(loadData, 5000) : undefined;
+    const timer = (isTodayTaskQuery || isTodayPublishQuery) && documentVisible
+      ? window.setInterval(loadData, BACKTEST_POLL_INTERVAL_MS)
+      : undefined;
     return () => {
       cancelled = true;
       if (timer) window.clearInterval(timer);
     };
-  }, [taskPagination.page, taskPagination.pageSize, taskQuery, publishPagination.page, publishPagination.pageSize, publishQuery]);
+  }, [documentVisible, taskPagination.page, taskPagination.pageSize, taskQuery, publishPagination.page, publishPagination.pageSize, publishQuery]);
 
   const taskOptions = useMemo(
     () =>

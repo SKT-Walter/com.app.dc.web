@@ -2,6 +2,7 @@
 import { PageLoadingOverlay } from "../../components/PageLoadingOverlay";
 import { WorkbenchModal } from "../../components/WorkbenchModal";
 import { hasActionPermission } from "../../lib/permission";
+import { useDocumentVisible } from "../../lib/useDocumentVisible";
 import { useResizableColumns } from "../../lib/useResizableColumns";
 import {
   batchDeleteOfflineLiveStrategies,
@@ -210,6 +211,11 @@ type BalanceFilterState = {
 };
 
 type LiveTab = "strategies" | "signals" | "orders" | "trades" | "positions" | "balances";
+
+const LIVE_SELECTION_POLL_INTERVAL_MS = 15000;
+const LIVE_QUANT_ID_POLL_INTERVAL_MS = 60000;
+const LIVE_STRATEGY_POLL_INTERVAL_MS = 20000;
+const LIVE_DETAIL_POLL_INTERVAL_MS = 10000;
 
 function localDateText(date = new Date()) {
   const year = date.getFullYear();
@@ -779,6 +785,7 @@ function PaginationBar({
 }
 
 export function WorkbenchLivePage() {
+  const documentVisible = useDocumentVisible();
   const canGenerate = hasActionPermission("generate.create");
   const canBatchGenerate = hasActionPermission("generate.batchCreate");
   const canOnline = hasActionPermission("live.online");
@@ -923,12 +930,12 @@ export function WorkbenchLivePage() {
       }
     };
     loadSelections();
-    const timer = window.setInterval(loadSelections, 5000);
+    const timer = documentVisible ? window.setInterval(loadSelections, LIVE_SELECTION_POLL_INTERVAL_MS) : undefined;
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      if (timer) window.clearInterval(timer);
     };
-  }, []);
+  }, [documentVisible]);
 
   useEffect(() => {
     let cancelled = false;
@@ -948,12 +955,12 @@ export function WorkbenchLivePage() {
       }
     };
     loadQuantIds();
-    const timer = window.setInterval(loadQuantIds, 30000);
+    const timer = documentVisible ? window.setInterval(loadQuantIds, LIVE_QUANT_ID_POLL_INTERVAL_MS) : undefined;
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      if (timer) window.clearInterval(timer);
     };
-  }, []);
+  }, [documentVisible]);
 
   useEffect(() => {
     let cancelled = false;
@@ -991,12 +998,12 @@ export function WorkbenchLivePage() {
       }
     };
     loadStrategies();
-    const timer = window.setInterval(loadStrategies, 5000);
+    const timer = documentVisible ? window.setInterval(loadStrategies, LIVE_STRATEGY_POLL_INTERVAL_MS) : undefined;
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      if (timer) window.clearInterval(timer);
     };
-  }, [reportDate, strategyPagination.page, strategyPagination.pageSize, strategyReloadTick, strategyQueryFilters]);
+  }, [documentVisible, reportDate, strategyPagination.page, strategyPagination.pageSize, strategyReloadTick, strategyQueryFilters]);
 
   useEffect(() => {
     if (activeTab !== "signals") return;
@@ -1027,12 +1034,12 @@ export function WorkbenchLivePage() {
       }
     };
     loadSignals();
-    const timer = window.setInterval(loadSignals, 5000);
+    const timer = documentVisible ? window.setInterval(loadSignals, LIVE_DETAIL_POLL_INTERVAL_MS) : undefined;
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      if (timer) window.clearInterval(timer);
     };
-  }, [activeTab, symbols, activeText, signalQueryRange, signalPagination.page, signalPagination.pageSize]);
+  }, [activeTab, documentVisible, symbols, activeText, signalQueryRange, signalPagination.page, signalPagination.pageSize]);
 
   useEffect(() => {
     if (activeTab !== "orders") return;
@@ -1064,12 +1071,12 @@ export function WorkbenchLivePage() {
       }
     };
     loadOrders();
-    const timer = window.setInterval(loadOrders, 5000);
+    const timer = documentVisible ? window.setInterval(loadOrders, LIVE_DETAIL_POLL_INTERVAL_MS) : undefined;
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      if (timer) window.clearInterval(timer);
     };
-  }, [activeTab, orderQueryRange, orderPagination.page, orderPagination.pageSize]);
+  }, [activeTab, documentVisible, orderQueryRange, orderPagination.page, orderPagination.pageSize]);
 
   useEffect(() => {
     if (activeTab !== "trades") return;
@@ -1100,12 +1107,12 @@ export function WorkbenchLivePage() {
       }
     };
     loadTrades();
-    const timer = window.setInterval(loadTrades, 5000);
+    const timer = documentVisible ? window.setInterval(loadTrades, LIVE_DETAIL_POLL_INTERVAL_MS) : undefined;
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      if (timer) window.clearInterval(timer);
     };
-  }, [activeTab, tradeQueryRange, tradePagination.page, tradePagination.pageSize]);
+  }, [activeTab, documentVisible, tradeQueryRange, tradePagination.page, tradePagination.pageSize]);
 
   useEffect(() => {
     if (activeTab !== "positions") return;
@@ -1134,12 +1141,12 @@ export function WorkbenchLivePage() {
       }
     };
     loadPositions();
-    const timer = window.setInterval(loadPositions, 5000);
+    const timer = documentVisible ? window.setInterval(loadPositions, LIVE_DETAIL_POLL_INTERVAL_MS) : undefined;
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      if (timer) window.clearInterval(timer);
     };
-  }, [activeTab, positionQueryFilters, positionPagination.page, positionPagination.pageSize]);
+  }, [activeTab, documentVisible, positionQueryFilters, positionPagination.page, positionPagination.pageSize]);
 
   useEffect(() => {
     if (activeTab !== "balances") return;
@@ -1168,12 +1175,12 @@ export function WorkbenchLivePage() {
       }
     };
     loadBalances();
-    const timer = window.setInterval(loadBalances, 5000);
+    const timer = documentVisible ? window.setInterval(loadBalances, LIVE_DETAIL_POLL_INTERVAL_MS) : undefined;
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      if (timer) window.clearInterval(timer);
     };
-  }, [activeTab, balanceQueryFilters, balancePagination.page, balancePagination.pageSize]);
+  }, [activeTab, documentVisible, balanceQueryFilters, balancePagination.page, balancePagination.pageSize]);
 
   async function openSelectionDetail(row: SelectionRow, target: "scene" | "selection") {
     setDetailTitle(target === "scene" ? `${row.symbol} 场景详情` : `${row.symbol} 策略详情`);
