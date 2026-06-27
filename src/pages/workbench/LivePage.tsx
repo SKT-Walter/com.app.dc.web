@@ -69,7 +69,8 @@ type LiveStrategyRow = {
   latestEvolutionPauseSuggested: boolean;
   latestEvolutionOfflineTriggered: boolean;
   latestEvolutionOfflineMessage: string;
-  payload: string;
+  regenerateText: string;
+  regenerateSymbol: string;
 };
 
 type LiveSignalRow = {
@@ -312,17 +313,6 @@ function firstNonBlankValue(...values: unknown[]) {
   return "";
 }
 
-function parsePayloadObject(payload?: string) {
-  const text = String(payload ?? "").trim();
-  if (!text) return {} as Record<string, any>;
-  try {
-    const parsed = JSON.parse(text);
-    return parsed && typeof parsed === "object" ? parsed : {};
-  } catch {
-    return {};
-  }
-}
-
 function normalizeScopeValue(value?: string) {
   const text = String(value ?? "").trim();
   if (!text || text === "*" || text === "-") return "";
@@ -334,38 +324,12 @@ function resolveRegenerateDefaultDays(text?: string) {
   return normalized === "1m" ? 365 : 730;
 }
 
-function resolveRegenerateText(row: LiveStrategyRow, payload: Record<string, any>) {
-  const nestedPayload = payload?.payload ?? {};
-  const requestPayload = payload?.requestPayload ?? {};
-  const backtestParam = payload?.backtestParam ?? {};
-  return firstNonBlankValue(
-    normalizeScopeValue(row.textScope),
-    payload?.text,
-    payload?.timeframe,
-    nestedPayload?.text,
-    nestedPayload?.timeframe,
-    requestPayload?.text,
-    requestPayload?.timeframe,
-    backtestParam?.text,
-    backtestParam?.timeframe,
-  );
+function resolveRegenerateText(row: LiveStrategyRow) {
+  return firstNonBlankValue(normalizeScopeValue(row.regenerateText), normalizeScopeValue(row.textScope));
 }
 
-function resolveRegenerateSymbol(row: LiveStrategyRow, payload: Record<string, any>) {
-  const nestedPayload = payload?.payload ?? {};
-  const requestPayload = payload?.requestPayload ?? {};
-  const backtestParam = payload?.backtestParam ?? {};
-  return firstNonBlankValue(
-    normalizeScopeValue(row.symbolScope),
-    payload?.symbol,
-    payload?.symbols,
-    nestedPayload?.symbol,
-    nestedPayload?.symbols,
-    requestPayload?.symbol,
-    requestPayload?.symbols,
-    backtestParam?.symbol,
-    backtestParam?.symbols,
-  );
+function resolveRegenerateSymbol(row: LiveStrategyRow) {
+  return firstNonBlankValue(normalizeScopeValue(row.regenerateSymbol), normalizeScopeValue(row.symbolScope));
 }
 
 function sanitizeDisplayTime(value?: string) {
@@ -627,7 +591,8 @@ function normalizeStrategyRow(item: any): LiveStrategyRow {
     latestEvolutionPauseSuggested: Boolean(item?.latestEvolutionPauseSuggested),
     latestEvolutionOfflineTriggered: Boolean(item?.latestEvolutionOfflineTriggered),
     latestEvolutionOfflineMessage: textOrDash(item?.latestEvolutionOfflineMessage),
-    payload: String(item?.payload ?? ""),
+    regenerateText: String(item?.regenerateText ?? ""),
+    regenerateSymbol: String(item?.regenerateSymbol ?? ""),
   };
 }
 
@@ -1285,9 +1250,8 @@ export function WorkbenchLivePage() {
     if (!confirmed) {
       return;
     }
-    const payload = parsePayloadObject(row.payload);
-    const text = resolveRegenerateText(row, payload);
-    const symbol = resolveRegenerateSymbol(row, payload);
+    const text = resolveRegenerateText(row);
+    const symbol = resolveRegenerateSymbol(row);
     const description = row.description === "-" ? "" : row.description;
     if (!description.trim()) {
       setMessage(`策略生成并回测失败：${row.strategyName} 缺少策略描述`);
@@ -1326,9 +1290,8 @@ export function WorkbenchLivePage() {
   }
 
   async function submitRegenerate(row: LiveStrategyRow) {
-    const payload = parsePayloadObject(row.payload);
-    const text = resolveRegenerateText(row, payload);
-    const symbol = resolveRegenerateSymbol(row, payload);
+    const text = resolveRegenerateText(row);
+    const symbol = resolveRegenerateSymbol(row);
     const description = row.description === "-" ? "" : row.description;
     if (!description.trim()) {
       throw new Error(`${row.strategyName} 缺少策略描述`);
