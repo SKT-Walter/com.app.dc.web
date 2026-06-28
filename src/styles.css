@@ -988,9 +988,12 @@
 }
 
 .opt-matrix-row {
+  --opt-scene-count: 5;
+  --opt-matrix-label-width: 132px;
+  --opt-matrix-cell-min: 110px;
   min-width: 720px;
   display: grid;
-  grid-template-columns: 132px repeat(5, minmax(110px, 1fr));
+  grid-template-columns: var(--opt-matrix-label-width) repeat(var(--opt-scene-count), minmax(var(--opt-matrix-cell-min), 1fr));
   gap: 10px;
   align-items: stretch;
 }
@@ -1668,6 +1671,37 @@
     grid-template-columns: 1fr;
   }
 
+  .workflow-band-head,
+  .opt-workbench-card .workflow-section-head,
+  .opt-workbench-card .workflow-detail-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .opt-workbench-card,
+  .opt-matrix-card,
+  .opt-evolution-card,
+  .opt-evolution-panel,
+  .opt-loop-visual-card,
+  .opt-loop-detail-card,
+  .opt-ai-card {
+    min-width: 0;
+  }
+
+  .opt-source-strip,
+  .opt-loop-stage-strip {
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .opt-source-chip,
+  .opt-loop-stage-pill {
+    flex: 0 0 auto;
+  }
+
   .workflow-pagination {
     align-items: flex-start;
     flex-direction: column;
@@ -1711,7 +1745,10 @@
   }
 
   .opt-matrix-row {
-    min-width: 620px;
+    --opt-matrix-label-width: 112px;
+    --opt-matrix-cell-min: 96px;
+    min-width: 560px;
+    gap: 8px;
   }
 
   .opt-loop-ring {
@@ -1763,6 +1800,48 @@
   .opt-ai-review-top {
     flex-direction: column;
     align-items: flex-start;
+  }
+}
+
+@media (max-width: 560px) {
+  .opt-workbench-card,
+  .opt-matrix-card,
+  .opt-evolution-card,
+  .opt-loop-visual-card,
+  .opt-loop-detail-card,
+  .opt-ai-card,
+  .opt-evolution-panel {
+    padding: 12px;
+  }
+
+  .opt-matrix-grid {
+    margin: 0 -4px;
+    padding: 0 4px 4px;
+  }
+
+  .opt-matrix-row {
+    --opt-matrix-label-width: 96px;
+    --opt-matrix-cell-min: 84px;
+    min-width: 480px;
+    gap: 6px;
+  }
+
+  .opt-matrix-cell {
+    padding: 10px 8px;
+  }
+
+  .opt-matrix-cell strong {
+    font-size: 13px;
+  }
+
+  .opt-matrix-cell small {
+    font-size: 11px;
+  }
+
+  .opt-source-chip,
+  .opt-loop-stage-pill {
+    padding-inline: 10px;
+    font-size: 11px;
   }
 }
 

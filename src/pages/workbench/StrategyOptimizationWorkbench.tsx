@@ -1400,7 +1400,7 @@ export function StrategyOptimizationWorkbench() {
         <div className="opt-matrix-grid">
           <div
             className="opt-matrix-row opt-matrix-head"
-            style={{ gridTemplateColumns: `132px repeat(${Math.max(matrixScenes.length, 1)}, minmax(110px, 1fr))` }}
+            style={{ ["--opt-scene-count" as any]: Math.max(matrixScenes.length, 1) }}
           >
             <span>品种</span>
             {matrixScenes.map((scene) => (
@@ -1412,7 +1412,7 @@ export function StrategyOptimizationWorkbench() {
             <div
               key={symbol}
               className="opt-matrix-row"
-              style={{ gridTemplateColumns: `132px repeat(${Math.max(matrixScenes.length, 1)}, minmax(110px, 1fr))` }}
+              style={{ ["--opt-scene-count" as any]: Math.max(matrixScenes.length, 1) }}
             >
               <strong>{symbol}</strong>
               {matrixScenes.map((scene) => {
