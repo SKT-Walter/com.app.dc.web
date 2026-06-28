@@ -470,10 +470,13 @@ function humanStructure(value: string) {
   if (text === "TREND_UP") return "上升趋势";
   if (text === "TREND_DOWN") return "下降趋势";
   if (text === "RANGE") return "震荡结构";
+  if (text === "SQUEEZE") return "挤压收缩";
   if (text === "CHANNEL_UP") return "上行通道";
   if (text === "CHANNEL_DOWN") return "下行通道";
   if (text === "BREAKOUT_UP") return "向上突破";
   if (text === "BREAKOUT_DOWN") return "向下突破";
+  if (text === "FAILED_BREAKOUT") return "假突破回落";
+  if (text === "REPAIR") return "修复整理";
   return value;
 }
 
