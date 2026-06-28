@@ -754,6 +754,7 @@ function PaginationBar({
 
 export function WorkbenchLivePage() {
   const documentVisible = useDocumentVisible();
+  const canViewLiveStrategies = hasActionPermission("live.strategyListView");
   const canGenerate = hasActionPermission("generate.create");
   const canBatchGenerate = hasActionPermission("generate.batchCreate");
   const canOnline = hasActionPermission("live.online");
@@ -773,7 +774,7 @@ export function WorkbenchLivePage() {
   const [liveRows, setLiveRows] = useState<LiveStrategyRow[]>([]);
   const [strategyPagination, setStrategyPagination] = useState<PaginationState>({ page: 1, pageSize: 20, total: 0 });
   const [llmOverview, setLlmOverview] = useState<LiveLlmOverview | null>(null);
-  const [activeTab, setActiveTab] = useState<LiveTab>("strategies");
+  const [activeTab, setActiveTab] = useState<LiveTab>(canViewLiveStrategies ? "strategies" : "signals");
   const [signalRows, setSignalRows] = useState<LiveSignalRow[]>([]);
   const [orderRows, setOrderRows] = useState<LiveOrderRow[]>([]);
   const [tradeRows, setTradeRows] = useState<LiveTradeRow[]>([]);
@@ -931,8 +932,21 @@ export function WorkbenchLivePage() {
   }, [documentVisible]);
 
   useEffect(() => {
+    if (!canViewLiveStrategies && activeTab === "strategies") {
+      setActiveTab("signals");
+    }
+  }, [activeTab, canViewLiveStrategies]);
+
+  useEffect(() => {
     let cancelled = false;
     const loadStrategies = async () => {
+      if (!canViewLiveStrategies) {
+        if (!cancelled) {
+          setLiveRows([]);
+          setInitialStrategiesLoaded(true);
+        }
+        return;
+      }
       try {
         const requestPage = strategyPagination.page;
         const requestPageSize = strategyPagination.pageSize;
@@ -971,7 +985,7 @@ export function WorkbenchLivePage() {
       cancelled = true;
       if (timer) window.clearInterval(timer);
     };
-  }, [documentVisible, reportDate, strategyPagination.page, strategyPagination.pageSize, strategyReloadTick, strategyQueryFilters]);
+  }, [canViewLiveStrategies, documentVisible, reportDate, strategyPagination.page, strategyPagination.pageSize, strategyReloadTick, strategyQueryFilters]);
 
   useEffect(() => {
     if (activeTab !== "signals") return;
@@ -1759,7 +1773,9 @@ export function WorkbenchLivePage() {
       <div className="card">
         <h2>实盘记录</h2>
         <div className="tabs">
-          <button className={`tab ${activeTab === "strategies" ? "active" : ""}`} onClick={() => setActiveTab("strategies")}>当前运行实盘策略</button>
+          {canViewLiveStrategies ? (
+            <button className={`tab ${activeTab === "strategies" ? "active" : ""}`} onClick={() => setActiveTab("strategies")}>当前运行实盘策略</button>
+          ) : null}
           <button className={`tab ${activeTab === "signals" ? "active" : ""}`} onClick={() => setActiveTab("signals")}>信号记录</button>
           <button className={`tab ${activeTab === "orders" ? "active" : ""}`} onClick={() => setActiveTab("orders")}>订单记录</button>
           <button className={`tab ${activeTab === "trades" ? "active" : ""}`} onClick={() => setActiveTab("trades")}>成交记录</button>

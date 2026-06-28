@@ -143,7 +143,7 @@ export function AppLayout() {
             </div>
           </div>
           <div className="user-actions">
-            <span className="user-name">{session?.user_name || session?.user_id || "admin"}</span>
+            <span className="user-name">{session?.name || session?.user_name || session?.user_id || "admin"}</span>
             <button type="button" className="btn light" onClick={handleLogout}>
               退出
             </button>
