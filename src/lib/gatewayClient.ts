@@ -17,6 +17,14 @@ const gatewayActivityListeners = new Set<GatewayActivityListener>();
 const gatewayPendingRequests = new Map<number, number>();
 let gatewayRequestSeq = 0;
 
+function approxJsonBytes(value: unknown) {
+  try {
+    return new TextEncoder().encode(JSON.stringify(value ?? null)).length;
+  } catch {
+    return -1;
+  }
+}
+
 function currentGatewayActivity(): GatewayActivitySnapshot {
   let oldestStartedAt: number | null = null;
   gatewayPendingRequests.forEach((startedAt) => {
@@ -63,6 +71,9 @@ export async function postGateway<TReq, TResp>(
   req: GatewayRequest<TReq>,
 ): Promise<GatewayResponse<TResp>> {
   const finishActivity = beginGatewayActivity();
+  const requestStartedAt = Date.now();
+  const traceId = `gw_${requestStartedAt}_${Math.random().toString(36).slice(2, 8)}`;
+  const pageTag = typeof window !== "undefined" ? (window.location.pathname || "-") : "-";
   const session = typeof window !== "undefined" ? readStoredAuthSession() : null;
   const headers = new Headers();
   headers.set("Content-Type", "application/json");
@@ -76,6 +87,8 @@ export async function postGateway<TReq, TResp>(
   }
 
   console.info("[gateway] request", {
+    traceId,
+    pageTag,
     url: gatewayUrl,
     method: "POST",
     apikey: gatewayApiKey,
@@ -102,16 +115,46 @@ export async function postGateway<TReq, TResp>(
 
       const json = await response.json();
       const normalized = normalizeGatewayResponse(json);
+      const durationMs = Date.now() - requestStartedAt;
+      const responseBytesApprox = approxJsonBytes(json);
       const parsed = gatewayResponseSchema.safeParse(normalized);
       if (!parsed.success) {
         const msg = readGatewayMessage(json);
+        console.warn("[gateway] response", {
+          traceId,
+          pageTag,
+          serverName: req.serverName,
+          apiMethod: req.method,
+          durationMs,
+          responseBytesApprox,
+          ok: false,
+          error: msg || "Gateway response format is invalid",
+        });
         throw new Error(msg || "Gateway response format is invalid");
       }
+      console.info("[gateway] response", {
+        traceId,
+        pageTag,
+        serverName: req.serverName,
+        apiMethod: req.method,
+        durationMs,
+        responseBytesApprox,
+        ok: true,
+        code: parsed.data?.code ?? 0,
+      });
       return parsed.data as GatewayResponse<TResp>;
     } finally {
       window.clearTimeout(timeoutHandle);
     }
   } catch (error) {
+    console.warn("[gateway] error", {
+      traceId,
+      pageTag,
+      serverName: req.serverName,
+      apiMethod: req.method,
+      durationMs: Date.now() - requestStartedAt,
+      error: error instanceof Error ? error.message : String(error),
+    });
     if (error instanceof DOMException && error.name === "AbortError") {
       throw new Error("请求超时，后端查询较慢，请稍后重试");
     }
