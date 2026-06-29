@@ -4,11 +4,14 @@ import { PageLoadingOverlay } from "../../components/PageLoadingOverlay";
 import { WorkbenchModal } from "../../components/WorkbenchModal";
 import { hasActionPermission } from "../../lib/permission";
 import {
+  createGeneration,
+  fetchLiveStrategyList,
   fetchQuantDailyReview,
   fetchQuantDailyReviewList,
   fetchStrategyOptimizationDetail,
   fetchStrategyOptimizationOverview,
   fetchWorkflowOverview,
+  offlineLiveStrategy,
   refreshStrategyOptimization,
 } from "../../lib/workbenchApi";
 
@@ -156,6 +159,30 @@ type MemoryCard = {
   key: string;
   title: string;
   highlights: string[];
+};
+
+type OptimizationQueueEntry = {
+  key: string;
+  item: OptimizationItem;
+  decision: OptimizationDecision;
+};
+
+type LiveStrategyActionRow = {
+  id: string;
+  strategyName: string;
+  description: string;
+  strategyVersion: string;
+  symbolScope: string;
+  textScope: string;
+  scene: string;
+  status: string;
+  regenerateText: string;
+  regenerateSymbol: string;
+};
+
+type PendingManualAction = {
+  mode: "single" | "batch";
+  entries: OptimizationQueueEntry[];
 };
 
 type OptimizationDecision = {
@@ -518,6 +545,66 @@ function parseMemoryHighlights(text: string, limit = 4) {
     .slice(0, limit);
 }
 
+function localDateText(date = new Date()) {
+  const year = date.getFullYear();
+  const month = `${date.getMonth() + 1}`.padStart(2, "0");
+  const day = `${date.getDate()}`.padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function shiftDate(dateText: string, days: number) {
+  const value = new Date(`${dateText}T00:00:00`);
+  value.setDate(value.getDate() + days);
+  return value.toISOString().slice(0, 10);
+}
+
+function textOrDash(value?: string) {
+  const text = String(value ?? "").trim();
+  return text || "-";
+}
+
+function firstNonBlankValue(...values: unknown[]) {
+  for (const value of values) {
+    const text = String(value ?? "").trim();
+    if (text) return text;
+  }
+  return "";
+}
+
+function normalizeScopeValue(value?: string) {
+  const text = String(value ?? "").trim();
+  if (!text || text === "*" || text === "-") return "";
+  return text;
+}
+
+function resolveRegenerateDefaultDays(text?: string) {
+  const normalized = String(text ?? "").trim().toLowerCase();
+  return normalized === "1m" ? 365 : 730;
+}
+
+function resolveRegenerateText(row: LiveStrategyActionRow) {
+  return firstNonBlankValue(normalizeScopeValue(row.regenerateText), normalizeScopeValue(row.textScope));
+}
+
+function resolveRegenerateSymbol(row: LiveStrategyActionRow) {
+  return firstNonBlankValue(normalizeScopeValue(row.regenerateSymbol), normalizeScopeValue(row.symbolScope));
+}
+
+function normalizeLiveStrategyActionRow(item: any): LiveStrategyActionRow {
+  return {
+    id: String(item?.id ?? `${item?.strategyName ?? ""}-${item?.strategyVersion ?? ""}-${item?.symbolScope ?? ""}`),
+    strategyName: textOrDash(item?.strategyName),
+    description: textOrDash(item?.description),
+    strategyVersion: textOrDash(item?.strategyVersion),
+    symbolScope: textOrDash(item?.symbolScope),
+    textScope: textOrDash(item?.textScope),
+    scene: String(item?.scene ?? "").trim().toLowerCase(),
+    status: String(item?.status ?? "").trim().toUpperCase(),
+    regenerateText: String(item?.regenerateText ?? ""),
+    regenerateSymbol: String(item?.regenerateSymbol ?? ""),
+  };
+}
+
 function formatReasonCode(reasonCode: string) {
   const code = String(reasonCode ?? "").trim().toLowerCase();
   if (!code || code === "-") return "";
@@ -634,6 +721,8 @@ function buildOptimizationDecision(
 export function StrategyOptimizationWorkbench() {
   const navigate = useNavigate();
   const canRefresh = hasActionPermission("workflow.batchRerun") || hasActionPermission("workflow.rerun");
+  const canOffline = hasActionPermission("live.offline");
+  const canGenerate = hasActionPermission("generate.create");
   const requiredActiveCount = 2;
   const summaryDays = 90;
 
@@ -652,6 +741,9 @@ export function StrategyOptimizationWorkbench() {
   const [symbolFilter, setSymbolFilter] = useState("");
   const [selectedKey, setSelectedKey] = useState("");
   const [selectedStageKey, setSelectedStageKey] = useState<LoopStage["key"]>("monitor");
+  const [busyKeys, setBusyKeys] = useState<string[]>([]);
+  const [manualActionConfirm, setManualActionConfirm] = useState<PendingManualAction | null>(null);
+  const [manualActionSubmitting, setManualActionSubmitting] = useState(false);
 
   const loadOverview = useCallback(async (showInitialLoading = false) => {
     if (showInitialLoading) {
@@ -868,12 +960,12 @@ export function StrategyOptimizationWorkbench() {
 
   const compactRecentEvents = useMemo(() => detail.recentEvents.slice(0, 4), [detail.recentEvents]);
 
-  const manualQueue = useMemo(
+  const manualQueue = useMemo<OptimizationQueueEntry[]>(
     () => prioritizedItems.filter((entry) => entry.decision.manualNeeded).slice(0, 6),
     [prioritizedItems],
   );
 
-  const autoQueue = useMemo(
+  const autoQueue = useMemo<OptimizationQueueEntry[]>(
     () => prioritizedItems.filter((entry) => entry.decision.autoRunning).slice(0, 6),
     [prioritizedItems],
   );
@@ -910,6 +1002,159 @@ export function StrategyOptimizationWorkbench() {
       setRefreshing(false);
     }
   };
+
+  async function fetchActionableLiveStrategies(item: OptimizationItem) {
+    const requestBase = {
+      date: localDateText(),
+      page: 1,
+      pageSize: 100,
+      strategyName: "",
+      symbol: item.symbol,
+      scene: item.scene,
+    };
+    const activeRaw = await fetchLiveStrategyList({
+      ...requestBase,
+      status: "ACTIVE",
+    });
+    const activeRows = (Array.isArray(activeRaw?.items) ? activeRaw.items : [])
+      .map(normalizeLiveStrategyActionRow)
+      .filter((row: LiveStrategyActionRow) => row.strategyName !== "-");
+    if (activeRows.length > 0) {
+      return activeRows;
+    }
+    const fallbackRaw = await fetchLiveStrategyList({
+      ...requestBase,
+      status: "",
+    });
+    return (Array.isArray(fallbackRaw?.items) ? fallbackRaw.items : [])
+      .map(normalizeLiveStrategyActionRow)
+      .filter((row: LiveStrategyActionRow) => row.strategyName !== "-");
+  }
+
+  async function submitRegenerate(row: LiveStrategyActionRow) {
+    const text = resolveRegenerateText(row);
+    const symbol = resolveRegenerateSymbol(row);
+    const description = row.description === "-" ? "" : row.description;
+    if (!description.trim()) {
+      throw new Error(`${row.strategyName} 缺少策略描述`);
+    }
+    if (!text) {
+      throw new Error(`${row.strategyName} 缺少回测频率`);
+    }
+    if (!symbol) {
+      throw new Error(`${row.strategyName} 缺少回测品种`);
+    }
+    const endDate = localDateText();
+    const beginDate = shiftDate(endDate, -(resolveRegenerateDefaultDays(text) - 1));
+    await createGeneration({
+      sourceType: "MANUAL",
+      scene: row.scene || "",
+      strategyName: row.strategyName,
+      description: description.trim(),
+      provider: "deepseek",
+      generationEngine: "full_java",
+      parentVersion: row.strategyVersion,
+      payload: {
+        symbols: symbol,
+        text,
+        beginDate,
+        endDate,
+      },
+    });
+  }
+
+  async function executeOfflineAndRegenerate(entries: OptimizationQueueEntry[]) {
+    let sceneSuccessCount = 0;
+    let offlineCount = 0;
+    let generateCount = 0;
+    const failures: string[] = [];
+
+    for (const entry of entries) {
+      try {
+        const liveRows = await fetchActionableLiveStrategies(entry.item);
+        if (!liveRows.length) {
+          throw new Error("当前没有可操作的实盘策略");
+        }
+        const itemFailures: string[] = [];
+        const rowsReadyForGenerate: LiveStrategyActionRow[] = [];
+
+        for (const row of liveRows) {
+          if (row.status === "ACTIVE") {
+            try {
+              await offlineLiveStrategy({
+                strategyName: row.strategyName,
+                strategyVersion: row.strategyVersion,
+                symbol: row.symbolScope,
+                text: row.textScope,
+              });
+              offlineCount += 1;
+            } catch (error: any) {
+              itemFailures.push(`${row.strategyName} 下线失败：${error?.message || "unknown error"}`);
+              continue;
+            }
+          }
+          rowsReadyForGenerate.push(row);
+        }
+
+        for (const row of rowsReadyForGenerate) {
+          try {
+            await submitRegenerate(row);
+            generateCount += 1;
+          } catch (error: any) {
+            itemFailures.push(`${row.strategyName} 生成回测失败：${error?.message || "unknown error"}`);
+          }
+        }
+
+        if (itemFailures.length > 0) {
+          failures.push(`${entry.item.symbol} / ${sceneLabel(entry.item.scene)}：${itemFailures.slice(0, 3).join("；")}`);
+        } else {
+          sceneSuccessCount += 1;
+        }
+      } catch (error: any) {
+        failures.push(`${entry.item.symbol} / ${sceneLabel(entry.item.scene)}：${error?.message || "处理失败"}`);
+      }
+    }
+
+    const summary =
+      failures.length > 0
+        ? `本次处理部分完成：场景成功 ${sceneSuccessCount} 个，下线 ${offlineCount} 条，已提交生成回测 ${generateCount} 条；失败 ${failures.length} 个场景。${failures.slice(0, 3).join("；")}`
+        : `处理完成：场景成功 ${sceneSuccessCount} 个，下线 ${offlineCount} 条，已提交生成回测 ${generateCount} 条。`;
+    setNotice(summary);
+    await loadOverview();
+    await loadReviewAiSnapshot();
+    if (selectedItem) {
+      await loadDetail(selectedItem.symbol, selectedItem.scene);
+    }
+  }
+
+  function openManualActionConfirm(entries: OptimizationQueueEntry[], mode: PendingManualAction["mode"]) {
+    if (!entries.length) {
+      setError("当前没有可执行的策略。");
+      return;
+    }
+    setManualActionConfirm({ entries, mode });
+  }
+
+  async function confirmManualAction() {
+    if (!manualActionConfirm || manualActionSubmitting) {
+      return;
+    }
+    const keys = manualActionConfirm.entries.map((entry) => entry.key);
+    setManualActionSubmitting(true);
+    setBusyKeys((current) => Array.from(new Set([...current, ...keys])));
+    setError("");
+    setDetailError("");
+    setNotice("");
+    try {
+      await executeOfflineAndRegenerate(manualActionConfirm.entries);
+      setManualActionConfirm(null);
+    } catch (error: any) {
+      setError(String(error?.message ?? error ?? "执行人工处理失败"));
+    } finally {
+      setManualActionSubmitting(false);
+      setBusyKeys((current) => current.filter((key) => !keys.includes(key)));
+    }
+  }
 
   const loopStages = useMemo<LoopStage[]>(() => {
     const conversion = overview.gapFillConversion;
@@ -1235,14 +1480,28 @@ export function StrategyOptimizationWorkbench() {
             <h4>人工现在要不要动</h4>
             <p>{selectedDecision?.manualAction || "当前没有必须立刻人工处理的场景。"}</p>
             <div className="opt-action-row">
-              <button type="button" className="btn light" onClick={() => navigate("/live")}>
-                去实盘运行页
+              <button
+                type="button"
+                className="btn danger"
+                onClick={() => {
+                  const target = selectedItem
+                    ? prioritizedItems.find((entry) => entry.key === `${selectedItem.symbol}|${selectedItem.scene}`) ?? null
+                    : null;
+                  if (target) {
+                    openManualActionConfirm([target], "single");
+                  }
+                }}
+                disabled={!selectedItem || !selectedDecision?.manualNeeded || !canOffline || !canGenerate || busyKeys.includes(`${selectedItem.symbol}|${selectedItem.scene}`)}
+              >
+                {selectedItem && busyKeys.includes(`${selectedItem.symbol}|${selectedItem.scene}`) ? "处理中..." : "下线并生成回测"}
               </button>
-              <button type="button" className="btn light" onClick={() => navigate("/backtest")}>
-                去回测发布页
-              </button>
-              <button type="button" className="btn light" onClick={() => navigate("/review")}>
-                去复盘报告页
+              <button
+                type="button"
+                className="btn light"
+                onClick={() => openManualActionConfirm(manualQueue, "batch")}
+                disabled={!manualQueue.length || !canOffline || !canGenerate || manualActionSubmitting}
+              >
+                批量处理当前人工队列{manualQueue.length ? `（${manualQueue.length}）` : ""}
               </button>
             </div>
           </article>
@@ -1274,7 +1533,19 @@ export function StrategyOptimizationWorkbench() {
                 : "当前没有必须马上人工处理的策略，下面这些由系统继续自动跑。"}
             </p>
           </div>
-          <span className="tag blue">{manualQueue.length || autoQueue.length || prioritizedItems.length}</span>
+          <div className="opt-queue-toolbar">
+            <span className="tag blue">{manualQueue.length || autoQueue.length || prioritizedItems.length}</span>
+            {manualQueue.length ? (
+              <button
+                type="button"
+                className="btn danger sm"
+                onClick={() => openManualActionConfirm(manualQueue, "batch")}
+                disabled={!canOffline || !canGenerate || manualActionSubmitting}
+              >
+                批量下线并生成回测（{manualQueue.length}）
+              </button>
+            ) : null}
+          </div>
         </div>
 
         <div className="opt-queue-list">
@@ -1306,11 +1577,13 @@ export function StrategyOptimizationWorkbench() {
                 <button type="button" className="btn light" onClick={() => setSelectedKey(key)}>
                   看本页详情
                 </button>
-                <button type="button" className="btn light" onClick={() => navigate("/live")}>
-                  去实盘页
-                </button>
-                <button type="button" className="btn light" onClick={() => navigate("/backtest")}>
-                  去回测页
+                <button
+                  type="button"
+                  className="btn danger"
+                  onClick={() => openManualActionConfirm([{ key, item, decision }], "single")}
+                  disabled={!decision.manualNeeded || !canOffline || !canGenerate || busyKeys.includes(key)}
+                >
+                  {busyKeys.includes(key) ? "处理中..." : "下线并生成回测"}
                 </button>
               </div>
             </article>
@@ -1418,6 +1691,41 @@ export function StrategyOptimizationWorkbench() {
         }}
       >
         <div className="reason" style={{ marginTop: 0 }}>{error || detailError || notice}</div>
+      </WorkbenchModal>
+      <WorkbenchModal
+        open={Boolean(manualActionConfirm)}
+        title={manualActionConfirm?.mode === "batch" ? "确认批量处理" : "确认处理当前策略"}
+        width="medium"
+        onClose={() => {
+          if (!manualActionSubmitting) {
+            setManualActionConfirm(null);
+          }
+        }}
+        actions={
+          <button className="btn danger" onClick={() => void confirmManualAction()} disabled={manualActionSubmitting}>
+            {manualActionSubmitting ? "执行中..." : "确认执行"}
+          </button>
+        }
+      >
+        {manualActionConfirm ? (
+          <div className="opt-confirm-stack">
+            <div className="reason" style={{ marginTop: 0 }}>
+              {manualActionConfirm.mode === "batch"
+                ? `会对当前人工队列中的 ${manualActionConfirm.entries.length} 个场景执行“下线并生成回测”。如果某个场景已没有在线策略，系统会直接用现有实盘策略记录发起重新生成。`
+                : "会先尝试下线当前场景对应的在线实盘策略，然后立刻提交下一轮策略生成与回测。"}
+            </div>
+            <div className="opt-confirm-list">
+              {manualActionConfirm.entries.map((entry) => (
+                <div key={`confirm-${entry.key}`} className="opt-confirm-item">
+                  <strong>
+                    {entry.item.symbol} / {sceneLabel(entry.item.scene)}
+                  </strong>
+                  <span>{entry.decision.reason}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
       </WorkbenchModal>
     </div>
   );

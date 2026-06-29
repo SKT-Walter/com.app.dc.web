@@ -1024,6 +1024,14 @@
   align-items: center;
 }
 
+.opt-queue-toolbar {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+}
+
 .opt-queue-list {
   display: grid;
   gap: 12px;
@@ -1061,6 +1069,32 @@
   color: #667085;
   font-size: 13px;
   line-height: 1.65;
+}
+
+.opt-confirm-stack,
+.opt-confirm-list {
+  display: grid;
+  gap: 12px;
+}
+
+.opt-confirm-item {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+.opt-confirm-item strong {
+  color: #101828;
+  font-size: 14px;
+}
+
+.opt-confirm-item span {
+  color: #667085;
+  font-size: 13px;
+  line-height: 1.6;
 }
 
 .opt-status-grid {
