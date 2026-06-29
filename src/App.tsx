@@ -1,19 +1,17 @@
-import React, { Suspense, lazy } from "react";
+import React from "react";
 import { Navigate, Outlet, RouterProvider, createBrowserRouter, useLocation } from "react-router-dom";
 import { isAuthed, logout } from "./lib/auth";
 import { ensurePermissionInfo, getFirstAllowedWorkbenchPath, getPermissionInfo, hasModulePermission } from "./lib/permission";
 import { resolveWorkbenchNav } from "./lib/workbenchNav";
-import { loadWorkbenchRouteModule } from "./lib/workbenchRouteModules";
+import { AppLayout } from "./layout/AppLayout";
 import { LoginPage } from "./pages/LoginPage";
-
-const AppLayout = lazy(() => loadWorkbenchRouteModule("layout"));
-const WorkbenchGeneratePage = lazy(() => loadWorkbenchRouteModule("generate"));
-const WorkbenchBacktestPage = lazy(() => loadWorkbenchRouteModule("backtest"));
-const WorkbenchLivePage = lazy(() => loadWorkbenchRouteModule("live"));
-const WorkbenchReviewPage = lazy(() => loadWorkbenchRouteModule("review"));
-const WorkbenchSystemPage = lazy(() => loadWorkbenchRouteModule("system"));
-const WorkbenchSettingsPage = lazy(() => loadWorkbenchRouteModule("settings"));
-const WorkbenchWorkflowPage = lazy(() => loadWorkbenchRouteModule("workflow"));
+import { WorkbenchGeneratePage } from "./pages/workbench/GeneratePage";
+import { WorkbenchBacktestPage } from "./pages/workbench/BacktestPage";
+import { WorkbenchLivePage } from "./pages/workbench/LivePage";
+import { WorkbenchReviewPage } from "./pages/workbench/ReviewPage";
+import { WorkbenchSystemPage } from "./pages/workbench/SystemPage";
+import { WorkbenchSettingsPage } from "./pages/workbench/SettingsPage";
+import { WorkbenchWorkflowPage } from "./pages/workbench/WorkflowPage";
 
 const basename = import.meta.env.VITE_APP_BASE || "/web";
 
@@ -149,69 +147,16 @@ const router = createBrowserRouter(
       children: [
         {
           path: "/",
-          element: (
-            <Suspense fallback={<RouteFallback />}>
-              <AppLayout />
-            </Suspense>
-          ),
+          element: <AppLayout />,
           children: [
             { index: true, element: <HomeRedirect /> },
-            {
-              path: "generate",
-              element: (
-                <Suspense fallback={<RouteFallback />}>
-                  <WorkbenchGeneratePage />
-                </Suspense>
-              ),
-            },
-            {
-              path: "backtest",
-              element: (
-                <Suspense fallback={<RouteFallback />}>
-                  <WorkbenchBacktestPage />
-                </Suspense>
-              ),
-            },
-            {
-              path: "live",
-              element: (
-                <Suspense fallback={<RouteFallback />}>
-                  <WorkbenchLivePage />
-                </Suspense>
-              ),
-            },
-            {
-              path: "review",
-              element: (
-                <Suspense fallback={<RouteFallback />}>
-                  <WorkbenchReviewPage />
-                </Suspense>
-              ),
-            },
-            {
-              path: "system",
-              element: (
-                <Suspense fallback={<RouteFallback />}>
-                  <WorkbenchSystemPage />
-                </Suspense>
-              ),
-            },
-            {
-              path: "settings",
-              element: (
-                <Suspense fallback={<RouteFallback />}>
-                  <WorkbenchSettingsPage />
-                </Suspense>
-              ),
-            },
-            {
-              path: "workflow",
-              element: (
-                <Suspense fallback={<RouteFallback />}>
-                  <WorkbenchWorkflowPage />
-                </Suspense>
-              ),
-            },
+            { path: "generate", element: <WorkbenchGeneratePage /> },
+            { path: "backtest", element: <WorkbenchBacktestPage /> },
+            { path: "live", element: <WorkbenchLivePage /> },
+            { path: "review", element: <WorkbenchReviewPage /> },
+            { path: "system", element: <WorkbenchSystemPage /> },
+            { path: "settings", element: <WorkbenchSettingsPage /> },
+            { path: "workflow", element: <WorkbenchWorkflowPage /> },
             { path: "dashboard", element: <ModuleRedirect preferredPath="/system" /> },
             { path: "selection", element: <ModuleRedirect preferredPath="/live" /> },
             { path: "strategy-generate", element: <ModuleRedirect preferredPath="/generate" /> },

@@ -3,7 +3,6 @@ import { NavLink, Outlet, useLocation, useNavigation } from "react-router-dom";
 import { getAuthedSession, logout } from "../lib/auth";
 import { getAllowedWorkbenchNavItems } from "../lib/permission";
 import { fetchSubscribedSymbols } from "../lib/workbenchApi";
-import { preloadWorkbenchCoreRoutes, preloadWorkbenchRouteByPath } from "../lib/workbenchRouteModules";
 
 export function AppLayout() {
   const location = useLocation();
@@ -30,46 +29,9 @@ export function AppLayout() {
     };
   }, []);
 
-  useEffect(() => {
-    let cancelled = false;
-    const idleWindow = window as Window & {
-      requestIdleCallback?: (callback: IdleRequestCallback, options?: IdleRequestOptions) => number;
-      cancelIdleCallback?: (handle: number) => void;
-    };
-    const idleHandle =
-      typeof window !== "undefined" && typeof idleWindow.requestIdleCallback === "function"
-        ? idleWindow.requestIdleCallback(() => {
-            if (!cancelled) {
-              void preloadWorkbenchCoreRoutes(navItems.map((item) => item.routeKey));
-            }
-          }, { timeout: 1800 })
-        : window.setTimeout(() => {
-            if (!cancelled) {
-              void preloadWorkbenchCoreRoutes(navItems.map((item) => item.routeKey));
-            }
-          }, 500);
-    return () => {
-      cancelled = true;
-      if (typeof idleHandle === "number") {
-        if (typeof idleWindow.cancelIdleCallback === "function" && typeof idleWindow.requestIdleCallback === "function") {
-          idleWindow.cancelIdleCallback(idleHandle);
-        } else {
-          window.clearTimeout(idleHandle);
-        }
-      }
-    };
-  }, [navItems]);
-
   const handleLogout = () => {
     logout();
     window.location.href = `${import.meta.env.VITE_APP_BASE || "/web"}/login`;
-  };
-
-  const handlePreloadRoute = (path: string) => {
-    if (location.pathname.startsWith(path)) {
-      return;
-    }
-    void preloadWorkbenchRouteByPath(path);
   };
 
   const showSymbols = !location.pathname.startsWith("/review")
@@ -98,9 +60,6 @@ export function AppLayout() {
               key={item.path}
               to={item.path}
               className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}
-              onMouseEnter={() => handlePreloadRoute(item.path)}
-              onFocus={() => handlePreloadRoute(item.path)}
-              onTouchStart={() => handlePreloadRoute(item.path)}
             >
               {item.label}
             </NavLink>
@@ -122,9 +81,6 @@ export function AppLayout() {
                 key={item.path}
                 to={item.path}
                 className={({ isActive }) => `mobile-nav-link${isActive ? " active" : ""}`}
-                onMouseEnter={() => handlePreloadRoute(item.path)}
-                onFocus={() => handlePreloadRoute(item.path)}
-                onTouchStart={() => handlePreloadRoute(item.path)}
               >
                 {item.label}
               </NavLink>
