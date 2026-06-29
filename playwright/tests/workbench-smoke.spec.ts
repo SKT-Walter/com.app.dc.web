@@ -290,4 +290,127 @@ test.describe("Workbench Smoke", () => {
       expect(hasBlockingError(diagnostics.requestFailures), blockingDiagnostics(diagnostics.requestFailures).join("\n")).toBeFalsy();
     });
   }
+
+  test("backtest page aligns default query date with server date", async ({ page }) => {
+    const serverDate = "2026-06-29";
+    const seenDates: Array<{ method: string; dateFrom: string; dateTo: string }> = [];
+    let backtestCalls = 0;
+
+    await page.route("**/gw/**", async (route) => {
+      const request = route.request();
+      const payload = JSON.parse(request.postData() || "{}");
+      const method = String(payload?.method ?? "");
+      const content = (payload?.content ?? {}) as Record<string, unknown>;
+      const dateFrom = String(content.dateFrom ?? "");
+      const dateTo = String(content.dateTo ?? "");
+      if (dateFrom || dateTo) {
+        seenDates.push({ method, dateFrom, dateTo });
+      }
+
+      let body: Record<string, unknown>;
+      if (method === "dc.ind.kline.supported.texts.query") {
+        body = {
+          code: 0,
+          msg: "success",
+          data: {
+            supportedTexts: ["15m", "1h"],
+            defaultText: "15m",
+          },
+        };
+      } else if (method === "dc.sim.workbench.backtest.list.query") {
+        backtestCalls += 1;
+        body = {
+          code: 0,
+          msg: "success",
+          data: {
+            date: serverDate,
+            dateFrom,
+            dateTo,
+            page: 1,
+            pageSize: 20,
+            history: true,
+            serverTime: `${serverDate} 22:58:34`,
+            items:
+              backtestCalls >= 2
+                ? [
+                    {
+                      backtestTaskId: "bt_1",
+                      strategyName: "demo_strategy",
+                      strategyVersion: "v1",
+                      status: "SUCCESS",
+                      statusCode: "SUCCESS",
+                      createTime: `${serverDate} 10:00:00`,
+                      updateTime: `${serverDate} 10:10:00`,
+                      payloadSummary: {
+                        symbol: "TRXUSDT",
+                        text: "15m",
+                        beginDate: "2025-06-30",
+                        endDate: serverDate,
+                      },
+                      summary: { resultCount: 1 },
+                      report: { resultCount: 1 },
+                      publish: {},
+                    },
+                  ]
+                : [],
+            total: backtestCalls >= 2 ? 1 : 0,
+            summary: {
+              total: backtestCalls >= 2 ? 1 : 0,
+              success: backtestCalls >= 2 ? 1 : 0,
+              running: 0,
+              suspended: 0,
+              failed: 0,
+            },
+          },
+        };
+      } else if (method === "dc.sim.workbench.publish.record.list.query") {
+        body = {
+          code: 0,
+          msg: "success",
+          data: {
+            date: serverDate,
+            dateFrom,
+            dateTo,
+            page: 1,
+            pageSize: 20,
+            history: true,
+            items: [],
+            total: 0,
+          },
+        };
+      } else {
+        body = {
+          code: 0,
+          msg: "success",
+          data: {},
+        };
+      }
+
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(body),
+      });
+    });
+
+    await openWorkbenchRoute(page, "backtest");
+
+    await expect
+      .poll(async () => await page.locator(".metric .num").first().textContent(), {
+        timeout: 15_000,
+      })
+      .toBe("1");
+
+    const dateValues = await page.locator("input[type='date']").evaluateAll((nodes) => nodes.map((node) => (node as HTMLInputElement).value));
+    expect(dateValues[2]).toBe(serverDate);
+    expect(dateValues[3]).toBe(serverDate);
+
+    const backtestDateCalls = seenDates.filter((item) => item.method === "dc.sim.workbench.backtest.list.query");
+    expect(backtestDateCalls.length).toBeGreaterThanOrEqual(2);
+    expect(backtestDateCalls[backtestDateCalls.length - 1]).toEqual({
+      method: "dc.sim.workbench.backtest.list.query",
+      dateFrom: serverDate,
+      dateTo: serverDate,
+    });
+  });
 });

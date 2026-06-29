@@ -43,6 +43,31 @@ function Invoke-Remote([string]$Target, [string]$Port, [string]$CommandText) {
     }
 }
 
+function Test-WebDelivery([string]$BaseUrl, [int]$Rounds = 3) {
+    for ($round = 1; $round -le $Rounds; $round++) {
+        $indexResp = Invoke-WebRequest -Uri $BaseUrl -UseBasicParsing -TimeoutSec 20 -Headers @{ "Cache-Control" = "no-cache" }
+        if ($indexResp.StatusCode -ne 200) {
+            throw "Web index status invalid on round ${round}: $($indexResp.StatusCode)"
+        }
+        $indexHtml = [string]$indexResp.Content
+        $assetMatches = [regex]::Matches($indexHtml, '/web/assets/[^"''\s>]+')
+        if ($assetMatches.Count -le 0) {
+            throw "Web index did not expose asset references on round $round"
+        }
+        $assetUrls = $assetMatches | ForEach-Object { $_.Value } | Select-Object -Unique
+        foreach ($assetPath in $assetUrls) {
+            $assetUri = [Uri](New-Object System.Uri($BaseUrl), $assetPath.TrimStart('/'))
+            $assetResp = Invoke-WebRequest -Uri $assetUri -UseBasicParsing -TimeoutSec 30 -Headers @{ "Cache-Control" = "no-cache" }
+            if ($assetResp.StatusCode -ne 200) {
+                throw "Asset status invalid on round ${round}: $assetPath => $($assetResp.StatusCode)"
+            }
+            if ([int64]$assetResp.RawContentLength -le 0) {
+                throw "Asset body empty on round ${round}: $assetPath"
+            }
+        }
+    }
+}
+
 Assert-Command "git"
 
 if (-not (Test-Path $PropsPath)) {
@@ -124,6 +149,7 @@ try {
     Write-Host "[5/5] verify runtime"
     Invoke-Remote $target $port "docker ps --filter name=dc-web --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}'"
     Invoke-Remote $target $port "curl -I --max-time 10 http://127.0.0.1/web/ || true"
+    Test-WebDelivery -BaseUrl ("http://{0}/web/" -f $hostName)
 
     Write-Host "Deploy completed. WEB_TAG=$deployTag"
 } finally {

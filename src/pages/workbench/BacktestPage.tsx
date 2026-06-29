@@ -80,7 +80,7 @@ function isValidDateInput(value?: string) {
   return parseLocalDate(String(value ?? "")) !== null;
 }
 
-const today = formatLocalDate(new Date());
+const browserToday = formatLocalDate(new Date());
 const fallbackSupportedTexts = ["1m", "5m", "15m", "30m", "1h", "1d"];
 const maxBacktestBarsByText: Record<string, number> = {
   "1m": 525600,
@@ -136,7 +136,7 @@ function resolveDefaultDays(text?: string) {
 
 function shiftDate(dateText: string, days: number) {
   const value = parseLocalDate(dateText);
-  if (!value) return today;
+  if (!value) return browserToday;
   value.setDate(value.getDate() + days);
   return formatLocalDate(value);
 }
@@ -159,7 +159,7 @@ function estimateBacktestBars(text: string, beginDate: string, endDate: string) 
   return Math.max(0, days * resolveBarsPerDay(text));
 }
 
-const defaultBacktestEndDate = shiftDate(today, -1);
+const defaultBacktestEndDate = shiftDate(browserToday, -1);
 const defaultBacktestBeginDate = suggestDefaultBeginDate(fallbackDefaultText, defaultBacktestEndDate);
 
 function parseTime(value?: string) {
@@ -495,6 +495,21 @@ function downloadHtml(filename: string, html: string) {
   URL.revokeObjectURL(url);
 }
 
+function resolveServerDate(value: any, fallbackDate: string) {
+  const dateText = String(value?.date ?? "").trim();
+  if (isValidDateInput(dateText)) {
+    return dateText;
+  }
+  const serverTime = String(value?.serverTime ?? "").trim();
+  if (serverTime.length >= 10) {
+    const serverDate = serverTime.slice(0, 10);
+    if (isValidDateInput(serverDate)) {
+      return serverDate;
+    }
+  }
+  return fallbackDate;
+}
+
 function PaginationBar({
   pagination,
   onPrev,
@@ -539,14 +554,15 @@ export function WorkbenchBacktestPage() {
   const [strategyVersion, setStrategyVersion] = useState("");
   const [selectedTaskId, setSelectedTaskId] = useState("");
 
-  const [taskStartDate, setTaskStartDate] = useState(today);
-  const [taskEndDate, setTaskEndDate] = useState(today);
-  const [taskQuery, setTaskQuery] = useState({ start: today, end: today });
+  const [serverToday, setServerToday] = useState(browserToday);
+  const [taskStartDate, setTaskStartDate] = useState(browserToday);
+  const [taskEndDate, setTaskEndDate] = useState(browserToday);
+  const [taskQuery, setTaskQuery] = useState({ start: browserToday, end: browserToday });
   const [taskPagination, setTaskPagination] = useState<PaginationState>({ page: 1, pageSize: 20, total: 0 });
 
-  const [publishStartDate, setPublishStartDate] = useState(today);
-  const [publishEndDate, setPublishEndDate] = useState(today);
-  const [publishQuery, setPublishQuery] = useState({ start: today, end: today });
+  const [publishStartDate, setPublishStartDate] = useState(browserToday);
+  const [publishEndDate, setPublishEndDate] = useState(browserToday);
+  const [publishQuery, setPublishQuery] = useState({ start: browserToday, end: browserToday });
   const [publishPagination, setPublishPagination] = useState<PaginationState>({ page: 1, pageSize: 20, total: 0 });
 
   const [recordTab, setRecordTab] = useState<RecordTab>("task");
@@ -557,6 +573,8 @@ export function WorkbenchBacktestPage() {
   const [noticeContent, setNoticeContent] = useState("");
   const initialDataLoadedRef = useRef(false);
   const listLoadNoticeRef = useRef(false);
+  const taskQueryTouchedRef = useRef(false);
+  const publishQueryTouchedRef = useRef(false);
   const [initialDataLoading, setInitialDataLoading] = useState(true);
 
   useEffect(() => {
@@ -614,6 +632,19 @@ export function WorkbenchBacktestPage() {
       })
         .then((data) => {
           if (cancelled) return;
+          const resolvedServerToday = resolveServerDate(data, browserToday);
+          setServerToday((current) => (current === resolvedServerToday ? current : resolvedServerToday));
+          if (
+            !taskQueryTouchedRef.current
+            && resolvedServerToday !== taskQuery.start
+            && taskQuery.start === browserToday
+            && taskQuery.end === browserToday
+          ) {
+            setTaskStartDate(resolvedServerToday);
+            setTaskEndDate(resolvedServerToday);
+            setTaskQuery({ start: resolvedServerToday, end: resolvedServerToday });
+            return;
+          }
           const items = Array.isArray(data?.items) ? data.items : [];
           setTasks(sortByTimeDesc(items.map((item: any) => normalizeTaskRow(item, String(data?.serverTime ?? "")))));
           setTaskPagination((current) => ({
@@ -643,6 +674,19 @@ export function WorkbenchBacktestPage() {
       })
         .then((data) => {
           if (cancelled) return;
+          const resolvedServerToday = resolveServerDate(data, serverToday);
+          setServerToday((current) => (current === resolvedServerToday ? current : resolvedServerToday));
+          if (
+            !publishQueryTouchedRef.current
+            && resolvedServerToday !== publishQuery.start
+            && publishQuery.start === browserToday
+            && publishQuery.end === browserToday
+          ) {
+            setPublishStartDate(resolvedServerToday);
+            setPublishEndDate(resolvedServerToday);
+            setPublishQuery({ start: resolvedServerToday, end: resolvedServerToday });
+            return;
+          }
           const items = Array.isArray(data?.items) ? data.items : [];
           setRecords(sortByTimeDesc(items.map(normalizePublishRecordRow)));
           setPublishPagination((current) => ({
@@ -659,8 +703,8 @@ export function WorkbenchBacktestPage() {
     };
 
     loadData();
-    const isTodayTaskQuery = taskQuery.start === today && taskQuery.end === today;
-    const isTodayPublishQuery = publishQuery.start === today && publishQuery.end === today;
+    const isTodayTaskQuery = taskQuery.start === serverToday && taskQuery.end === serverToday;
+    const isTodayPublishQuery = publishQuery.start === serverToday && publishQuery.end === serverToday;
     const timer = (isTodayTaskQuery || isTodayPublishQuery) && documentVisible
       ? window.setInterval(loadData, BACKTEST_POLL_INTERVAL_MS)
       : undefined;
@@ -668,7 +712,7 @@ export function WorkbenchBacktestPage() {
       cancelled = true;
       if (timer) window.clearInterval(timer);
     };
-  }, [documentVisible, taskPagination.page, taskPagination.pageSize, taskQuery, publishPagination.page, publishPagination.pageSize, publishQuery]);
+  }, [documentVisible, serverToday, taskPagination.page, taskPagination.pageSize, taskQuery, publishPagination.page, publishPagination.pageSize, publishQuery]);
 
   const taskOptions = useMemo(
     () =>
@@ -810,9 +854,10 @@ export function WorkbenchBacktestPage() {
       });
       openNotice("回测任务已创建", "任务已提交，稍后会出现在回测任务记录里。");
       setTaskPagination((current) => ({ ...current, page: 1 }));
-      setTaskQuery({ start: today, end: today });
-      setTaskStartDate(today);
-      setTaskEndDate(today);
+      setTaskQuery({ start: serverToday, end: serverToday });
+      setTaskStartDate(serverToday);
+      setTaskEndDate(serverToday);
+      taskQueryTouchedRef.current = false;
       setRecordTab("task");
     } catch (error: any) {
       openNotice("回测创建失败", error?.message || "unknown error");
@@ -1096,16 +1141,31 @@ export function WorkbenchBacktestPage() {
             <div className="compact-form">
               <div className="field">
                 <label>开始日期</label>
-                <input type="date" value={taskStartDate} onChange={(event) => setTaskStartDate(event.target.value)} />
+                <input
+                  type="date"
+                  value={taskStartDate}
+                  onChange={(event) => {
+                    taskQueryTouchedRef.current = true;
+                    setTaskStartDate(event.target.value);
+                  }}
+                />
               </div>
               <div className="field">
                 <label>结束日期</label>
-                <input type="date" value={taskEndDate} onChange={(event) => setTaskEndDate(event.target.value)} />
+                <input
+                  type="date"
+                  value={taskEndDate}
+                  onChange={(event) => {
+                    taskQueryTouchedRef.current = true;
+                    setTaskEndDate(event.target.value);
+                  }}
+                />
               </div>
               <div className="field field-actions">
                 <button
                   className="btn primary"
                   onClick={() => {
+                    taskQueryTouchedRef.current = true;
                     listLoadNoticeRef.current = true;
                     setTaskPagination((current) => ({ ...current, page: 1 }));
                     setTaskQuery({ start: taskStartDate, end: taskEndDate });
@@ -1138,16 +1198,31 @@ export function WorkbenchBacktestPage() {
             <div className="compact-form">
               <div className="field">
                 <label>开始日期</label>
-                <input type="date" value={publishStartDate} onChange={(event) => setPublishStartDate(event.target.value)} />
+                <input
+                  type="date"
+                  value={publishStartDate}
+                  onChange={(event) => {
+                    publishQueryTouchedRef.current = true;
+                    setPublishStartDate(event.target.value);
+                  }}
+                />
               </div>
               <div className="field">
                 <label>结束日期</label>
-                <input type="date" value={publishEndDate} onChange={(event) => setPublishEndDate(event.target.value)} />
+                <input
+                  type="date"
+                  value={publishEndDate}
+                  onChange={(event) => {
+                    publishQueryTouchedRef.current = true;
+                    setPublishEndDate(event.target.value);
+                  }}
+                />
               </div>
               <div className="field field-actions">
                 <button
                   className="btn primary"
                   onClick={() => {
+                    publishQueryTouchedRef.current = true;
                     listLoadNoticeRef.current = true;
                     setPublishPagination((current) => ({ ...current, page: 1 }));
                     setPublishQuery({ start: publishStartDate, end: publishEndDate });

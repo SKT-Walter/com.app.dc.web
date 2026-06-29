@@ -163,3 +163,41 @@ For this Web change set, the minimum release gate should be:
 - Current status for production:
   - acceptable for continued controlled use and further observation
   - not yet strong enough to claim "cold-start browser delivery is completely stable under repeated fresh-page stress"
+
+## 2026-06-30 Follow-up
+
+Additional findings from the June 30 production replay:
+
+1. `backtest` page default query empty-state was partly caused by date authority mismatch
+   - browser default date was already `2026-06-30`
+   - production API still returned server date `2026-06-29`
+   - the page opened with a future query range and showed empty rows until manually corrected
+   - this was fixed in the page code and covered by a dedicated Playwright regression
+
+2. Public web delivery is still intermittently unstable at the transport layer
+   - repeated Playwright runs against `http://14.0.47.20/web/` still reproduced:
+     - `ERR_CONTENT_LENGTH_MISMATCH`
+     - `page.goto ... ERR_HTTP_RESPONSE_CODE_FAILURE`
+   - direct repeated fetches to public routes and static assets also reproduced intermittent low-level termination:
+     - html route fetches: occasional `TypeError: fetch failed`
+     - asset fetches: occasional `TypeError: terminated`
+   - this means the remaining production problem is still below business-page logic
+
+3. Container-side deploy/restart hardening was added for the next release
+   - `dc-quant-deploy/compose.yaml`
+     - raised `dc-web` `nofile` ulimit to `65535`
+     - added `tmpfs` mounts for nginx temp/runtime dirs
+     - added container healthcheck for `/healthz` and `/web/`
+   - `dc-quant-deploy/restart-service.sh`
+     - web restart validation now fetches `/web/` and all referenced `/web/assets/*`
+     - validation runs three rounds and fails fast on incomplete reads
+   - `deploy_web_image_flow.ps1`
+     - post-deploy public verification now downloads the real public index and all referenced assets for multiple rounds
+
+Current judgment after this follow-up:
+
+- backtest page query correctness: fixed in code
+- production public web delivery: still not fully closed in the currently running environment
+- next required step:
+  - release the compose/restart/deploy hardening
+  - then rerun production Playwright and public asset replay to confirm whether the residual truncation rate drops
