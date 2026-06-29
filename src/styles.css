@@ -666,11 +666,82 @@
     auto;
 }
 
+.opt-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.opt-summary-card,
+.opt-simple-panel,
+.opt-conclusion-block {
+  border: 1px solid #e6ebf2;
+  border-radius: 16px;
+  background: #fff;
+  padding: 16px;
+}
+
+.opt-summary-card {
+  display: grid;
+  gap: 10px;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+}
+
+.opt-summary-card strong {
+  color: #101828;
+  font-size: 24px;
+  line-height: 1.1;
+}
+
+.opt-summary-card p,
+.opt-simple-panel p,
+.opt-conclusion-card p,
+.opt-review-summary p,
+.opt-manual-hint {
+  margin: 0;
+  color: #667085;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.opt-simple-panel {
+  margin-top: 16px;
+  display: grid;
+  gap: 14px;
+}
+
+.opt-conclusion-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.opt-conclusion-card {
+  border: 1px solid #e8eef6;
+  border-radius: 14px;
+  background: #f8fafc;
+  padding: 14px;
+  display: grid;
+  gap: 8px;
+}
+
+.opt-conclusion-card h4,
+.opt-memory-highlight-card h4 {
+  margin: 0;
+  font-size: 14px;
+  color: #101828;
+}
+
 .opt-main-grid {
   display: grid;
   grid-template-columns: minmax(320px, 0.95fr) minmax(0, 1.35fr);
   gap: 16px;
   margin-top: 16px;
+}
+
+.opt-main-grid-simplified {
+  align-items: start;
 }
 
 .opt-source-strip {
@@ -792,6 +863,10 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.opt-memory-grid-simple {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .opt-memory-block,
 .opt-quality-block,
 .opt-event-block {
@@ -807,6 +882,15 @@
   margin: 0;
   font-size: 14px;
   color: #101828;
+}
+
+.opt-memory-highlight-card {
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  background: #fff;
+  padding: 12px;
+  display: grid;
+  gap: 10px;
 }
 
 .opt-memory-block pre {
@@ -852,6 +936,27 @@
 .opt-event-row:first-child {
   border-top: 0;
   padding-top: 0;
+}
+
+.opt-detail-summary-simple {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.opt-review-summary {
+  display: grid;
+  gap: 10px;
+}
+
+.opt-manual-hints {
+  display: grid;
+  gap: 10px;
+}
+
+.opt-manual-hint {
+  border: 1px solid #dbeafe;
+  border-radius: 12px;
+  background: #f8fbff;
+  padding: 12px 14px;
 }
 
 .opt-status-grid {
@@ -4135,6 +4240,8 @@ th {
   .system-metrics-grid,
   .review-summary-grid,
   .llm-status-grid,
+  .opt-summary-grid,
+  .opt-conclusion-grid,
   .live-grid-four {
     grid-template-columns: 1fr;
   }
@@ -4163,6 +4270,14 @@ th {
 
   .strategy-card-summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .opt-main-grid,
+  .opt-main-grid-simplified,
+  .opt-detail-summary,
+  .opt-detail-summary-simple,
+  .opt-memory-grid-simple {
+    grid-template-columns: 1fr;
   }
 
   .strategy-scene-grid {
