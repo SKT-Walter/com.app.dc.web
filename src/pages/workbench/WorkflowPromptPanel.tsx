@@ -18,6 +18,10 @@ type WorkflowPromptPanelProps = {
   canEdit: boolean;
 };
 
+type LoadCatalogOptions = {
+  silentError?: boolean;
+};
+
 function normalizeItems(raw: any): WorkflowPromptItem[] {
   if (!Array.isArray(raw?.items)) {
     return [];
@@ -57,9 +61,11 @@ export function WorkflowPromptPanel({ canEdit }: WorkflowPromptPanelProps) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  async function loadCatalog(preferredId?: string) {
+  async function loadCatalog(preferredId?: string, options: LoadCatalogOptions = {}) {
     setLoading(true);
-    setError("");
+    if (!options.silentError) {
+      setError("");
+    }
     try {
       const data = await fetchWorkflowPromptCatalog({});
       const normalized = normalizeItems(data);
@@ -75,14 +81,16 @@ export function WorkflowPromptPanel({ canEdit }: WorkflowPromptPanelProps) {
       setItems([]);
       setSelectedId("");
       setDraft("");
-      setError(String(err?.message ?? err ?? "\u52a0\u8f7d\u89c4\u5219\u6587\u672c\u5931\u8d25"));
+      if (!options.silentError) {
+        setError(String(err?.message ?? err ?? "\u52a0\u8f7d\u89c4\u5219\u6587\u672c\u5931\u8d25"));
+      }
     } finally {
       setLoading(false);
     }
   }
 
   useEffect(() => {
-    void loadCatalog();
+    void loadCatalog(undefined, { silentError: true });
   }, []);
 
   const selectedItem = useMemo(
@@ -121,7 +129,7 @@ export function WorkflowPromptPanel({ canEdit }: WorkflowPromptPanelProps) {
         text: draft,
       });
       setNotice(String(data?.message ?? "\u89c4\u5219\u6587\u672c\u5df2\u4fdd\u5b58"));
-      await loadCatalog(selectedItem.id);
+      await loadCatalog(selectedItem.id, { silentError: true });
     } catch (err: any) {
       setError(String(err?.message ?? err ?? "\u4fdd\u5b58\u89c4\u5219\u6587\u672c\u5931\u8d25"));
     } finally {
@@ -140,7 +148,7 @@ export function WorkflowPromptPanel({ canEdit }: WorkflowPromptPanelProps) {
         action: "reset",
       });
       setNotice(String(data?.message ?? "\u5df2\u6062\u590d\u7cfb\u7edf\u9ed8\u8ba4\u89c4\u5219"));
-      await loadCatalog(selectedItem.id);
+      await loadCatalog(selectedItem.id, { silentError: true });
     } catch (err: any) {
       setError(String(err?.message ?? err ?? "\u6062\u590d\u9ed8\u8ba4\u89c4\u5219\u5931\u8d25"));
     } finally {
