@@ -36,8 +36,11 @@ The suite does not click destructive business actions.
   - review/detail delayed
   - workflow snapshot reused from parent page
   - removed workflow auto-refetch by `requestedBatchId`
+- changed workflow detail panel to on-demand load instead of auto-query on first paint
 - reduced first-screen blocking overlays on `GeneratePage` and `SystemPage`
 - added retry handling for flaky real-login availability during smoke test
+- split web bundle into `vendor/state/chart/workflow` chunks and disabled CSS code split to reduce cold-start asset request count
+- hardened nginx static response handling with `keepalive_timeout 0`, `keepalive_requests 1`, `etag off`
 
 ## Test Assets
 
@@ -78,13 +81,15 @@ Latest verified local run:
 - passed: `10`
 - failed: `0`
 
-Latest verified production replay:
+Latest verified production replay with current fixes:
 
 - date: `2026-06-30`
 - total: `10`
-- passed: `10`
-- failed: `0`
-- note: one earlier production replay still showed residual flaky browser transport errors, but after fixing `/gw-prod` override leakage and reducing workflow duplicate startup fetches, the next full replay passed cleanly
+- best single full replay: `10/10 passed`
+- repeated isolated workflow replay: `4/4 passed`
+- repeated asset keep-alive stress: `20/20 passed`
+- repeated cold full-suite replay: still intermittent failures remain
+- note: the current production system is much better than the first failing baseline, but it is not yet fully stable under repeated fresh-page cold-load stress
 
 Covered cases:
 
@@ -120,10 +125,24 @@ The previous browser failures were mainly caused by two categories:
    - workflow child also pulled review/detail immediately
    - this amplified the chance of browser-side transport flake on production
 
+5. Static asset delivery could be truncated under repeated cold page loads
+   - confirmed by Playwright CDP and Node keep-alive reproduction
+   - browser/network failures were not limited to `/gw/`
+   - concrete reproduced case:
+     - response `200`
+     - `Content-Length` advertised `15851`
+     - actual received bytes `14511`
+     - asset aborted mid-stream
+   - one reproducible failing asset before CSS merge was:
+     - `assets/workflow-vendor-BZV40eAE.css`
+   - after merging CSS into a single file and reducing workflow first-screen requests, failure frequency dropped, but cold full-suite replays can still hit residual truncation
+
 ## Remaining Limits
 
-- Production browser transport showed intermittent `ERR_CONTENT_LENGTH_MISMATCH` during earlier replays, but this was not reproducible with repeated raw HTTP hash checks of the final JS/CSS assets.
-- Because of that, production replay should still be kept as a required release gate, not replaced by local-only `vite` validation.
+- Production browser transport still shows intermittent `ERR_CONTENT_LENGTH_MISMATCH` under repeated full cold-load Playwright replays, even after the current fixes.
+- The residual issue is now narrowed to static asset delivery under bursty fresh-page loading, not normal GW business APIs.
+- Raw single-request hash checks can pass while keep-alive / repeated browser-style loading still fails, so release validation must include browser replay rather than only `curl` or `vite build`.
+- Real-user impact is likely lower than the worst-case smoke loop because ordinary usage reuses one loaded session instead of force-reloading the whole app across many fresh pages, but this is still an infra-quality gap.
 
 ## Release Gate Suggestion
 
@@ -131,5 +150,16 @@ For this Web change set, the minimum release gate should be:
 
 1. `npm run typecheck`
 2. `npm run build`
-3. `npm run test:e2e`
-4. post-deploy replay once against production URL
+3. targeted route replay for `workflow`
+4. post-deploy asset keep-alive stress replay
+5. post-deploy full Playwright replay against production URL
+
+## Current Conclusion
+
+- Functional/browser baseline: passed
+- Workflow first-screen over-fetch regression: fixed
+- `/gw-prod` wrong-path regression: fixed
+- Production static delivery robustness: improved but not fully closed
+- Current status for production:
+  - acceptable for continued controlled use and further observation
+  - not yet strong enough to claim "cold-start browser delivery is completely stable under repeated fresh-page stress"
