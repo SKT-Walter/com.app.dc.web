@@ -749,6 +749,7 @@ export function StrategyOptimizationWorkbench({
   const [sceneFilter, setSceneFilter] = useState("");
   const [symbolFilter, setSymbolFilter] = useState("");
   const [selectedKey, setSelectedKey] = useState("");
+  const [detailTargetKey, setDetailTargetKey] = useState("");
   const [selectedStageKey, setSelectedStageKey] = useState<LoopStage["key"]>("monitor");
   const [queueView, setQueueView] = useState<"manual" | "auto">("manual");
   const [busyKeys, setBusyKeys] = useState<string[]>([]);
@@ -990,6 +991,12 @@ export function StrategyOptimizationWorkbench({
   ]);
 
   const compactRecentEvents = useMemo(() => detail.recentEvents.slice(0, 4), [detail.recentEvents]);
+  const selectedDetailKey = selectedItem ? `${selectedItem.symbol}|${selectedItem.scene}` : "";
+  const detailMatchesSelection =
+    Boolean(selectedItem)
+    && detail.symbol === selectedItem?.symbol
+    && detail.scene === selectedItem?.scene;
+  const detailRequestedForSelection = Boolean(selectedDetailKey) && detailTargetKey === selectedDetailKey;
 
   const manualQueue = useMemo<OptimizationQueueEntry[]>(
     () => prioritizedItems.filter((entry) => entry.decision.manualNeeded).slice(0, 6),
@@ -1015,14 +1022,21 @@ export function StrategyOptimizationWorkbench({
 
   useEffect(() => {
     if (!selectedItem) {
+      setDetailTargetKey("");
       setDetail(emptyDetail);
+      setDetailLoadFailed(false);
+      return;
+    }
+    if (!detailRequestedForSelection) {
+      setDetail(emptyDetail);
+      setDetailLoadFailed(false);
       return;
     }
     const timer = window.setTimeout(() => {
       void loadDetail(selectedItem.symbol, selectedItem.scene);
     }, deferAuxiliaryLoadMs);
     return () => window.clearTimeout(timer);
-  }, [deferAuxiliaryLoadMs, loadDetail, selectedItem?.scene, selectedItem?.symbol]);
+  }, [deferAuxiliaryLoadMs, detailRequestedForSelection, loadDetail, selectedItem]);
 
   const handleReloadOverview = async () => {
     await loadOverview(false, true);
@@ -1049,7 +1063,7 @@ export function StrategyOptimizationWorkbench({
         await loadEvolutionSnapshot();
       }
       await loadReviewAiSnapshot();
-      if (selectedItem) {
+      if (selectedItem && detailRequestedForSelection) {
         await loadDetail(selectedItem.symbol, selectedItem.scene);
       }
     } catch (err: any) {
@@ -1181,9 +1195,18 @@ export function StrategyOptimizationWorkbench({
       await loadEvolutionSnapshot();
     }
     await loadReviewAiSnapshot();
-    if (selectedItem) {
+    if (selectedItem && detailRequestedForSelection) {
       await loadDetail(selectedItem.symbol, selectedItem.scene);
     }
+  }
+
+  function focusItem(key: string, loadDetailNow = false) {
+    setSelectedKey(key);
+    if (!loadDetailNow) {
+      setDetailTargetKey("");
+      return;
+    }
+    setDetailTargetKey(key);
   }
 
   function openManualActionConfirm(entries: OptimizationQueueEntry[], mode: PendingManualAction["mode"]) {
@@ -1326,6 +1349,7 @@ export function StrategyOptimizationWorkbench({
     if (!selectedItem) {
       return;
     }
+    setDetailTargetKey(`${selectedItem.symbol}|${selectedItem.scene}`);
     void loadDetail(selectedItem.symbol, selectedItem.scene);
   };
 
@@ -1507,7 +1531,7 @@ export function StrategyOptimizationWorkbench({
                   className="btn light"
                   onClick={() => {
                     if (manualQueue[0]) {
-                      setSelectedKey(manualQueue[0].key);
+                      focusItem(manualQueue[0].key, true);
                     }
                   }}
                   disabled={!manualQueue.length}
@@ -1656,7 +1680,7 @@ export function StrategyOptimizationWorkbench({
               </div>
 
               <div className="opt-queue-card-actions">
-                <button type="button" className="btn light" onClick={() => setSelectedKey(key)}>
+                <button type="button" className="btn light" onClick={() => focusItem(key, true)}>
                   看本页详情
                 </button>
                 <button
@@ -1730,6 +1754,22 @@ export function StrategyOptimizationWorkbench({
             <article className="opt-action-card">
               <h4>最近结果</h4>
               {detailLoading ? <p>详情加载中...</p> : null}
+              {!detailLoading && !detailLoadFailed && !detailRequestedForSelection ? (
+                <div className="opt-detail-state">
+                  <p>最近结果默认按需加载，避免首屏查询过重。需要时再点一下查看。</p>
+                  <button
+                    type="button"
+                    className="btn light"
+                    onClick={() => {
+                      if (selectedDetailKey) {
+                        focusItem(selectedDetailKey, true);
+                      }
+                    }}
+                  >
+                    加载最近结果
+                  </button>
+                </div>
+              ) : null}
               {!detailLoading && detailLoadFailed ? (
                 <div className="opt-detail-state">
                   <p>最近结果暂时加载失败，可以重试。</p>
@@ -1738,7 +1778,7 @@ export function StrategyOptimizationWorkbench({
                   </button>
                 </div>
               ) : null}
-              {!detailLoading && !detailLoadFailed && compactRecentEvents.length ? (
+              {!detailLoading && !detailLoadFailed && detailRequestedForSelection && detailMatchesSelection && compactRecentEvents.length ? (
                 <div className="opt-manual-hints">
                   {compactRecentEvents.map((item, index) => (
                     <div key={`${item.eventTime}-${item.reasonCode}-${index}`} className="opt-manual-hint">
