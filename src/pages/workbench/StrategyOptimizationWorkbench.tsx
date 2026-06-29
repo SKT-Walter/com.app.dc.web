@@ -740,9 +740,11 @@ export function StrategyOptimizationWorkbench() {
   const [symbolFilter, setSymbolFilter] = useState("");
   const [selectedKey, setSelectedKey] = useState("");
   const [selectedStageKey, setSelectedStageKey] = useState<LoopStage["key"]>("monitor");
+  const [queueView, setQueueView] = useState<"manual" | "auto">("manual");
   const [busyKeys, setBusyKeys] = useState<string[]>([]);
   const [manualActionConfirm, setManualActionConfirm] = useState<PendingManualAction | null>(null);
   const [manualActionSubmitting, setManualActionSubmitting] = useState(false);
+  const [detailLoadFailed, setDetailLoadFailed] = useState(false);
 
   const loadOverview = useCallback(async (showInitialLoading = false, showError = false) => {
     if (showInitialLoading) {
@@ -820,9 +822,11 @@ export function StrategyOptimizationWorkbench() {
   const loadDetail = useCallback(async (symbol: string, scene: string) => {
     if (!symbol || !scene) {
       setDetail(emptyDetail);
+      setDetailLoadFailed(false);
       return;
     }
     setDetailLoading(true);
+    setDetailLoadFailed(false);
     try {
       const raw = await fetchStrategyOptimizationDetail({
         symbol,
@@ -832,7 +836,9 @@ export function StrategyOptimizationWorkbench() {
       });
       setDetail(normalizeDetail(raw));
     } catch (err: any) {
+      void err;
       setDetail(emptyDetail);
+      setDetailLoadFailed(true);
     } finally {
       setDetailLoading(false);
     }
@@ -971,6 +977,18 @@ export function StrategyOptimizationWorkbench() {
     () => prioritizedItems.filter((entry) => entry.decision.autoRunning).slice(0, 6),
     [prioritizedItems],
   );
+
+  useEffect(() => {
+    if (queueView === "manual" && manualQueue.length <= 0 && autoQueue.length > 0) {
+      setQueueView("auto");
+      return;
+    }
+    if (queueView === "auto" && autoQueue.length <= 0 && manualQueue.length > 0) {
+      setQueueView("manual");
+    }
+  }, [autoQueue.length, manualQueue.length, queueView]);
+
+  const displayedQueue = queueView === "manual" ? manualQueue : autoQueue;
 
   useEffect(() => {
     if (!selectedItem) {
@@ -1265,6 +1283,13 @@ export function StrategyOptimizationWorkbench() {
     [loopStages, selectedStageKey],
   );
 
+  const handleRetryDetail = () => {
+    if (!selectedItem) {
+      return;
+    }
+    void loadDetail(selectedItem.symbol, selectedItem.scene);
+  };
+
   return (
     <div className="workflow-band-card opt-workbench-card">
       <PageLoadingOverlay visible={loading} text="正在加载策略优化数据..." />
@@ -1304,7 +1329,7 @@ export function StrategyOptimizationWorkbench() {
           </label>
 
           <div className="field field-actions">
-            <button type="button" className="btn light" onClick={() => void loadOverview()} disabled={loading}>
+            <button type="button" className="btn light" onClick={() => void loadOverview(false, true)} disabled={loading}>
               刷新页面
             </button>
             <button
@@ -1527,16 +1552,33 @@ export function StrategyOptimizationWorkbench() {
       <section className="opt-simple-panel">
         <div className="workflow-section-head">
           <div>
-            <h3>{manualQueue.length ? "优先人工处理的策略" : "系统自动处理中的策略"}</h3>
+            <h3>处理队列</h3>
             <p>
-              {manualQueue.length
-                ? "这些策略已经超出系统自己短期修复的范围，建议你优先看。"
-                : "当前没有必须马上人工处理的策略，下面这些由系统继续自动跑。"}
+              {queueView === "manual"
+                ? "这里放需要你明确判断和执行的策略。"
+                : "这里放系统已经在自动推进的策略。"}
             </p>
           </div>
           <div className="opt-queue-toolbar">
-            <span className="tag blue">{manualQueue.length || autoQueue.length || prioritizedItems.length}</span>
-            {manualQueue.length ? (
+            <div className="opt-queue-switch" role="tablist" aria-label="处理队列视图">
+              <button
+                type="button"
+                className={`opt-queue-switch-btn${queueView === "manual" ? " active" : ""}`}
+                onClick={() => setQueueView("manual")}
+              >
+                人工处理
+                <span>{manualQueue.length}</span>
+              </button>
+              <button
+                type="button"
+                className={`opt-queue-switch-btn${queueView === "auto" ? " active" : ""}`}
+                onClick={() => setQueueView("auto")}
+              >
+                自动处理中
+                <span>{autoQueue.length}</span>
+              </button>
+            </div>
+            {queueView === "manual" && manualQueue.length ? (
               <button
                 type="button"
                 className="btn danger sm"
@@ -1550,7 +1592,7 @@ export function StrategyOptimizationWorkbench() {
         </div>
 
         <div className="opt-queue-list">
-          {(manualQueue.length ? manualQueue : autoQueue).map(({ key, item, decision }) => (
+          {displayedQueue.map(({ key, item, decision }) => (
             <article key={key} className="opt-queue-card">
               <div className="opt-queue-card-top">
                 <strong>
@@ -1590,7 +1632,7 @@ export function StrategyOptimizationWorkbench() {
             </article>
           ))}
 
-          {!loading && !manualQueue.length && !autoQueue.length ? (
+          {!loading && !displayedQueue.length ? (
             <div className="workflow-board-empty">当前筛选条件下没有需要展示的策略。</div>
           ) : null}
         </div>
@@ -1649,7 +1691,15 @@ export function StrategyOptimizationWorkbench() {
             <article className="opt-action-card">
               <h4>最近结果</h4>
               {detailLoading ? <p>详情加载中...</p> : null}
-              {!detailLoading && compactRecentEvents.length ? (
+              {!detailLoading && detailLoadFailed ? (
+                <div className="opt-detail-state">
+                  <p>最近结果暂时加载失败，可以重试。</p>
+                  <button type="button" className="btn light" onClick={handleRetryDetail}>
+                    重试
+                  </button>
+                </div>
+              ) : null}
+              {!detailLoading && !detailLoadFailed && compactRecentEvents.length ? (
                 <div className="opt-manual-hints">
                   {compactRecentEvents.map((item, index) => (
                     <div key={`${item.eventTime}-${item.reasonCode}-${index}`} className="opt-manual-hint">
@@ -1658,32 +1708,16 @@ export function StrategyOptimizationWorkbench() {
                   ))}
                 </div>
               ) : null}
-              {!detailLoading && !compactRecentEvents.length ? <p>当前没有最近事件记录。</p> : null}
+              {!detailLoading && !detailLoadFailed && !compactRecentEvents.length ? <p>当前没有最近事件记录。</p> : null}
             </article>
           </div>
         ) : (
           <div className="workflow-board-empty">{loading ? "总览加载中..." : "请先从上面的策略列表里选一个场景。"}</div>
         )}
       </section>
-
-      <section className="opt-simple-panel">
-        <div className="workflow-section-head">
-          <div>
-            <h3>人工介入规则</h3>
-            <p>工程细节不放这里，只保留真正需要你判断和执行的规则。</p>
-          </div>
-          <span className="tag purple">人工操作说明</span>
-        </div>
-
-        <div className="opt-manual-hints">
-          <div className="opt-manual-hint">如果某个实盘策略持续亏损，且系统结论已经变成“需要人工关注”，建议直接在实盘运行页下线它，再让系统按改进意见重新生成并回测。</div>
-          <div className="opt-manual-hint">如果某个场景长期有缺口，而且一直没有候选补上来，建议人工确认该场景是否还需要保留，或补充更明确的策略方向。</div>
-          <div className="opt-manual-hint">如果系统已经在“自动处理中”，通常先不要重复发起同一轮升级，避免噪音覆盖真实结果。</div>
-        </div>
-      </section>
       <WorkbenchModal
         open={Boolean(error || notice)}
-        title={error ? "Error" : "Completed"}
+        title={error ? "错误提示" : "操作完成"}
         width="medium"
         onClose={() => {
           setError("");

@@ -1032,6 +1032,49 @@
   justify-content: flex-end;
 }
 
+.opt-queue-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px;
+  border: 1px solid #dbe4f0;
+  border-radius: 999px;
+  background: #f8fafc;
+}
+
+.opt-queue-switch-btn {
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #667085;
+  padding: 8px 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.opt-queue-switch-btn span {
+  min-width: 22px;
+  border-radius: 999px;
+  background: #e8eef6;
+  color: #10213d;
+  padding: 2px 6px;
+  text-align: center;
+}
+
+.opt-queue-switch-btn.active {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.opt-queue-switch-btn.active span {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
 .opt-queue-list {
   display: grid;
   gap: 12px;
@@ -1069,6 +1112,12 @@
   color: #667085;
   font-size: 13px;
   line-height: 1.65;
+}
+
+.opt-detail-state {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
 }
 
 .opt-confirm-stack,
@@ -1951,6 +2000,16 @@
   .opt-action-row,
   .opt-queue-card-actions {
     width: 100%;
+  }
+
+  .opt-queue-switch {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .opt-queue-switch-btn {
+    flex: 1 1 0;
+    justify-content: center;
   }
 
   .workflow-pagination {
