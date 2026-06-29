@@ -976,7 +976,7 @@ export function WorkbenchGeneratePage() {
 
   return (
     <section className="section active">
-      <PageLoadingOverlay visible={!initialMetaLoaded || !initialRowsLoaded} text="正在加载策略生成数据..." />
+      <PageLoadingOverlay visible={!initialMetaLoaded && !initialRowsLoaded && rows.length === 0} text="正在加载策略生成数据..." />
       <div className="grid">
         {metrics.map((metric) => (
           <div key={metric.label} className="metric">

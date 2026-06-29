@@ -2,7 +2,7 @@ import { gatewayResponseSchema } from "./zodSchemas";
 import { readStoredAuthSession } from "./authStorage";
 import type { GatewayRequest, GatewayResponse } from "../types/gateway";
 
-const gatewayUrl = import.meta.env.VITE_GATEWAY_URL || "http://14.0.47.20:3002";
+const gatewayUrl = import.meta.env.VITE_GATEWAY_URL || "/gw/";
 const gatewayApiKey = "1";
 const gatewayRequestTimeoutMs = 30000;
 

@@ -871,7 +871,7 @@ export function WorkbenchSystemPage() {
   return (
     <section className="section active">
       <PageLoadingOverlay
-        visible={!initialOverviewLoaded || !initialErrorsLoaded}
+        visible={!initialOverviewLoaded && !overview}
         text="正在加载系统状态数据..."
       />
       <div className="grid system-metrics-grid">

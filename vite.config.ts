@@ -7,7 +7,7 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      "/gw-prod": {
+      "/gw": {
         target: "http://14.0.47.20:3002",
         changeOrigin: true,
       },
