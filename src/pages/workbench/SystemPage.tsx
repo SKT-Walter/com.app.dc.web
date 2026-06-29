@@ -1,5 +1,7 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { LineTrendChart } from "../../components/LineTrendChart";
 import { PageLoadingOverlay } from "../../components/PageLoadingOverlay";
+import { ServiceTopologyGraph } from "../../components/ServiceTopologyGraph";
 import type { ServiceTopologyGraphHandle } from "../../components/ServiceTopologyGraph";
 import { WorkbenchModal } from "../../components/WorkbenchModal";
 import { useDocumentVisible } from "../../lib/useDocumentVisible";
@@ -16,13 +18,6 @@ import {
   fetchSystemServerMonitorHistory,
   fetchSystemServerMonitorSnapshot,
 } from "../../lib/workbenchApi";
-
-const LineTrendChart = lazy(() =>
-  import("../../components/LineTrendChart").then((module) => ({ default: module.LineTrendChart })),
-);
-const ServiceTopologyGraph = lazy(() =>
-  import("../../components/ServiceTopologyGraph").then((module) => ({ default: module.ServiceTopologyGraph })),
-);
 
 type ErrorRow = {
   index?: number;
@@ -140,13 +135,6 @@ const networkPreviewZkRows: ZkStatusRow[] = [
   { serviceName: "BatchSvr", role: "STANDBY", zkConnected: true, nodePath: "/dc/batch/000000033", activeNode: "14.0.47.20:30046", reason: "standby", updateTime: "2026-05-27 16:42:17" },
 ];
 
-function MonitorLazyFallback({ height = 260 }: { height?: number }) {
-  return (
-    <div className="report-loading" style={{ minHeight: `${height}px` }}>
-      正在加载图表...
-    </div>
-  );
-}
 
 function formatDateTime(value: unknown) {
   const num = Number(value ?? 0);
@@ -999,12 +987,9 @@ export function WorkbenchSystemPage() {
               </div>
             </div>
             <div className="monitor-chart-grid">
-              <Suspense fallback={<MonitorLazyFallback />}>
                 <LineTrendChart title="最近 10 天 CPU 使用率" points={toServerPoints(serverHistory, "cpuUsagePct")} />
-              </Suspense>
-              <Suspense fallback={<MonitorLazyFallback />}>
                 <LineTrendChart title="最近 10 天内存使用率" points={toServerPoints(serverHistory, "memoryUsagePct")} color="#16a34a" />
-              </Suspense>
+                <LineTrendChart title="最近 10 天内存使用率" points={toServerPoints(serverHistory, "memoryUsagePct")} color="#16a34a" />
             </div>
           </div>
         ) : null}
@@ -1058,12 +1043,9 @@ export function WorkbenchSystemPage() {
               ))}
             </div>
             <div className="monitor-chart-grid">
-              <Suspense fallback={<MonitorLazyFallback />}>
                 <LineTrendChart title={`${selectedService} 最近 10 天 CPU 使用率`} points={toServerPoints(processHistorySeries, "cpuUsagePct")} />
-              </Suspense>
-              <Suspense fallback={<MonitorLazyFallback />}>
                 <LineTrendChart title={`${selectedService} 最近 10 天内存使用率`} points={toServerPoints(processHistorySeries, "memoryUsagePct")} color="#f59e0b" />
-              </Suspense>
+                <LineTrendChart title={`${selectedService} 最近 10 天内存使用率`} points={toServerPoints(processHistorySeries, "memoryUsagePct")} color="#f59e0b" />
             </div>
           </div>
         ) : null}
@@ -1090,9 +1072,7 @@ export function WorkbenchSystemPage() {
               <div className="network-topology-actions">
                 <button className="btn light" onClick={exportTopologyImage}>导出图片</button>
               </div>
-              <Suspense fallback={<MonitorLazyFallback height={520} />}>
                 <ServiceTopologyGraph ref={topologyGraphRef} nodes={networkNodes} edges={networkEdges} storageKey={TOPOLOGY_STORAGE_KEY} />
-              </Suspense>
             </div>
 
             <div className="network-topology-grid">

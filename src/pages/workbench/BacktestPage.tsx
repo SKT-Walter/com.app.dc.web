@@ -556,6 +556,7 @@ export function WorkbenchBacktestPage() {
   const [noticeTitle, setNoticeTitle] = useState("");
   const [noticeContent, setNoticeContent] = useState("");
   const initialDataLoadedRef = useRef(false);
+  const listLoadNoticeRef = useRef(false);
   const [initialDataLoading, setInitialDataLoading] = useState(true);
 
   useEffect(() => {
@@ -594,6 +595,8 @@ export function WorkbenchBacktestPage() {
     let cancelled = false;
 
     const loadData = () => {
+      const shouldNotify = listLoadNoticeRef.current;
+      listLoadNoticeRef.current = false;
       let firstLoadPending = initialDataLoadedRef.current ? 0 : 2;
       const markFirstLoadSettled = () => {
         if (initialDataLoadedRef.current || firstLoadPending <= 0) return;
@@ -628,7 +631,7 @@ export function WorkbenchBacktestPage() {
           });
         })
         .catch((error: any) => {
-          if (!cancelled) openNotice("提示", `回测任务列表获取失败：${error?.message || "unknown error"}`);
+          if (!cancelled && shouldNotify) openNotice("提示", `回测任务列表获取失败：${error?.message || "unknown error"}`);
         })
         .finally(markFirstLoadSettled);
 
@@ -650,7 +653,7 @@ export function WorkbenchBacktestPage() {
           }));
         })
         .catch((error: any) => {
-          if (!cancelled) openNotice("提示", `发布记录获取失败：${error?.message || "unknown error"}`);
+          if (!cancelled && shouldNotify) openNotice("提示", `发布记录获取失败：${error?.message || "unknown error"}`);
         })
         .finally(markFirstLoadSettled);
     };
@@ -1103,6 +1106,7 @@ export function WorkbenchBacktestPage() {
                 <button
                   className="btn primary"
                   onClick={() => {
+                    listLoadNoticeRef.current = true;
                     setTaskPagination((current) => ({ ...current, page: 1 }));
                     setTaskQuery({ start: taskStartDate, end: taskEndDate });
                   }}
@@ -1114,12 +1118,18 @@ export function WorkbenchBacktestPage() {
             {renderTaskTable(tasks, "当前查询范围内还没有回测任务。")}
             <PaginationBar
               pagination={taskPagination}
-              onPrev={() => setTaskPagination((current) => ({ ...current, page: Math.max(1, current.page - 1) }))}
+              onPrev={() => {
+                listLoadNoticeRef.current = true;
+                setTaskPagination((current) => ({ ...current, page: Math.max(1, current.page - 1) }));
+              }}
               onNext={() =>
-                setTaskPagination((current) => {
-                  const totalPages = Math.max(1, Math.ceil(current.total / current.pageSize));
-                  return { ...current, page: Math.min(totalPages, current.page + 1) };
-                })
+                {
+                  listLoadNoticeRef.current = true;
+                  setTaskPagination((current) => {
+                    const totalPages = Math.max(1, Math.ceil(current.total / current.pageSize));
+                    return { ...current, page: Math.min(totalPages, current.page + 1) };
+                  });
+                }
               }
             />
           </>
@@ -1138,6 +1148,7 @@ export function WorkbenchBacktestPage() {
                 <button
                   className="btn primary"
                   onClick={() => {
+                    listLoadNoticeRef.current = true;
                     setPublishPagination((current) => ({ ...current, page: 1 }));
                     setPublishQuery({ start: publishStartDate, end: publishEndDate });
                   }}
@@ -1149,12 +1160,18 @@ export function WorkbenchBacktestPage() {
             {renderPublishTable(records, "当前查询范围内还没有发布记录。")}
             <PaginationBar
               pagination={publishPagination}
-              onPrev={() => setPublishPagination((current) => ({ ...current, page: Math.max(1, current.page - 1) }))}
+              onPrev={() => {
+                listLoadNoticeRef.current = true;
+                setPublishPagination((current) => ({ ...current, page: Math.max(1, current.page - 1) }));
+              }}
               onNext={() =>
-                setPublishPagination((current) => {
-                  const totalPages = Math.max(1, Math.ceil(current.total / current.pageSize));
-                  return { ...current, page: Math.min(totalPages, current.page + 1) };
-                })
+                {
+                  listLoadNoticeRef.current = true;
+                  setPublishPagination((current) => {
+                    const totalPages = Math.max(1, Math.ceil(current.total / current.pageSize));
+                    return { ...current, page: Math.min(totalPages, current.page + 1) };
+                  });
+                }
               }
             />
           </>

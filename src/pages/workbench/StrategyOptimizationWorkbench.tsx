@@ -735,7 +735,6 @@ export function StrategyOptimizationWorkbench() {
   const [detailLoading, setDetailLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
-  const [detailError, setDetailError] = useState("");
   const [notice, setNotice] = useState("");
   const [sceneFilter, setSceneFilter] = useState("");
   const [symbolFilter, setSymbolFilter] = useState("");
@@ -745,11 +744,13 @@ export function StrategyOptimizationWorkbench() {
   const [manualActionConfirm, setManualActionConfirm] = useState<PendingManualAction | null>(null);
   const [manualActionSubmitting, setManualActionSubmitting] = useState(false);
 
-  const loadOverview = useCallback(async (showInitialLoading = false) => {
+  const loadOverview = useCallback(async (showInitialLoading = false, showError = false) => {
     if (showInitialLoading) {
       setLoading(true);
     }
-    setError("");
+    if (showError) {
+      setError("");
+    }
     try {
       const today = new Date();
       const dateTo = today.toISOString().slice(0, 10);
@@ -777,7 +778,10 @@ export function StrategyOptimizationWorkbench() {
     } catch (err: any) {
       setOverview(emptyOverview);
       setEvolutionSnapshot(emptyEvolutionSnapshot);
-      setError(String(err?.message ?? err ?? "加载策略优化总览失败"));
+      if (!showError) {
+        return;
+      }
+      setError(String(err?.message ?? err ?? "load overview failed"));
     } finally {
       setLoading(false);
     }
@@ -819,7 +823,6 @@ export function StrategyOptimizationWorkbench() {
       return;
     }
     setDetailLoading(true);
-    setDetailError("");
     try {
       const raw = await fetchStrategyOptimizationDetail({
         symbol,
@@ -830,14 +833,13 @@ export function StrategyOptimizationWorkbench() {
       setDetail(normalizeDetail(raw));
     } catch (err: any) {
       setDetail(emptyDetail);
-      setDetailError(String(err?.message ?? err ?? "加载策略优化详情失败"));
     } finally {
       setDetailLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    void loadOverview(true);
+    void loadOverview(true, false);
     void loadReviewAiSnapshot();
   }, [loadOverview, loadReviewAiSnapshot]);
 
@@ -991,7 +993,7 @@ export function StrategyOptimizationWorkbench() {
       setNotice(
         `系统经验已刷新，新增事件 ${Number(data?.insertedEvents ?? 0) || 0}，更新摘要 ${Number(data?.refreshedSummaryCount ?? 0) || 0}`,
       );
-      await loadOverview();
+      await loadOverview(false, false);
       await loadReviewAiSnapshot();
       if (selectedItem) {
         await loadDetail(selectedItem.symbol, selectedItem.scene);
@@ -1120,7 +1122,7 @@ export function StrategyOptimizationWorkbench() {
         ? `本次处理部分完成：场景成功 ${sceneSuccessCount} 个，下线 ${offlineCount} 条，已提交生成回测 ${generateCount} 条；失败 ${failures.length} 个场景。${failures.slice(0, 3).join("；")}`
         : `处理完成：场景成功 ${sceneSuccessCount} 个，下线 ${offlineCount} 条，已提交生成回测 ${generateCount} 条。`;
     setNotice(summary);
-    await loadOverview();
+    await loadOverview(false, false);
     await loadReviewAiSnapshot();
     if (selectedItem) {
       await loadDetail(selectedItem.symbol, selectedItem.scene);
@@ -1143,7 +1145,6 @@ export function StrategyOptimizationWorkbench() {
     setManualActionSubmitting(true);
     setBusyKeys((current) => Array.from(new Set([...current, ...keys])));
     setError("");
-    setDetailError("");
     setNotice("");
     try {
       await executeOfflineAndRegenerate(manualActionConfirm.entries);
@@ -1681,16 +1682,15 @@ export function StrategyOptimizationWorkbench() {
         </div>
       </section>
       <WorkbenchModal
-        open={Boolean(error || detailError || notice)}
-        title={error || detailError ? "错误提示" : "操作完成"}
+        open={Boolean(error || notice)}
+        title={error ? "Error" : "Completed"}
         width="medium"
         onClose={() => {
           setError("");
-          setDetailError("");
           setNotice("");
         }}
       >
-        <div className="reason" style={{ marginTop: 0 }}>{error || detailError || notice}</div>
+        <div className="reason" style={{ marginTop: 0 }}>{error || notice}</div>
       </WorkbenchModal>
       <WorkbenchModal
         open={Boolean(manualActionConfirm)}

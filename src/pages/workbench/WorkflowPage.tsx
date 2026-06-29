@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PageLoadingOverlay } from "../../components/PageLoadingOverlay";
-import { WorkbenchModal } from "../../components/WorkbenchModal";
 import { fetchWorkflowOverview } from "../../lib/workbenchApi";
 import { StrategyOptimizationWorkbench } from "./StrategyOptimizationWorkbench";
 import { WorkflowPromptPanel } from "./WorkflowPromptPanel";
@@ -308,7 +307,6 @@ export function WorkbenchWorkflowPage() {
   const [stageCode, setStageCode] = useState("");
   const [selectedTaskId, setSelectedTaskId] = useState("");
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
   const firstOverviewLoadedRef = useRef(false);
   const taskPageSize = 80;
 
@@ -317,7 +315,6 @@ export function WorkbenchWorkflowPage() {
     if (showInitialLoading) {
       setLoading(true);
     }
-    setError("");
     try {
       const data = normalizeOverview(
         await fetchWorkflowOverview({
@@ -336,8 +333,8 @@ export function WorkbenchWorkflowPage() {
         setRequestedBatchId(data.batchId || "");
       }
     } catch (err: any) {
+      void err;
       setOverview(emptyOverview);
-      setError(String(err?.message ?? err ?? "加载失败"));
     } finally {
       if (showInitialLoading) {
         firstOverviewLoadedRef.current = true;
@@ -670,9 +667,6 @@ export function WorkbenchWorkflowPage() {
           </div>
         </div>
       </div>
-      <WorkbenchModal open={Boolean(error)} title="错误提示" width="medium" onClose={() => setError("")}>
-        <div className="reason" style={{ marginTop: 0 }}>{error}</div>
-      </WorkbenchModal>
     </section>
   );
 }

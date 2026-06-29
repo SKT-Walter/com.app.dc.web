@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { PageLoadingOverlay } from "../../components/PageLoadingOverlay";
 import { WorkbenchModal } from "../../components/WorkbenchModal";
 import { hasActionPermission } from "../../lib/permission";
@@ -439,6 +439,8 @@ export function WorkbenchGeneratePage() {
   const [batchAnalyzeQueue, setBatchAnalyzeQueue] = useState<string[]>([]);
   const [initialMetaLoaded, setInitialMetaLoaded] = useState(false);
   const [initialRowsLoaded, setInitialRowsLoaded] = useState(false);
+  const generationLoadNoticeRef = useRef(false);
+  const qualityLoadNoticeRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -465,6 +467,8 @@ export function WorkbenchGeneratePage() {
   useEffect(() => {
     let cancelled = false;
     const loadRows = () => {
+      const shouldNotify = generationLoadNoticeRef.current;
+      generationLoadNoticeRef.current = false;
       fetchGenerationList({
         dateFrom: queryRange.start,
         dateTo: queryRange.end,
@@ -489,7 +493,7 @@ export function WorkbenchGeneratePage() {
           });
         })
         .catch((error: any) => {
-          if (!cancelled) {
+          if (!cancelled && shouldNotify) {
             openNotice("提示", `生成任务列表获取失败：${error?.message || "unknown error"}`);
           }
         })
@@ -512,6 +516,8 @@ export function WorkbenchGeneratePage() {
     }
     let cancelled = false;
     const loadRows = () => {
+      const shouldNotify = qualityLoadNoticeRef.current;
+      qualityLoadNoticeRef.current = false;
       fetchExternalStrategyQualityList({
         dateFrom: qualityRange.start,
         dateTo: qualityRange.end,
@@ -532,7 +538,7 @@ export function WorkbenchGeneratePage() {
           }));
         })
         .catch((error: any) => {
-          if (!cancelled) {
+          if (!cancelled && shouldNotify) {
             openNotice("提示", `优质策略列表获取失败：${error?.message || "unknown error"}`);
           }
         });
@@ -1077,6 +1083,7 @@ export function WorkbenchGeneratePage() {
                 <button
                   className="btn primary"
                   onClick={() => {
+                    generationLoadNoticeRef.current = true;
                     setPagination((current) => ({ ...current, page: 1 }));
                     setQueryRange({ start: queryStartDate, end: queryEndDate });
                   }}
@@ -1088,12 +1095,18 @@ export function WorkbenchGeneratePage() {
             {renderGenerationRows(rows, "所选日期范围内暂无生成任务")}
             <PaginationBar
               pagination={pagination}
-              onPrev={() => setPagination((current) => ({ ...current, page: Math.max(1, current.page - 1) }))}
+              onPrev={() => {
+                generationLoadNoticeRef.current = true;
+                setPagination((current) => ({ ...current, page: Math.max(1, current.page - 1) }));
+              }}
               onNext={() =>
-                setPagination((current) => {
-                  const totalPages = Math.max(1, Math.ceil(current.total / current.pageSize));
-                  return { ...current, page: Math.min(totalPages, current.page + 1) };
-                })
+                {
+                  generationLoadNoticeRef.current = true;
+                  setPagination((current) => {
+                    const totalPages = Math.max(1, Math.ceil(current.total / current.pageSize));
+                    return { ...current, page: Math.min(totalPages, current.page + 1) };
+                  });
+                }
               }
             />
           </>
@@ -1121,6 +1134,7 @@ export function WorkbenchGeneratePage() {
                 <button
                   className="btn primary"
                   onClick={() => {
+                    qualityLoadNoticeRef.current = true;
                     setQualityPagination((current) => ({ ...current, page: 1 }));
                     setQualityRange({ start: qualityStartDate, end: qualityEndDate });
                   }}
@@ -1135,12 +1149,18 @@ export function WorkbenchGeneratePage() {
             {renderQualityRows(qualityRows, "所选日期范围内暂无预筛后的优质策略候选")}
             <PaginationBar
               pagination={qualityPagination}
-              onPrev={() => setQualityPagination((current) => ({ ...current, page: Math.max(1, current.page - 1) }))}
+              onPrev={() => {
+                qualityLoadNoticeRef.current = true;
+                setQualityPagination((current) => ({ ...current, page: Math.max(1, current.page - 1) }));
+              }}
               onNext={() =>
-                setQualityPagination((current) => {
-                  const totalPages = Math.max(1, Math.ceil(current.total / current.pageSize));
-                  return { ...current, page: Math.min(totalPages, current.page + 1) };
-                })
+                {
+                  qualityLoadNoticeRef.current = true;
+                  setQualityPagination((current) => {
+                    const totalPages = Math.max(1, Math.ceil(current.total / current.pageSize));
+                    return { ...current, page: Math.min(totalPages, current.page + 1) };
+                  });
+                }
               }
             />
           </>
