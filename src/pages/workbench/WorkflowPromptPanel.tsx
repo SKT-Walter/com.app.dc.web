@@ -43,23 +43,24 @@ function normalizeItems(raw: any): WorkflowPromptItem[] {
 
 function groupLabel(group: string) {
   const normalized = String(group ?? "").trim().toLowerCase();
-  if (normalized.includes("generation")) return "\u7b56\u7565\u751f\u6210";
-  if (normalized.includes("scene")) return "\u573a\u666f\u5206\u6790";
-  if (normalized.includes("selection")) return "\u7b56\u7565\u9009\u62e9";
-  if (normalized.includes("review")) return "\u590d\u76d8\u5efa\u8bae";
-  if (normalized.includes("memory")) return "\u7cfb\u7edf\u8bb0\u5fc6";
-  if (normalized.includes("workflow")) return "\u5de5\u4f5c\u6d41";
-  return group || "\u5176\u5b83";
+  if (normalized.includes("generation")) return "策略生成";
+  if (normalized.includes("scene")) return "场景分析";
+  if (normalized.includes("selection")) return "策略选择";
+  if (normalized.includes("review")) return "复盘建议";
+  if (normalized.includes("memory")) return "系统记忆";
+  if (normalized.includes("workflow")) return "工作流";
+  return group || "其它";
 }
 
 export function WorkflowPromptPanel({ canEdit }: WorkflowPromptPanelProps) {
   const [items, setItems] = useState<WorkflowPromptItem[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [draft, setDraft] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [editorOpen, setEditorOpen] = useState(false);
 
   async function loadCatalog(preferredId?: string, options: LoadCatalogOptions = {}) {
     setLoading(true);
@@ -82,7 +83,7 @@ export function WorkflowPromptPanel({ canEdit }: WorkflowPromptPanelProps) {
       setSelectedId("");
       setDraft("");
       if (!options.silentError) {
-        setError(String(err?.message ?? err ?? "\u52a0\u8f7d\u89c4\u5219\u6587\u672c\u5931\u8d25"));
+        setError(String(err?.message ?? err ?? "加载规则文本失败"));
       }
     } finally {
       setLoading(false);
@@ -90,8 +91,11 @@ export function WorkflowPromptPanel({ canEdit }: WorkflowPromptPanelProps) {
   }
 
   useEffect(() => {
-    void loadCatalog(undefined, { silentError: true });
-  }, []);
+    if (!editorOpen) {
+      return;
+    }
+    void loadCatalog(selectedId || undefined);
+  }, [editorOpen]);
 
   const selectedItem = useMemo(
     () => items.find((item) => item.id === selectedId) ?? items[0] ?? null,
@@ -128,10 +132,10 @@ export function WorkflowPromptPanel({ canEdit }: WorkflowPromptPanelProps) {
         promptId: selectedItem.id,
         text: draft,
       });
-      setNotice(String(data?.message ?? "\u89c4\u5219\u6587\u672c\u5df2\u4fdd\u5b58"));
+      setNotice(String(data?.message ?? "规则文本已保存"));
       await loadCatalog(selectedItem.id, { silentError: true });
     } catch (err: any) {
-      setError(String(err?.message ?? err ?? "\u4fdd\u5b58\u89c4\u5219\u6587\u672c\u5931\u8d25"));
+      setError(String(err?.message ?? err ?? "保存规则文本失败"));
     } finally {
       setSaving(false);
     }
@@ -147,10 +151,10 @@ export function WorkflowPromptPanel({ canEdit }: WorkflowPromptPanelProps) {
         promptId: selectedItem.id,
         action: "reset",
       });
-      setNotice(String(data?.message ?? "\u5df2\u6062\u590d\u7cfb\u7edf\u9ed8\u8ba4\u89c4\u5219"));
+      setNotice(String(data?.message ?? "已恢复系统默认规则"));
       await loadCatalog(selectedItem.id, { silentError: true });
     } catch (err: any) {
-      setError(String(err?.message ?? err ?? "\u6062\u590d\u9ed8\u8ba4\u89c4\u5219\u5931\u8d25"));
+      setError(String(err?.message ?? err ?? "恢复默认规则失败"));
     } finally {
       setSaving(false);
     }
@@ -160,120 +164,125 @@ export function WorkflowPromptPanel({ canEdit }: WorkflowPromptPanelProps) {
     <div className="workflow-prompt-card">
       <div className="workflow-section-head">
         <div>
-          <h3>{"\u89c4\u5219\u8c03\u4f18"}</h3>
-          <p>
-            {
-              "\u8fd9\u91cc\u53ea\u7ef4\u62a4\u4f1a\u5f71\u54cd\u7cfb\u7edf\u8868\u73b0\u7684\u6587\u672c\u89c4\u5219\uff1a\u7b56\u7565\u751f\u6210\u3001\u573a\u666f\u5206\u6790\u3001\u7b56\u7565\u9009\u62e9\u3001\u590d\u76d8\u5efa\u8bae\u548c\u7cfb\u7edf\u8bb0\u5fc6\u3002"
-            }
-          </p>
+          <h3>规则调优</h3>
+          <p>默认先收起规则，只有需要调整提示词时再打开弹窗查看和编辑。</p>
         </div>
         <div className="workflow-toolbar-group">
-          <span className="workflow-status-pill blue">{"\u4fdd\u5b58\u540e\u65b0\u8bf7\u6c42\u751f\u6548"}</span>
-          <span className="workflow-status-pill purple">
-            {canEdit ? "\u5f53\u524d\u53ef\u7f16\u8f91" : "\u5f53\u524d\u4ec5\u53ef\u67e5\u770b"}
-          </span>
-        </div>
-      </div>
-
-      <div className="workflow-prompt-layout">
-        <div className="workflow-prompt-list">
-          {groupedItems.map(([groupName, groupItems]) => (
-            <div key={groupName} className="workflow-prompt-group">
-              <strong>{groupLabel(groupName)}</strong>
-              <div className="workflow-prompt-group-list">
-                {groupItems.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={`workflow-prompt-item ${item.id === selectedId ? "active" : ""}`}
-                    onClick={() => {
-                      setSelectedId(item.id);
-                      setError("");
-                      setNotice("");
-                    }}
-                  >
-                    <div className="workflow-prompt-item-top">
-                      <span>{item.title}</span>
-                      <small>{item.usingOverride ? "\u5f53\u524d\u751f\u6548" : "\u7cfb\u7edf\u9ed8\u8ba4"}</small>
-                    </div>
-                    <p>{item.description}</p>
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-
-        <div className="workflow-prompt-editor">
-          {loading ? <div className="workflow-board-empty">{"\u89c4\u5219\u6587\u672c\u52a0\u8f7d\u4e2d..."}</div> : null}
-          {!loading && !selectedItem ? (
-            <div className="workflow-board-empty">{"\u6682\u65e0\u53ef\u7f16\u8f91\u7684\u89c4\u5219\u6587\u672c"}</div>
-          ) : null}
-          {!loading && selectedItem ? (
-            <>
-              <div className="workflow-prompt-meta">
-                <div>
-                  <strong>{selectedItem.title}</strong>
-                  <span>{selectedItem.description}</span>
-                </div>
-                <div className="workflow-prompt-meta-side">
-                  <span>{groupLabel(selectedItem.group)}</span>
-                  <span>
-                    {selectedItem.usingOverride
-                      ? "\u5df2\u4f7f\u7528\u81ea\u5b9a\u4e49\u7248\u672c"
-                      : "\u5f53\u524d\u4f7f\u7528\u7cfb\u7edf\u9ed8\u8ba4\u7248\u672c"}
-                  </span>
-                </div>
-              </div>
-
-              <textarea
-                className="workflow-prompt-textarea"
-                value={draft}
-                onChange={(event) => setDraft(event.target.value)}
-                readOnly={!canEdit}
-                spellCheck={false}
-              />
-
-              <div className="workflow-prompt-actions">
-                <button
-                  type="button"
-                  className="btn primary sm"
-                  onClick={() => void handleSave()}
-                  disabled={!canEdit || saving || !hasChanged || !draft.trim()}
-                >
-                  {saving ? "\u4fdd\u5b58\u4e2d..." : "\u4fdd\u5b58"}
-                </button>
-                <button
-                  type="button"
-                  className="btn light sm"
-                  onClick={() => void handleReset()}
-                  disabled={!canEdit || saving || !selectedItem.usingOverride}
-                >
-                  {"\u6062\u590d\u9ed8\u8ba4"}
-                </button>
-                <button
-                  type="button"
-                  className="btn light sm"
-                  onClick={() => {
-                    setDraft(selectedItem.text);
-                    setError("");
-                    setNotice("");
-                  }}
-                  disabled={saving || !hasChanged}
-                >
-                  {"\u64a4\u9500\u4fee\u6539"}
-                </button>
-              </div>
-            </>
-          ) : null}
+          <span className="workflow-status-pill blue">保存后新请求生效</span>
+          <span className="workflow-status-pill purple">{canEdit ? "当前可编辑" : "当前仅可查看"}</span>
+          <button
+            type="button"
+            className="btn light sm"
+            onClick={() => {
+              setError("");
+              setNotice("");
+              setEditorOpen(true);
+            }}
+          >
+            {canEdit ? "打开规则调优" : "查看规则"}
+          </button>
         </div>
       </div>
 
       {!canEdit ? (
-        <div className="workflow-inline-hint">
-          {"\u5f53\u524d\u8d26\u53f7\u53ea\u6709\u67e5\u770b\u6743\u9650\uff0c\u4e0d\u80fd\u4fdd\u5b58\u89c4\u5219\u6587\u672c\u3002"}
-        </div>
+        <div className="workflow-inline-hint">当前账号只有查看权限，不能保存规则文本。</div>
       ) : null}
+
+      <WorkbenchModal
+        open={editorOpen}
+        title={canEdit ? "规则调优" : "规则查看"}
+        width="xlarge"
+        onClose={() => setEditorOpen(false)}
+      >
+        <div className="workflow-prompt-layout">
+          <div className="workflow-prompt-list">
+            {groupedItems.map(([groupName, groupItems]) => (
+              <div key={groupName} className="workflow-prompt-group">
+                <strong>{groupLabel(groupName)}</strong>
+                <div className="workflow-prompt-group-list">
+                  {groupItems.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={`workflow-prompt-item ${item.id === selectedId ? "active" : ""}`}
+                      onClick={() => {
+                        setSelectedId(item.id);
+                        setError("");
+                        setNotice("");
+                      }}
+                    >
+                      <div className="workflow-prompt-item-top">
+                        <span>{item.title}</span>
+                        <small>{item.usingOverride ? "当前生效" : "系统默认"}</small>
+                      </div>
+                      <p>{item.description}</p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="workflow-prompt-editor">
+            {loading ? <div className="workflow-board-empty">规则文本加载中...</div> : null}
+            {!loading && !selectedItem ? <div className="workflow-board-empty">暂无可编辑的规则文本</div> : null}
+            {!loading && selectedItem ? (
+              <>
+                <div className="workflow-prompt-meta">
+                  <div>
+                    <strong>{selectedItem.title}</strong>
+                    <span>{selectedItem.description}</span>
+                  </div>
+                  <div className="workflow-prompt-meta-side">
+                    <span>{groupLabel(selectedItem.group)}</span>
+                    <span>{selectedItem.usingOverride ? "已使用自定义版本" : "当前使用系统默认版本"}</span>
+                  </div>
+                </div>
+
+                <textarea
+                  className="workflow-prompt-textarea"
+                  value={draft}
+                  onChange={(event) => setDraft(event.target.value)}
+                  readOnly={!canEdit}
+                  spellCheck={false}
+                />
+
+                <div className="workflow-prompt-actions">
+                  <button
+                    type="button"
+                    className="btn primary sm"
+                    onClick={() => void handleSave()}
+                    disabled={!canEdit || saving || !hasChanged || !draft.trim()}
+                  >
+                    {saving ? "保存中..." : "保存"}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn light sm"
+                    onClick={() => void handleReset()}
+                    disabled={!canEdit || saving || !selectedItem.usingOverride}
+                  >
+                    恢复默认
+                  </button>
+                  <button
+                    type="button"
+                    className="btn light sm"
+                    onClick={() => {
+                      setDraft(selectedItem.text);
+                      setError("");
+                      setNotice("");
+                    }}
+                    disabled={saving || !hasChanged}
+                  >
+                    撤销修改
+                  </button>
+                </div>
+              </>
+            ) : null}
+          </div>
+        </div>
+      </WorkbenchModal>
+
       <WorkbenchModal open={Boolean(notice)} title="操作完成" width="medium" onClose={() => setNotice("")}>
         <div className="reason" style={{ marginTop: 0 }}>{notice}</div>
       </WorkbenchModal>
