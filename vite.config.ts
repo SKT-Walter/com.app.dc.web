@@ -5,6 +5,7 @@ export default defineConfig({
   base: "/web/",
   plugins: [react()],
   build: {
+    cssCodeSplit: false,
     rollupOptions: {
       output: {
         manualChunks(id) {
