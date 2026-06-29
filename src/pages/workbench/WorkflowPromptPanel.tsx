@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { WorkbenchModal } from "../../components/WorkbenchModal";
 import { fetchWorkflowPromptCatalog, saveWorkflowPromptItem } from "../../lib/workbenchApi";
 
 type WorkflowPromptItem = {
@@ -265,8 +266,12 @@ export function WorkflowPromptPanel({ canEdit }: WorkflowPromptPanelProps) {
           {"\u5f53\u524d\u8d26\u53f7\u53ea\u6709\u67e5\u770b\u6743\u9650\uff0c\u4e0d\u80fd\u4fdd\u5b58\u89c4\u5219\u6587\u672c\u3002"}
         </div>
       ) : null}
-      {notice ? <div className="workflow-inline-notice">{notice}</div> : null}
-      {error ? <div className="workflow-inline-error">{error}</div> : null}
+      <WorkbenchModal open={Boolean(notice)} title="操作完成" width="medium" onClose={() => setNotice("")}>
+        <div className="reason" style={{ marginTop: 0 }}>{notice}</div>
+      </WorkbenchModal>
+      <WorkbenchModal open={Boolean(error)} title="错误提示" width="medium" onClose={() => setError("")}>
+        <div className="reason" style={{ marginTop: 0 }}>{error}</div>
+      </WorkbenchModal>
     </div>
   );
 }

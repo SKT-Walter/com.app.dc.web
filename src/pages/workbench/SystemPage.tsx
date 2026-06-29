@@ -911,7 +911,6 @@ export function WorkbenchSystemPage() {
 
       <div className="card">
         <h2>系统运行情况</h2>
-        {message ? <p className="desc">{message}</p> : null}
         <div className="table">
           <table className="resizable-table">
             <colgroup>{Array.from({ length: 3 }).map((_, index) => <col key={index} style={moduleColumns.colStyle(index)} />)}</colgroup>

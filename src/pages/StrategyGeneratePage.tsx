@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
+import { WorkbenchModal } from "../components/WorkbenchModal";
 import { strategyGenerateFormSchema, type StrategyGenerateForm } from "../lib/zodSchemas";
 import { postGateway } from "../lib/gatewayClient";
 import { useI18n } from "../lib/i18n";
@@ -411,8 +412,6 @@ export function StrategyGeneratePage() {
       </div>
 
       {isPending ? <p className="lead request-state">{t("strategy.inProgress")}</p> : null}
-      {error ? <p className="error">{error}</p> : null}
-
       {displayResponse ? (
         <>
           {result.message ? <p className="result-message">{result.message}</p> : null}
@@ -549,6 +548,10 @@ export function StrategyGeneratePage() {
           </details>
         </>
       ) : null}
+
+      <WorkbenchModal open={Boolean(error)} title="错误提示" width="medium" onClose={() => setError("")}>
+        <div className="reason" style={{ marginTop: 0 }}>{error}</div>
+      </WorkbenchModal>
     </section>
   );
 }

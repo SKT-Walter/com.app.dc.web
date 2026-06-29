@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { PageLoadingOverlay } from "../../components/PageLoadingOverlay";
+import { WorkbenchModal } from "../../components/WorkbenchModal";
 import { hasActionPermission } from "../../lib/permission";
 import {
   fetchQuantDailyReview,
@@ -31,7 +33,7 @@ type AutomationStatus = {
   state: string;
   running: boolean;
   updateTime: string;
-  data: Record<string, any> | null;
+  data: Record<string, unknown> | null;
 };
 
 type OptimizationItem = {
@@ -166,6 +168,17 @@ type OptimizationDecision = {
   manualNeeded: boolean;
   autoRunning: boolean;
   attentionScore: number;
+};
+
+type LoopStage = {
+  key: "monitor" | "review" | "memory" | "generate" | "backtest" | "publish";
+  title: string;
+  metric: string;
+  tone: LoopTone;
+  description: string;
+  actionLabel: string;
+  actionKind: "navigate" | "refresh";
+  actionPath?: string;
 };
 
 const SCENE_OPTIONS = [
@@ -380,9 +393,7 @@ function normalizeReviewAiAdvice(raw: any): ReviewAiAdvice | null {
   const shouldEvolve =
     raw?.shouldEvolve === true ||
     raw?.shouldEvolve === 1 ||
-    String(raw?.shouldEvolve ?? "")
-      .trim()
-      .toLowerCase() === "true";
+    String(raw?.shouldEvolve ?? "").trim().toLowerCase() === "true";
   if (!summary && !systemStability && !pnlAssessment && !signalLogicAssessment) {
     return null;
   }
@@ -437,17 +448,8 @@ function sceneLabel(scene: string) {
   return SCENE_OPTIONS.find((item) => item.value === scene)?.label ?? (scene || "-");
 }
 
-function eventTone(eventType: string) {
-  const value = String(eventType ?? "").trim().toUpperCase();
-  if (value === "SUCCESS") return "green";
-  if (value === "NEAR_PASS") return "purple";
-  return "red";
-}
-
 function reviewAdviceTone(advice: ReviewAiAdvice | null | undefined): LoopTone {
-  if (!advice) {
-    return "blue";
-  }
+  if (!advice) return "blue";
   if (
     advice.systemStability === "RISK" ||
     advice.pnlAssessment === "POOR" ||
@@ -468,11 +470,26 @@ function toneClassName(tone: LoopTone) {
   return `workflow-tone-${tone}`;
 }
 
-function activeProgress(activeCount: number, requiredActiveCount: number) {
-  if (!Number.isFinite(activeCount) || !Number.isFinite(requiredActiveCount) || requiredActiveCount <= 0) {
-    return 0;
+function toneHex(tone: LoopTone) {
+  if (tone === "green") return "#22c55e";
+  if (tone === "orange") return "#f59e0b";
+  if (tone === "red") return "#ef4444";
+  if (tone === "purple") return "#8b5cf6";
+  return "#3b82f6";
+}
+
+function buildLoopGradient(stages: LoopStage[]) {
+  if (!stages.length) {
+    return "conic-gradient(#dbe4f0 0deg 360deg)";
   }
-  return Math.max(0, Math.min(100, Math.round((activeCount / requiredActiveCount) * 100)));
+  const segment = 360 / stages.length;
+  return `conic-gradient(${stages
+    .map((stage, index) => {
+      const start = Math.round(index * segment);
+      const end = Math.round((index + 1) * segment);
+      return `${toneHex(stage.tone)} ${start}deg ${end}deg`;
+    })
+    .join(", ")})`;
 }
 
 function automationStateLabel(status: AutomationStatus) {
@@ -503,21 +520,19 @@ function parseMemoryHighlights(text: string, limit = 4) {
 
 function formatReasonCode(reasonCode: string) {
   const code = String(reasonCode ?? "").trim().toLowerCase();
-  if (!code || code === "-") {
-    return "";
-  }
+  if (!code || code === "-") return "";
   if (code.includes("scene_mismatch")) return "场景不匹配";
   if (code.includes("too_few_signals")) return "信号过少";
   if (code.includes("risk_block_too_much")) return "风控拦截过多";
   if (code.includes("low_fill_ratio")) return "成交转化率偏低";
-  if (code.includes("oos_gate") || code.includes("out_of_sample")) return "样本外表现不过关";
+  if (code.includes("oos_gate") || code.includes("out_of_sample")) return "样本外不过关";
   if (code.includes("forward_pnl")) return "前推收益不理想";
   if (code.includes("validate_pnl") && code.includes("forward_pnl")) return "验证期赚钱但前推期亏损";
   if (code.includes("compile")) return "生成代码未通过编译校验";
   if (code.includes("loss_too_deep")) return "亏损或回撤过深";
   if (code.includes("exit_asymmetry")) return "出场结构不对称";
-  if (code.includes("drift")) return "实盘与回测偏差偏大";
-  if (code.includes("reserve_shortage")) return "替补候选不足";
+  if (code.includes("drift")) return "实盘与回测偏差过大";
+  if (code.includes("reserve_shortage")) return "候选储备不足";
   if (code.includes("no_candidate")) return "没有可用候选";
   return code.replace(/[_\-]+/g, " ").replace(/\b\w/g, (char) => char.toUpperCase());
 }
@@ -553,17 +568,17 @@ function buildOptimizationDecision(
 
   if (isSevereReason(latestReasonCode) || repeatedFailure || publishBlocked) {
     return {
-      label: "需人工关注",
+      label: "需要人工关注",
       tone: "red",
-      summary: "这里已经不是单纯的缺口问题，最近结果显示质量或稳定性有明显风险。",
-      reason: latestReason || "最近失败次数偏多，自动链路暂时还没有把质量拉回来。",
+      summary: "这里已经不是简单补缺口的问题，最近结果显示质量或稳定性存在明显风险。",
+      reason: latestReason || "最近失败次数偏多，自动链路暂时没有把质量拉回来。",
       systemAction: autoRunning
-        ? "系统还会继续跑当前这轮生成或回测，但短期内不建议只靠自动重试。"
-        : "系统会把失败经验继续沉淀进优化记忆，用于约束下一轮生成。",
+        ? "系统还会继续执行当前这轮生成或回测，但短期内不建议只靠自动重试。"
+        : "系统会继续把失败经验沉淀进优化记忆，用于约束下一轮生成。",
       manualAction:
         item.activeCount > 0
-          ? "建议人工复核实盘表现；如果策略已经明显拖累结果，可以先到实盘运行页下线，再让系统按改进意见重生一版。"
-          : "建议人工检查场景选择和策略选择方向，确认不是提示词或样本方向本身就偏了。",
+          ? "建议去实盘运行页复核；如果这条策略已经持续拖累结果，优先下线，再让系统按改进意见重新生成。"
+          : "建议人工确认场景方向和策略方向，判断是不是提示词或样本本身已经偏了。",
       manualNeeded: true,
       autoRunning,
       attentionScore: 1000 + item.shortageCount * 100 + item.qualityFailureCount * 20,
@@ -572,12 +587,12 @@ function buildOptimizationDecision(
 
   if (autoRunning) {
     return {
-      label: "自动处理中",
+      label: "系统自动处理中",
       tone: "blue",
       summary: "系统已经识别到问题，并且正在走生成、回测或发布链路。",
       reason: latestReason || "这个场景已有自动进化任务在跑。",
-      systemAction: "等待当前这轮自动升级完成，系统会根据结果决定是否真正发布到实盘。",
-      manualAction: "当前无需重复发起，先观察这一轮自动任务的结果即可。",
+      systemAction: "等当前这轮自动升级完成，系统会根据结果决定是否真的发布到实盘。",
+      manualAction: "当前不用重复发起，先观察这一轮自动任务的结果即可。",
       manualNeeded: false,
       autoRunning: true,
       attentionScore: 700 + item.shortageCount * 50,
@@ -588,14 +603,14 @@ function buildOptimizationDecision(
     return {
       label: noReserve ? "需要补强" : "等待补齐",
       tone: "orange",
-      summary: "当前活跃策略数量不够，系统会继续补齐这个场景的武器库。",
+      summary: "当前活跃策略数量不够，系统会继续补齐这个场景的储备。",
       reason: latestReason || `当前活跃 ${item.activeCount}/${item.requiredActiveCount}，仍然存在缺口。`,
       systemAction:
         item.reserveCandidateCount > 0
           ? "系统会优先从已有候选继续回测和发布。"
           : "系统会在后续轮次继续生成新候选来补这个缺口。",
       manualAction: noReserve
-        ? "如果这个场景长期没有候选补上来，建议人工确认它是否仍值得保留，或补充更明确的策略方向。"
+        ? "如果这个场景长期没有候选补上来，建议人工确认它是否还值得保留，或补充更明确的策略方向。"
         : "当前先让系统自动补齐，通常不需要人工介入。",
       manualNeeded: noReserve,
       autoRunning: false,
@@ -606,9 +621,9 @@ function buildOptimizationDecision(
   return {
     label: "运行正常",
     tone: "green",
-    summary: "当前没有明显缺口，系统会继续监控、复盘并择优升级。",
+    summary: "当前没有明显缺口，系统会继续监控、复盘并择优升级实盘策略。",
     reason: latestReason || "最近没有出现需要优先处理的异常信号。",
-    systemAction: "系统当前以监控、复盘和质量退化时的自动触发为主。",
+    systemAction: "系统当前以监控、复盘和退化时自动触发升级为主。",
     manualAction: "当前无需人工操作。",
     manualNeeded: false,
     autoRunning: false,
@@ -617,7 +632,11 @@ function buildOptimizationDecision(
 }
 
 export function StrategyOptimizationWorkbench() {
+  const navigate = useNavigate();
   const canRefresh = hasActionPermission("workflow.batchRerun") || hasActionPermission("workflow.rerun");
+  const requiredActiveCount = 2;
+  const summaryDays = 90;
+
   const [overview, setOverview] = useState<OptimizationOverview>(emptyOverview);
   const [evolutionSnapshot, setEvolutionSnapshot] = useState<EvolutionLoopSnapshot>(emptyEvolutionSnapshot);
   const [reviewAiSnapshot, setReviewAiSnapshot] = useState<ReviewAiSnapshot>(emptyReviewAiSnapshot);
@@ -626,15 +645,13 @@ export function StrategyOptimizationWorkbench() {
   const [reviewAiLoading, setReviewAiLoading] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [backfilling, setBackfilling] = useState(false);
   const [error, setError] = useState("");
   const [detailError, setDetailError] = useState("");
   const [notice, setNotice] = useState("");
   const [sceneFilter, setSceneFilter] = useState("");
   const [symbolFilter, setSymbolFilter] = useState("");
-  const [requiredActiveCount, setRequiredActiveCount] = useState(2);
-  const [summaryDays] = useState(90);
   const [selectedKey, setSelectedKey] = useState("");
+  const [selectedStageKey, setSelectedStageKey] = useState<LoopStage["key"]>("monitor");
 
   const loadOverview = useCallback(async (showInitialLoading = false) => {
     if (showInitialLoading) {
@@ -672,7 +689,7 @@ export function StrategyOptimizationWorkbench() {
     } finally {
       setLoading(false);
     }
-  }, [requiredActiveCount, summaryDays]);
+  }, []);
 
   const loadReviewAiSnapshot = useCallback(async () => {
     setReviewAiLoading(true);
@@ -725,7 +742,7 @@ export function StrategyOptimizationWorkbench() {
     } finally {
       setDetailLoading(false);
     }
-  }, [summaryDays]);
+  }, []);
 
   useEffect(() => {
     void loadOverview(true);
@@ -735,12 +752,8 @@ export function StrategyOptimizationWorkbench() {
   const filteredItems = useMemo(() => {
     const wantedSymbol = symbolFilter.trim().toUpperCase();
     return overview.items.filter((item) => {
-      if (sceneFilter && item.scene !== sceneFilter) {
-        return false;
-      }
-      if (wantedSymbol && !item.symbol.includes(wantedSymbol)) {
-        return false;
-      }
+      if (sceneFilter && item.scene !== sceneFilter) return false;
+      if (wantedSymbol && !item.symbol.includes(wantedSymbol)) return false;
       return true;
     });
   }, [overview.items, sceneFilter, symbolFilter]);
@@ -781,16 +794,12 @@ export function StrategyOptimizationWorkbench() {
   }, [evolutionSnapshot.tasks, filteredItems]);
 
   const selectedEvolutionTasks = useMemo(() => {
-    if (!selectedItem) {
-      return [];
-    }
+    if (!selectedItem) return [];
     return evolutionSnapshot.tasks.filter((task) => task.symbol === selectedItem.symbol && task.scene === selectedItem.scene);
   }, [evolutionSnapshot.tasks, selectedItem]);
 
   const selectedDecision = useMemo(() => {
-    if (!selectedItem) {
-      return null;
-    }
+    if (!selectedItem) return null;
     return buildOptimizationDecision(selectedItem, fallbackLatestIssue(selectedItem, detail), selectedEvolutionTasks);
   }, [detail, selectedEvolutionTasks, selectedItem]);
 
@@ -825,7 +834,7 @@ export function StrategyOptimizationWorkbench() {
       return {
         label: "仍有场景缺口",
         tone: "orange" as LoopTone,
-        summary: `当前还有 ${overview.shortageSceneCount} 个场景没补齐，但系统链路是通的。`,
+        summary: `当前还有 ${overview.shortageSceneCount} 个场景没补齐，但闭环链路是通的。`,
       };
     }
     return {
@@ -859,6 +868,16 @@ export function StrategyOptimizationWorkbench() {
 
   const compactRecentEvents = useMemo(() => detail.recentEvents.slice(0, 4), [detail.recentEvents]);
 
+  const manualQueue = useMemo(
+    () => prioritizedItems.filter((entry) => entry.decision.manualNeeded).slice(0, 6),
+    [prioritizedItems],
+  );
+
+  const autoQueue = useMemo(
+    () => prioritizedItems.filter((entry) => entry.decision.autoRunning).slice(0, 6),
+    [prioritizedItems],
+  );
+
   useEffect(() => {
     if (!selectedItem) {
       setDetail(emptyDetail);
@@ -878,9 +897,7 @@ export function StrategyOptimizationWorkbench() {
         summaryDays,
       });
       setNotice(
-        `系统经验已刷新，新增事件 ${Number(data?.insertedEvents ?? 0) || 0}，更新摘要 ${
-          Number(data?.refreshedSummaryCount ?? 0) || 0
-        }`,
+        `系统经验已刷新，新增事件 ${Number(data?.insertedEvents ?? 0) || 0}，更新摘要 ${Number(data?.refreshedSummaryCount ?? 0) || 0}`,
       );
       await loadOverview();
       await loadReviewAiSnapshot();
@@ -894,32 +911,113 @@ export function StrategyOptimizationWorkbench() {
     }
   };
 
-  const handleBackfill = async () => {
-    setBackfilling(true);
-    setError("");
-    setNotice("");
-    try {
-      const data = await refreshStrategyOptimization({
-        mode: "backfill",
-        lookbackDays: 365,
-        summaryDays,
-      });
-      setNotice(
-        `历史样本已回灌，新增事件 ${Number(data?.insertedEvents ?? 0) || 0}，更新摘要 ${
-          Number(data?.refreshedSummaryCount ?? 0) || 0
-        }`,
-      );
-      await loadOverview();
-      await loadReviewAiSnapshot();
-      if (selectedItem) {
-        await loadDetail(selectedItem.symbol, selectedItem.scene);
-      }
-    } catch (err: any) {
-      setError(String(err?.message ?? err ?? "历史样本回灌失败"));
-    } finally {
-      setBackfilling(false);
-    }
-  };
+  const loopStages = useMemo<LoopStage[]>(() => {
+    const conversion = overview.gapFillConversion;
+    return [
+      {
+        key: "monitor",
+        title: "实盘运行",
+        metric: `${overview.trackedSymbolCount} 个品种`,
+        tone: manualAttentionCount > 0 ? "red" : overview.shortageSceneCount > 0 ? "orange" : "green",
+        description:
+          manualAttentionCount > 0
+            ? `当前有 ${manualAttentionCount} 个场景已经进入需要人工关注的区间。`
+            : "系统正在持续监控当前已上线策略的运行结果。",
+        actionLabel: "去实盘运行页",
+        actionKind: "navigate",
+        actionPath: "/live",
+      },
+      {
+        key: "review",
+        title: "日末复盘",
+        metric: latestReviewAdvice ? "已有最新建议" : "等待新复盘",
+        tone: reviewAdviceTone(latestReviewAdvice),
+        description: latestReviewAdvice?.summary || "系统会在复盘后给出暂停、升级或继续观察建议。",
+        actionLabel: "去复盘报告页",
+        actionKind: "navigate",
+        actionPath: "/review",
+      },
+      {
+        key: "memory",
+        title: "经验沉淀",
+        metric: `${overview.generationMemoryReadyCount + overview.sceneMemoryReadyCount + overview.selectionMemoryReadyCount} 份记忆`,
+        tone: automationTone(overview.memoryRefreshStatus),
+        description:
+          overview.memoryRefreshStatus.running
+            ? "系统正在把失败原因和有效经验沉淀回提示词记忆。"
+            : "生成、场景、选择三类经验会约束下一轮自动生成。",
+        actionLabel: "刷新系统经验",
+        actionKind: "refresh",
+      },
+      {
+        key: "generate",
+        title: "生成升级",
+        metric: `${conversion.generationSuccessCount}/${conversion.submittedCount}`,
+        tone:
+          conversion.generationFailedCount > conversion.generationSuccessCount
+            ? "red"
+            : autoProcessingCount > 0
+              ? "blue"
+              : conversion.generationSuccessCount > 0
+                ? "green"
+                : "orange",
+        description:
+          conversion.submittedCount > 0
+            ? `最近已提交 ${conversion.submittedCount} 次升级尝试。`
+            : "系统还没有产生新的升级提交。",
+        actionLabel: "去策略生成页",
+        actionKind: "navigate",
+        actionPath: "/generate",
+      },
+      {
+        key: "backtest",
+        title: "回测验证",
+        metric: `${conversion.backtestSuccessCount}/${conversion.backtestCreatedCount}`,
+        tone:
+          conversion.backtestFailedCount > conversion.backtestSuccessCount
+            ? "red"
+            : conversion.backtestCreatedCount > 0
+              ? "green"
+              : "orange",
+        description:
+          conversion.backtestCreatedCount > 0
+            ? "生成后的候选会先经过回测和质量门控。"
+            : "当前没有新的升级候选进入回测验证。",
+        actionLabel: "去回测发布页",
+        actionKind: "navigate",
+        actionPath: "/backtest",
+      },
+      {
+        key: "publish",
+        title: "自动发布",
+        metric: `${conversion.livePublishedCount} 次`,
+        tone: conversion.livePublishedCount > 0 ? "green" : autoProcessingCount > 0 ? "blue" : "orange",
+        description:
+          conversion.livePublishedCount > 0
+            ? "只有真正发布到实盘的升级，才算闭环完成。"
+            : "当前还没有新的升级真正发布到实盘。",
+        actionLabel: "去回测发布页",
+        actionKind: "navigate",
+        actionPath: "/backtest",
+      },
+    ];
+  }, [
+    autoProcessingCount,
+    latestReviewAdvice,
+    manualAttentionCount,
+    overview.gapFillConversion,
+    overview.generationMemoryReadyCount,
+    overview.memoryRefreshStatus,
+    overview.sceneMemoryReadyCount,
+    overview.selectionMemoryReadyCount,
+    overview.shortageSceneCount,
+    overview.trackedSymbolCount,
+  ]);
+
+  const selectedStage = useMemo(
+    () => loopStages.find((stage) => stage.key === selectedStageKey) ?? loopStages[0] ?? null,
+    [loopStages, selectedStageKey],
+  );
 
   return (
     <div className="workflow-band-card opt-workbench-card">
@@ -928,17 +1026,17 @@ export function StrategyOptimizationWorkbench() {
       <div className="workflow-band-head">
         <div>
           <h2>策略优化工作台</h2>
-          <p>这里不再展示工程内部流水线，只保留系统结论、优先级、自动动作和人工动作。</p>
+          <p>保留自我闭环流程，只展示你能看懂、能判断、能操作的内容。</p>
         </div>
         <div className="workflow-toolbar-group">
           <span className={`tag ${toneClassName(overallDecision.tone)}`}>{overallDecision.label}</span>
-          <span className="tag blue">订阅品种 {overview.trackedSymbolCount}</span>
-          <span className="tag orange">缺口场景 {overview.shortageSceneCount}</span>
+          <span className="tag blue">自动处理中 {autoProcessingCount}</span>
+          <span className="tag orange">待人工关注 {manualAttentionCount}</span>
         </div>
       </div>
 
       <div className="workflow-filter-panel opt-filter-panel">
-        <div className="workflow-filter-grid opt-filter-grid opt-filter-grid-compact">
+        <div className="workflow-filter-grid opt-filter-grid opt-filter-grid-simple">
           <label className="field">
             <span>场景</span>
             <select value={sceneFilter} onChange={(event) => setSceneFilter(event.target.value)}>
@@ -959,20 +1057,9 @@ export function StrategyOptimizationWorkbench() {
             />
           </label>
 
-          <label className="field">
-            <span>目标活跃数</span>
-            <input
-              type="number"
-              min={1}
-              max={10}
-              value={requiredActiveCount}
-              onChange={(event) => setRequiredActiveCount(Math.max(1, Math.min(10, Number(event.target.value) || 1)))}
-            />
-          </label>
-
           <div className="field field-actions">
             <button type="button" className="btn light" onClick={() => void loadOverview()} disabled={loading}>
-              刷新列表
+              刷新页面
             </button>
             <button
               type="button"
@@ -982,336 +1069,356 @@ export function StrategyOptimizationWorkbench() {
             >
               {refreshing ? "刷新中..." : "刷新系统经验"}
             </button>
-            <button
-              type="button"
-              className="btn light"
-              onClick={() => void handleBackfill()}
-              disabled={backfilling || !canRefresh}
-            >
-              {backfilling ? "回灌中..." : "补全历史经验"}
-            </button>
           </div>
         </div>
       </div>
 
-      {error ? <p className="danger-text">{error}</p> : null}
-      {notice ? <p className="success-text">{notice}</p> : null}
-
-      <section className="opt-summary-grid">
-        <article className="opt-summary-card">
-          <div className="workflow-card-head">
-            <span className={`workflow-dot ${toneClassName(overallDecision.tone)}`} />
-            <span>系统当前结论</span>
+      <section className="opt-loop-shell">
+        <article className="opt-loop-visual-card">
+          <div className="workflow-section-head">
+            <div>
+              <h3>自我闭环流程</h3>
+              <p>点圆圈节点，就看这一段当前在做什么，以及你现在能按什么按钮。</p>
+            </div>
+            <span className={`tag ${toneClassName(overallDecision.tone)}`}>{overallDecision.label}</span>
           </div>
-          <strong>{overallDecision.label}</strong>
-          <p>{overallDecision.summary}</p>
+
+          <div className="opt-loop-ring" style={{ "--loop-gradient": buildLoopGradient(loopStages) } as CSSProperties}>
+            <div className="opt-loop-center">
+              <span>闭环状态</span>
+              <strong>{overallDecision.label}</strong>
+              <small>{overallDecision.summary}</small>
+            </div>
+
+            {loopStages.map((stage, index) => (
+              <button
+                key={stage.key}
+                type="button"
+                className={`opt-loop-node${selectedStageKey === stage.key ? " active" : ""}`}
+                style={{ "--loop-angle": `${-90 + index * (360 / loopStages.length)}deg` } as CSSProperties}
+                onClick={() => setSelectedStageKey(stage.key)}
+              >
+                <span className="opt-loop-node-dot" style={{ background: toneHex(stage.tone) }} />
+                <strong>{stage.title}</strong>
+                <small>{stage.metric}</small>
+              </button>
+            ))}
+          </div>
+
+          <div className="opt-loop-mobile-list">
+            {loopStages.map((stage) => (
+              <button
+                key={`${stage.key}-mobile`}
+                type="button"
+                className={`opt-loop-mobile-card${selectedStageKey === stage.key ? " active" : ""}`}
+                onClick={() => setSelectedStageKey(stage.key)}
+              >
+                <div className="opt-loop-mobile-top">
+                  <div className="opt-loop-mobile-title">
+                    <span className="opt-loop-node-dot" style={{ background: toneHex(stage.tone) }} />
+                    <strong>{stage.title}</strong>
+                  </div>
+                  <span className={`tag ${toneClassName(stage.tone)}`}>{stage.metric}</span>
+                </div>
+                <div className="opt-loop-mobile-body">
+                  <span>{stage.description}</span>
+                </div>
+              </button>
+            ))}
+          </div>
         </article>
 
-        <article className="opt-summary-card">
-          <div className="workflow-card-head">
-            <span className={`workflow-dot ${toneClassName(automationTone(overview.autoEvolutionStatus))}`} />
-            <span>自动进化</span>
+        <article className="opt-loop-detail-card">
+          <div className="workflow-section-head">
+            <div>
+              <h3>当前阶段说明</h3>
+              <p>这一块只回答两件事：系统现在在做什么，你接下来能怎么做。</p>
+            </div>
+            {selectedStage ? <span className={`tag ${toneClassName(selectedStage.tone)}`}>{selectedStage.title}</span> : null}
           </div>
-          <strong>{automationStateLabel(overview.autoEvolutionStatus)}</strong>
-          <p>
-            {autoProcessingCount > 0
-              ? `当前有 ${autoProcessingCount} 个场景正在自动升级或补强。`
-              : "当前没有正在运行的自动进化任务。"}
-          </p>
-        </article>
 
-        <article className="opt-summary-card">
-          <div className="workflow-card-head">
-            <span className="workflow-dot workflow-tone-orange" />
-            <span>缺口与储备</span>
-          </div>
-          <strong>{overview.shortageSceneCount}</strong>
-          <p>
-            已满足 {overview.satisfiedSceneCount} 个场景，仍有 {overview.shortageSceneCount} 个场景需要继续补齐。
-          </p>
-        </article>
+          {selectedStage ? (
+            <>
+              <div className="opt-stage-hero">
+                <strong>{selectedStage.metric}</strong>
+                <p>{selectedStage.description}</p>
+              </div>
 
-        <article className="opt-summary-card">
-          <div className="workflow-card-head">
-            <span className="workflow-dot workflow-tone-purple" />
-            <span>已落到实盘</span>
-          </div>
-          <strong>{overview.gapFillConversion.livePublishedCount}</strong>
-          <p>
-            最近补库提交 {overview.gapFillConversion.submittedCount} 次，真正发布到实盘 {overview.gapFillConversion.livePublishedCount} 次。
-          </p>
+              <div className="opt-loop-metric-grid">
+                <div className="opt-loop-metric">
+                  <span>需人工处理</span>
+                  <strong>{manualAttentionCount}</strong>
+                </div>
+                <div className="opt-loop-metric">
+                  <span>自动处理中</span>
+                  <strong>{autoProcessingCount}</strong>
+                </div>
+                <div className="opt-loop-metric">
+                  <span>场景缺口</span>
+                  <strong>{overview.shortageSceneCount}</strong>
+                </div>
+                <div className="opt-loop-metric">
+                  <span>真实发布到实盘</span>
+                  <strong>{overview.gapFillConversion.livePublishedCount}</strong>
+                </div>
+              </div>
+
+              <div className="opt-loop-stage-strip">
+                {loopStages.map((stage) => (
+                  <button
+                    key={`${stage.key}-pill`}
+                    type="button"
+                    className={`opt-loop-stage-pill${selectedStageKey === stage.key ? " active" : ""}`}
+                    onClick={() => setSelectedStageKey(stage.key)}
+                  >
+                    <span className="opt-loop-node-dot" style={{ background: toneHex(stage.tone) }} />
+                    {stage.title}
+                  </button>
+                ))}
+              </div>
+
+              <div className="opt-action-row">
+                <button
+                  type="button"
+                  className="btn primary"
+                  onClick={() => {
+                    if (selectedStage.actionKind === "refresh") {
+                      void handleRefresh();
+                    } else if (selectedStage.actionPath) {
+                      navigate(selectedStage.actionPath);
+                    }
+                  }}
+                  disabled={selectedStage.actionKind === "refresh" && (refreshing || !canRefresh)}
+                >
+                  {selectedStage.actionKind === "refresh" && refreshing ? "刷新中..." : selectedStage.actionLabel}
+                </button>
+                <button
+                  type="button"
+                  className="btn light"
+                  onClick={() => {
+                    if (manualQueue[0]) {
+                      setSelectedKey(manualQueue[0].key);
+                    }
+                  }}
+                  disabled={!manualQueue.length}
+                >
+                  查看最需要人工处理的策略
+                </button>
+              </div>
+            </>
+          ) : (
+            <div className="workflow-board-empty">当前没有可展示的闭环阶段。</div>
+          )}
         </article>
       </section>
 
       <section className="opt-simple-panel">
         <div className="workflow-section-head">
           <div>
-            <h3>当前最值得关注的事</h3>
-            <p>先判断系统是在自动解决问题，还是已经进入需要人工判断的区间。</p>
+            <h3>现在你能做什么</h3>
+            <p>默认让系统自动跑。只有这里明确提示时，才需要你人工介入。</p>
           </div>
           <span className={`tag ${toneClassName(overallDecision.tone)}`}>{overallDecision.label}</span>
         </div>
 
-        <div className="opt-conclusion-grid">
-          <article className="opt-conclusion-card">
-            <h4>系统在自动做什么</h4>
+        <div className="opt-action-card-grid">
+          <article className="opt-action-card">
+            <h4>系统当前结论</h4>
+            <p>{overallDecision.summary}</p>
             <p>
-              {overview.autoEvolutionStatus.running
-                ? "系统正在执行实盘策略的自动升级链路。"
-                : "系统当前以监控、复盘和等待下一轮触发为主。"}
-            </p>
-            <p>自动进化状态：{automationStateLabel(overview.autoEvolutionStatus)}。</p>
-            <p>经验刷新状态：{automationStateLabel(overview.memoryRefreshStatus)}。</p>
-          </article>
-
-          <article className="opt-conclusion-card">
-            <h4>现在是否需要人工</h4>
-            <p>
-              {manualAttentionCount > 0
-                ? `当前有 ${manualAttentionCount} 个场景需要人工复核，系统自己短期内还没有把质量拉回来。`
-                : "当前没有必须马上人工处理的场景，先让系统继续自动跑。"}
+              自动进化：{automationStateLabel(overview.autoEvolutionStatus)}；经验刷新：
+              {automationStateLabel(overview.memoryRefreshStatus)}。
             </p>
           </article>
 
-          <article className="opt-conclusion-card">
-            <h4>最近复盘建议</h4>
-            <p>{latestReviewAdvice?.summary || "最近没有可用的 AI 日末复盘建议。"}</p>
+          <article className="opt-action-card">
+            <h4>人工现在要不要动</h4>
+            <p>{selectedDecision?.manualAction || "当前没有必须立刻人工处理的场景。"}</p>
+            <div className="opt-action-row">
+              <button type="button" className="btn light" onClick={() => navigate("/live")}>
+                去实盘运行页
+              </button>
+              <button type="button" className="btn light" onClick={() => navigate("/backtest")}>
+                去回测发布页
+              </button>
+              <button type="button" className="btn light" onClick={() => navigate("/review")}>
+                去复盘报告页
+              </button>
+            </div>
+          </article>
+
+          <article className="opt-action-card">
+            <h4>最新复盘建议</h4>
+            <p>{latestReviewAdvice?.summary || "最近还没有新的 AI 复盘建议。"}</p>
+            <div className="opt-manual-hints">
+              {(latestReviewAdvice?.operationSuggestions.length
+                ? latestReviewAdvice.operationSuggestions.slice(0, 2)
+                : ["如果策略持续亏损且系统提示需人工关注，优先去实盘运行页下线，再让系统按改进意见重生一版。"]
+              ).map((suggestion) => (
+                <div key={suggestion} className="opt-manual-hint">
+                  {suggestion}
+                </div>
+              ))}
+            </div>
           </article>
         </div>
       </section>
-
-      <div className="opt-main-grid opt-main-grid-simplified">
-        <div className="opt-list-panel">
-          <div className="workflow-section-head">
-            <div>
-              <h3>优先关注清单</h3>
-              <p>按“最值得先处理”的顺序排好，只看系统结论和动作建议。</p>
-            </div>
-            <span className="tag blue">当前 {prioritizedItems.length}</span>
-          </div>
-
-          <div className="opt-list-grid">
-            {prioritizedItems.map(({ key, item, decision }) => (
-              <button
-                key={key}
-                type="button"
-                className={`opt-list-card${selectedKey === key ? " active" : ""}`}
-                onClick={() => setSelectedKey(key)}
-              >
-                <div className="opt-list-card-top">
-                  <strong>
-                    {item.symbol} / {sceneLabel(item.scene)}
-                  </strong>
-                  <span className={`tag ${toneClassName(decision.tone)}`}>{decision.label}</span>
-                </div>
-
-                <div className="opt-list-card-meta">
-                  <span>{item.text || overview.text}</span>
-                  <span>
-                    活跃 {item.activeCount}/{item.requiredActiveCount}
-                  </span>
-                  <span>已发布 {item.gapFillPublishedCount}</span>
-                </div>
-
-                <div className="opt-progress">
-                  <div
-                    className="opt-progress-bar"
-                    style={{ width: `${activeProgress(item.activeCount, item.requiredActiveCount)}%` }}
-                  />
-                </div>
-
-                <p>
-                  <strong>系统判断：</strong>
-                  {decision.reason}
-                </p>
-                <p>
-                  <strong>系统动作：</strong>
-                  {decision.systemAction}
-                </p>
-                <p>
-                  <strong>人工动作：</strong>
-                  {decision.manualAction}
-                </p>
-              </button>
-            ))}
-
-            {!loading && !prioritizedItems.length ? (
-              <div className="workflow-board-empty">当前筛选下没有需要展示的优化项。</div>
-            ) : null}
-          </div>
-        </div>
-
-        <div className="opt-detail-panel">
-          <div className="workflow-section-head">
-            <div>
-              <h3>当前项建议</h3>
-              <p>直接回答三件事：为什么关注它、系统正在做什么、人工现在该不该动。</p>
-            </div>
-            {selectedItem ? (
-              <span className={`tag ${selectedDecision ? toneClassName(selectedDecision.tone) : "blue"}`}>
-                {selectedItem.symbol} / {sceneLabel(selectedItem.scene)}
-              </span>
-            ) : null}
-          </div>
-
-          {detailError ? <p className="danger-text">{detailError}</p> : null}
-
-          {selectedItem && selectedDecision ? (
-            <div className="opt-detail-stack">
-              <div className="opt-detail-summary opt-detail-summary-simple">
-                <div className="workflow-mini-stat">
-                  <span>当前活跃</span>
-                  <strong>{selectedItem.activeCount}</strong>
-                </div>
-                <div className="workflow-mini-stat">
-                  <span>缺口数量</span>
-                  <strong>{selectedItem.shortageCount}</strong>
-                </div>
-                <div className="workflow-mini-stat">
-                  <span>候选储备</span>
-                  <strong>{selectedItem.reserveCandidateCount}</strong>
-                </div>
-                <div className="workflow-mini-stat">
-                  <span>发布到实盘</span>
-                  <strong>{selectedItem.gapFillPublishedCount}</strong>
-                </div>
-              </div>
-
-              <section className="opt-conclusion-block">
-                <div className="workflow-detail-head">
-                  <strong>系统结论</strong>
-                  <span className={`workflow-status-pill ${toneClassName(selectedDecision.tone)}`}>
-                    {selectedDecision.label}
-                  </span>
-                </div>
-                <div className="opt-conclusion-grid">
-                  <article className="opt-conclusion-card">
-                    <h4>为什么关注它</h4>
-                    <p>{selectedDecision.summary}</p>
-                    <p>{selectedDecision.reason}</p>
-                  </article>
-
-                  <article className="opt-conclusion-card">
-                    <h4>系统正在做什么</h4>
-                    <p>{selectedDecision.systemAction}</p>
-                    <p>
-                      最近问题：
-                      {fallbackLatestIssue(selectedItem, detail) !== "-"
-                        ? formatReasonCode(fallbackLatestIssue(selectedItem, detail))
-                        : "暂无明显异常"}
-                    </p>
-                  </article>
-
-                  <article className="opt-conclusion-card">
-                    <h4>人工现在做什么</h4>
-                    <p>{selectedDecision.manualAction}</p>
-                  </article>
-                </div>
-              </section>
-
-              <section className="opt-memory-block">
-                <div className="workflow-detail-head">
-                  <strong>系统已经学到了什么</strong>
-                  <span className="tag blue">{memoryCards.length}</span>
-                </div>
-                {memoryCards.length ? (
-                  <div className="opt-memory-grid opt-memory-grid-simple">
-                    {memoryCards.map((memory) => (
-                      <article key={memory.key} className="opt-memory-highlight-card">
-                        <h4>{memory.title}</h4>
-                        <div className="opt-memory-highlight-list">
-                          {memory.highlights.map((line, index) => (
-                            <div key={`${memory.key}-${index}`} className="opt-memory-highlight-item">
-                              {line}
-                            </div>
-                          ))}
-                        </div>
-                      </article>
-                    ))}
-                  </div>
-                ) : (
-                  <p>这个场景暂时还没有足够的结构化经验，先继续让系统积累样本。</p>
-                )}
-              </section>
-
-              <section className="opt-quality-block">
-                <div className="workflow-detail-head">
-                  <strong>最近结果</strong>
-                  <span className="tag light">{detail.qualitySnapshot.latestEventTime || "-"}</span>
-                </div>
-                <div className="workflow-detail-meta">
-                  <span>成功 {detail.qualitySnapshot.successCount ?? 0}</span>
-                  <span>失败 {detail.qualitySnapshot.failureCount ?? 0}</span>
-                  <span>临近通过 {detail.qualitySnapshot.nearPassCount ?? 0}</span>
-                  <span>最近事件 {detail.qualitySnapshot.eventCount ?? 0}</span>
-                </div>
-                <div className="opt-event-list">
-                  {detailLoading ? <div className="workflow-board-empty">详情加载中...</div> : null}
-                  {!detailLoading &&
-                    compactRecentEvents.map((item, index) => (
-                      <article key={`${item.eventTime}-${item.reasonCode}-${index}`} className="opt-event-row">
-                        <div className="opt-event-row-top">
-                          <span className={`tag ${eventTone(item.eventType)}`}>{item.eventType || "-"}</span>
-                          <strong>{formatReasonCode(item.reasonCode) || item.reasonCode || "-"}</strong>
-                          <span className="tag blue">{item.eventTime || "-"}</span>
-                        </div>
-                        <p>{item.reasonText || "暂无补充说明。"}</p>
-                      </article>
-                    ))}
-                  {!detailLoading && !compactRecentEvents.length ? (
-                    <div className="workflow-board-empty">当前没有最近事件记录。</div>
-                  ) : null}
-                </div>
-              </section>
-
-              <section className="opt-quality-block">
-                <div className="workflow-detail-head">
-                  <strong>最近系统级复盘建议</strong>
-                  <span className={`tag ${latestReviewAdvice ? toneClassName(reviewAdviceTone(latestReviewAdvice)) : "blue"}`}>
-                    {reviewAiLoading ? "加载中" : latestReviewAdvice ? "已更新" : "暂无数据"}
-                  </span>
-                </div>
-                {latestReviewAdvice ? (
-                  <div className="opt-review-summary">
-                    <p>{latestReviewAdvice.summary || "最近复盘没有额外摘要。"}</p>
-                    {latestReviewAdvice.operationSuggestions.length ? (
-                      <div className="opt-manual-hints">
-                        {latestReviewAdvice.operationSuggestions.slice(0, 3).map((suggestion) => (
-                          <div key={suggestion} className="opt-manual-hint">
-                            {suggestion}
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <p>最近复盘没有额外操作建议。</p>
-                    )}
-                  </div>
-                ) : (
-                  <p>最近没有可展示的日末复盘建议。</p>
-                )}
-              </section>
-            </div>
-          ) : (
-            <div className="workflow-board-empty">{loading ? "总览加载中..." : "请先选择一个 symbol + scene"}</div>
-          )}
-        </div>
-      </div>
 
       <section className="opt-simple-panel">
         <div className="workflow-section-head">
           <div>
-            <h3>可以人工做的操作</h3>
-            <p>默认还是让系统自己跑，只有下面这些情况才建议人工介入。</p>
+            <h3>{manualQueue.length ? "优先人工处理的策略" : "系统自动处理中的策略"}</h3>
+            <p>
+              {manualQueue.length
+                ? "这些策略已经超出系统自己短期修复的范围，建议你优先看。"
+                : "当前没有必须马上人工处理的策略，下面这些由系统继续自动跑。"}
+            </p>
           </div>
-          <span className="tag purple">人工介入说明</span>
+          <span className="tag blue">{manualQueue.length || autoQueue.length || prioritizedItems.length}</span>
+        </div>
+
+        <div className="opt-queue-list">
+          {(manualQueue.length ? manualQueue : autoQueue).map(({ key, item, decision }) => (
+            <article key={key} className="opt-queue-card">
+              <div className="opt-queue-card-top">
+                <strong>
+                  {item.symbol} / {sceneLabel(item.scene)}
+                </strong>
+                <span className={`tag ${toneClassName(decision.tone)}`}>{decision.label}</span>
+              </div>
+
+              <div className="opt-queue-card-body">
+                <p>
+                  <strong>为什么看它：</strong>
+                  {decision.reason}
+                </p>
+                <p>
+                  <strong>系统会做什么：</strong>
+                  {decision.systemAction}
+                </p>
+                <p>
+                  <strong>你可以做什么：</strong>
+                  {decision.manualAction}
+                </p>
+              </div>
+
+              <div className="opt-queue-card-actions">
+                <button type="button" className="btn light" onClick={() => setSelectedKey(key)}>
+                  看本页详情
+                </button>
+                <button type="button" className="btn light" onClick={() => navigate("/live")}>
+                  去实盘页
+                </button>
+                <button type="button" className="btn light" onClick={() => navigate("/backtest")}>
+                  去回测页
+                </button>
+              </div>
+            </article>
+          ))}
+
+          {!loading && !manualQueue.length && !autoQueue.length ? (
+            <div className="workflow-board-empty">当前筛选条件下没有需要展示的策略。</div>
+          ) : null}
+        </div>
+      </section>
+
+      <section className="opt-simple-panel">
+        <div className="workflow-section-head">
+          <div>
+            <h3>当前选中策略说明</h3>
+            <p>这里只保留三个问题：为什么关注、系统学到了什么、最近结果如何。</p>
+          </div>
+          {selectedItem ? <span className="tag blue">{selectedItem.symbol} / {sceneLabel(selectedItem.scene)}</span> : null}
+        </div>
+
+        {selectedItem && selectedDecision ? (
+          <div className="opt-action-card-grid">
+            <article className="opt-action-card">
+              <h4>为什么关注它</h4>
+              <p>{selectedDecision.summary}</p>
+              <p>{selectedDecision.reason}</p>
+              <div className="opt-loop-metric-grid">
+                <div className="opt-loop-metric">
+                  <span>当前活跃</span>
+                  <strong>{selectedItem.activeCount}</strong>
+                </div>
+                <div className="opt-loop-metric">
+                  <span>场景缺口</span>
+                  <strong>{selectedItem.shortageCount}</strong>
+                </div>
+                <div className="opt-loop-metric">
+                  <span>候选储备</span>
+                  <strong>{selectedItem.reserveCandidateCount}</strong>
+                </div>
+                <div className="opt-loop-metric">
+                  <span>已发布到实盘</span>
+                  <strong>{selectedItem.gapFillPublishedCount}</strong>
+                </div>
+              </div>
+            </article>
+
+            <article className="opt-action-card">
+              <h4>系统已经学到了什么</h4>
+              {memoryCards.length ? (
+                <div className="opt-manual-hints">
+                  {memoryCards.flatMap((memory) => memory.highlights.slice(0, 2)).slice(0, 4).map((line, index) => (
+                    <div key={`${line}-${index}`} className="opt-manual-hint">
+                      {line}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p>这个场景暂时还没有足够清晰的经验摘要，系统会继续积累。</p>
+              )}
+            </article>
+
+            <article className="opt-action-card">
+              <h4>最近结果</h4>
+              {detailLoading ? <p>详情加载中...</p> : null}
+              {!detailLoading && compactRecentEvents.length ? (
+                <div className="opt-manual-hints">
+                  {compactRecentEvents.map((item, index) => (
+                    <div key={`${item.eventTime}-${item.reasonCode}-${index}`} className="opt-manual-hint">
+                      {item.eventTime || "-"} / {formatReasonCode(item.reasonCode) || item.reasonCode || "-"} / {item.reasonText || "暂无补充说明"}
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+              {!detailLoading && !compactRecentEvents.length ? <p>当前没有最近事件记录。</p> : null}
+            </article>
+          </div>
+        ) : (
+          <div className="workflow-board-empty">{loading ? "总览加载中..." : "请先从上面的策略列表里选一个场景。"}</div>
+        )}
+      </section>
+
+      <section className="opt-simple-panel">
+        <div className="workflow-section-head">
+          <div>
+            <h3>人工介入规则</h3>
+            <p>工程细节不放这里，只保留真正需要你判断和执行的规则。</p>
+          </div>
+          <span className="tag purple">人工操作说明</span>
         </div>
 
         <div className="opt-manual-hints">
-          <div className="opt-manual-hint">如果某个实盘策略持续亏损，且系统结论已经变成“需人工关注”，建议直接在实盘运行页下线它，再让系统按改进意见重新生成并回测。</div>
-          <div className="opt-manual-hint">如果某个场景长期有缺口，而且一直没有候选补上来，建议人工复核该场景是否还需要保留，或补充更明确的策略方向。</div>
+          <div className="opt-manual-hint">如果某个实盘策略持续亏损，且系统结论已经变成“需要人工关注”，建议直接在实盘运行页下线它，再让系统按改进意见重新生成并回测。</div>
+          <div className="opt-manual-hint">如果某个场景长期有缺口，而且一直没有候选补上来，建议人工确认该场景是否还需要保留，或补充更明确的策略方向。</div>
           <div className="opt-manual-hint">如果系统已经在“自动处理中”，通常先不要重复发起同一轮升级，避免噪音覆盖真实结果。</div>
         </div>
       </section>
+      <WorkbenchModal
+        open={Boolean(error || detailError || notice)}
+        title={error || detailError ? "错误提示" : "操作完成"}
+        width="medium"
+        onClose={() => {
+          setError("");
+          setDetailError("");
+          setNotice("");
+        }}
+      >
+        <div className="reason" style={{ marginTop: 0 }}>{error || detailError || notice}</div>
+      </WorkbenchModal>
     </div>
   );
 }

@@ -666,6 +666,13 @@
     auto;
 }
 
+.opt-filter-grid-simple {
+  grid-template-columns:
+    minmax(180px, 220px)
+    minmax(180px, 220px)
+    auto;
+}
+
 .opt-summary-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -959,6 +966,103 @@
   padding: 12px 14px;
 }
 
+.opt-stage-hero {
+  border: 1px solid #dbeafe;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+  padding: 16px;
+  display: grid;
+  gap: 8px;
+}
+
+.opt-stage-hero strong {
+  color: #101828;
+  font-size: 26px;
+  line-height: 1.1;
+}
+
+.opt-stage-hero p {
+  margin: 0;
+  color: #667085;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.opt-action-card-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.opt-action-card {
+  border: 1px solid #e8eef6;
+  border-radius: 14px;
+  background: #f8fafc;
+  padding: 14px;
+  display: grid;
+  gap: 10px;
+}
+
+.opt-action-card h4 {
+  margin: 0;
+  font-size: 14px;
+  color: #101828;
+}
+
+.opt-action-card p {
+  margin: 0;
+  color: #667085;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.opt-action-row,
+.opt-queue-card-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.opt-queue-list {
+  display: grid;
+  gap: 12px;
+}
+
+.opt-queue-card {
+  border: 1px solid #e8eef6;
+  border-radius: 14px;
+  background: #f8fafc;
+  padding: 14px;
+  display: grid;
+  gap: 10px;
+}
+
+.opt-queue-card-top {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.opt-queue-card-top strong {
+  color: #101828;
+  font-size: 15px;
+}
+
+.opt-queue-card-body {
+  display: grid;
+  gap: 8px;
+}
+
+.opt-queue-card-body p {
+  margin: 0;
+  color: #667085;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
 .opt-status-grid {
   margin-top: 16px;
   display: grid;
@@ -1248,6 +1352,7 @@
   color: #10213d;
   transform: rotate(var(--loop-angle)) translateY(-188px) rotate(calc(var(--loop-angle) * -1));
   box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
+  cursor: pointer;
 }
 
 .opt-loop-node.active {
@@ -1361,6 +1466,7 @@
   gap: 8px;
   font-size: 12px;
   font-weight: 700;
+  cursor: pointer;
 }
 
 .opt-loop-stage-pill.active {
@@ -1763,6 +1869,7 @@
 
   .opt-filter-grid,
   .opt-detail-summary,
+  .opt-action-card-grid,
   .opt-ai-metric-grid,
   .opt-ai-grid,
   .opt-status-grid {
@@ -1805,6 +1912,11 @@
   .opt-source-chip,
   .opt-loop-stage-pill {
     flex: 0 0 auto;
+  }
+
+  .opt-action-row,
+  .opt-queue-card-actions {
+    width: 100%;
   }
 
   .workflow-pagination {

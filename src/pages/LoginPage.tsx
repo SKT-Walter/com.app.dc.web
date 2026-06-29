@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { WorkbenchModal } from "../components/WorkbenchModal";
 import { isAuthed, loginByPassword } from "../lib/auth";
 import { getFirstAllowedWorkbenchPath } from "../lib/permission";
 
@@ -21,7 +22,7 @@ export function LoginPage() {
     return <Navigate to={from} replace />;
   }
 
-async function onSubmit(event: FormEvent) {
+  async function onSubmit(event: FormEvent) {
     event.preventDefault();
     setError("");
     setSubmitting(true);
@@ -43,16 +44,20 @@ async function onSubmit(event: FormEvent) {
           <div className="login-logo">Q</div>
           <h1>量化策略工作台</h1>
         </div>
-<form className="login-form" onSubmit={onSubmit}>
+        <form className="login-form" onSubmit={onSubmit}>
           <div className="field">
             <label>账号</label>
-            <input value={username} onChange={(e) => setUsername(e.target.value)} disabled={submitting} />
+            <input value={username} onChange={(event) => setUsername(event.target.value)} disabled={submitting} />
           </div>
           <div className="field">
             <label>密码</label>
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} disabled={submitting} />
+            <input
+              type="password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              disabled={submitting}
+            />
           </div>
-          {error ? <div className="alert error">{error}</div> : null}
           <div className="actions center">
             <button type="submit" className="btn primary" disabled={submitting}>
               {submitting ? "登录中..." : "登录"}
@@ -60,6 +65,9 @@ async function onSubmit(event: FormEvent) {
           </div>
         </form>
       </div>
+      <WorkbenchModal open={Boolean(error)} title="错误提示" width="medium" onClose={() => setError("")}>
+        <div className="reason" style={{ marginTop: 0 }}>{error}</div>
+      </WorkbenchModal>
     </section>
   );
 }

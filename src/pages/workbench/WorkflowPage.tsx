@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PageLoadingOverlay } from "../../components/PageLoadingOverlay";
+import { WorkbenchModal } from "../../components/WorkbenchModal";
 import { fetchWorkflowOverview } from "../../lib/workbenchApi";
 import { StrategyOptimizationWorkbench } from "./StrategyOptimizationWorkbench";
 import { WorkflowPromptPanel } from "./WorkflowPromptPanel";
@@ -415,8 +416,6 @@ export function WorkbenchWorkflowPage() {
         <WorkflowPromptPanel canEdit />
         <StrategyOptimizationWorkbench />
 
-        {error ? <p className="danger-text">{error}</p> : null}
-
         <div className="workflow-metric-grid">
           {overview.metrics.map((item) => (
             <article key={`${item.label}-${item.value}`} className="workflow-metric-card">
@@ -671,6 +670,9 @@ export function WorkbenchWorkflowPage() {
           </div>
         </div>
       </div>
+      <WorkbenchModal open={Boolean(error)} title="错误提示" width="medium" onClose={() => setError("")}>
+        <div className="reason" style={{ marginTop: 0 }}>{error}</div>
+      </WorkbenchModal>
     </section>
   );
 }

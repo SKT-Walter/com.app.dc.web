@@ -889,9 +889,7 @@ export function WorkbenchLivePage() {
         setLlmOverview(normalizeLlmOverview(data?.llmOverview));
         syncReportDate(data?.date);
       } catch (error: any) {
-        if (!cancelled) {
-          setMessage(`当前实盘选择获取失败：${error?.message || "unknown error"}`);
-        }
+        void error;
       } finally {
         if (!cancelled) {
           setInitialSelectionsLoaded(true);
@@ -918,9 +916,7 @@ export function WorkbenchLivePage() {
           .filter(Boolean);
         setQuantIds(Array.from(new Set(ids)));
       } catch (error: any) {
-        if (!cancelled) {
-          setMessage(`QuantId 列表获取失败：${error?.message || "unknown error"}`);
-        }
+        void error;
       }
     };
     loadQuantIds();
@@ -970,9 +966,7 @@ export function WorkbenchLivePage() {
           pageSize: Number(data?.pageSize ?? current.pageSize),
         }));
       } catch (error: any) {
-        if (!cancelled) {
-          setMessage(`当前运行实盘策略获取失败：${error?.message || "unknown error"}`);
-        }
+        void error;
       } finally {
         if (!cancelled) {
           setInitialStrategiesLoaded(true);
@@ -1010,9 +1004,7 @@ export function WorkbenchLivePage() {
           pageSize: Number(data?.pageSize ?? current.pageSize),
         }));
       } catch (error: any) {
-        if (!cancelled) {
-          setMessage(`信号记录获取失败：${error?.message || "unknown error"}`);
-        }
+        void error;
       }
     };
     loadSignals();
@@ -1047,9 +1039,7 @@ export function WorkbenchLivePage() {
           pageSize: Number(data?.pageSize ?? current.pageSize),
         }));
       } catch (error: any) {
-        if (!cancelled) {
-          setMessage(`订单记录获取失败：${error?.message || "unknown error"}`);
-        }
+        void error;
       }
     };
     loadOrders();
@@ -1083,9 +1073,7 @@ export function WorkbenchLivePage() {
           pageSize: Number(data?.pageSize ?? current.pageSize),
         }));
       } catch (error: any) {
-        if (!cancelled) {
-          setMessage(`成交记录获取失败：${error?.message || "unknown error"}`);
-        }
+        void error;
       }
     };
     loadTrades();
@@ -1117,9 +1105,7 @@ export function WorkbenchLivePage() {
           pageSize: Number(data?.pageSize ?? current.pageSize),
         }));
       } catch (error: any) {
-        if (!cancelled) {
-          setMessage(`持仓记录获取失败：${error?.message || "unknown error"}`);
-        }
+        void error;
       }
     };
     loadPositions();
@@ -1151,9 +1137,7 @@ export function WorkbenchLivePage() {
           pageSize: Number(data?.pageSize ?? current.pageSize),
         }));
       } catch (error: any) {
-        if (!cancelled) {
-          setMessage(`资金记录获取失败：${error?.message || "unknown error"}`);
-        }
+        void error;
       }
     };
     loadBalances();
@@ -1674,8 +1658,6 @@ export function WorkbenchLivePage() {
         visible={!initialSelectionsLoaded || !initialStrategiesLoaded}
         text="正在加载实盘运行数据..."
       />
-      {message ? <div className="alert error">{message}</div> : null}
-
       <div className="card">
         <h2>当前实盘选择</h2>
         <div className="llm-status-grid">
@@ -2181,6 +2163,9 @@ export function WorkbenchLivePage() {
             {detailContent}
           </pre>
         )}
+      </WorkbenchModal>
+      <WorkbenchModal open={Boolean(message)} title="操作提示" width="medium" onClose={() => setMessage("")}>
+        <div className="reason" style={{ marginTop: 0 }}>{message}</div>
       </WorkbenchModal>
     </section>
   );
