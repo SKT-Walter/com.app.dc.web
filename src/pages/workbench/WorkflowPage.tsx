@@ -297,11 +297,35 @@ function normalizeOverview(raw: any): WorkflowOverview {
   };
 }
 
+function buildEvolutionSnapshotFromWorkflowOverview(overview: WorkflowOverview) {
+  const runningCount = overview.tasks.filter((item) => {
+    const status = String(item.status ?? "").trim().toUpperCase();
+    return status.includes("RUNNING") || status.includes("PENDING") || status.includes("QUEUE");
+  }).length;
+  const successCount = overview.tasks.filter((item) => String(item.status ?? "").trim().toUpperCase().includes("SUCCESS")).length;
+  const latestUpdateTime =
+    overview.batches.find((item) => item.id === overview.batchId)?.latestUpdateTime ??
+    overview.batches[0]?.latestUpdateTime ??
+    "";
+  return {
+    problemTotal: overview.problemTotal,
+    taskTotal: overview.taskTotal || overview.tasks.length,
+    runningCount,
+    successCount,
+    latestUpdateTime,
+    tasks: overview.tasks.map((item) => ({
+      id: item.id,
+      symbol: item.symbol,
+      scene: item.scene,
+      status: item.status,
+    })),
+  };
+}
+
 export function WorkbenchWorkflowPage() {
   const recentWeekRange = useMemo(() => createRecentWeekRange(), []);
   const [overview, setOverview] = useState<WorkflowOverview>(emptyOverview);
   const [mode, setMode] = useState<WorkflowMode>("generation");
-  const [requestedBatchId, setRequestedBatchId] = useState("");
   const [dateFrom, setDateFrom] = useState(recentWeekRange.dateFrom);
   const [dateTo, setDateTo] = useState(recentWeekRange.dateTo);
   const [stageCode, setStageCode] = useState("");
@@ -319,7 +343,7 @@ export function WorkbenchWorkflowPage() {
       const data = normalizeOverview(
         await fetchWorkflowOverview({
           mode,
-          batchId: requestedBatchId,
+          batchId: "",
           batchLimit: 12,
           taskLimit: 160,
           taskPage: 1,
@@ -329,9 +353,6 @@ export function WorkbenchWorkflowPage() {
         }),
       );
       setOverview(data);
-      if (requestedBatchId !== data.batchId) {
-        setRequestedBatchId(data.batchId || "");
-      }
     } catch (err: any) {
       void err;
       setOverview(emptyOverview);
@@ -341,7 +362,7 @@ export function WorkbenchWorkflowPage() {
         setLoading(false);
       }
     }
-  }, [dateFrom, dateTo, mode, requestedBatchId]);
+  }, [dateFrom, dateTo, mode]);
 
   useEffect(() => {
     void loadOverview();
@@ -411,7 +432,7 @@ export function WorkbenchWorkflowPage() {
         </div>
 
         <WorkflowPromptPanel canEdit />
-        <StrategyOptimizationWorkbench />
+        <StrategyOptimizationWorkbench evolutionSnapshot={buildEvolutionSnapshotFromWorkflowOverview(overview)} />
 
         <div className="workflow-metric-grid">
           {overview.metrics.map((item) => (

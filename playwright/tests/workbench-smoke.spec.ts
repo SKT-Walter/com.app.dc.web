@@ -72,6 +72,15 @@ async function openLoginPage(page: Page) {
 }
 
 async function openWorkbench(page: Page) {
+  await injectWorkbenchSession(page);
+  await openAppRoot(page);
+  await page.waitForURL(/\/web\/(generate|backtest|live|review|system|settings|workflow)(\?.*)?$/, {
+    timeout: 30_000,
+  });
+  await expect(page.locator(".app-shell")).toBeVisible();
+}
+
+async function injectWorkbenchSession(page: Page) {
   await page.addInitScript(
     ({ keys, session, permission }) => {
       sessionStorage.setItem(keys.authFlag, "1");
@@ -84,11 +93,6 @@ async function openWorkbench(page: Page) {
       permission: injectedPermission,
     },
   );
-  await openAppRoot(page);
-  await page.waitForURL(/\/web\/(generate|backtest|live|review|system|settings|workflow)(\?.*)?$/, {
-    timeout: 30_000,
-  });
-  await expect(page.locator(".app-shell")).toBeVisible();
 }
 
 async function loginWithCredentials(page: Page) {
@@ -160,6 +164,11 @@ async function waitForRouteReady(page: Page, route: string) {
     })
     .toBe(0);
   await page.waitForTimeout(3000);
+}
+
+async function openWorkbenchRoute(page: Page, route: string) {
+  await injectWorkbenchSession(page);
+  await waitForRouteReady(page, route);
 }
 
 function hasBlockingError(values: string[]) {
@@ -271,8 +280,7 @@ test.describe("Workbench Smoke", () => {
         diagnostics.requestFailures.push(`${request.method()} ${request.url()} :: ${request.failure()?.errorText || "unknown"}`);
       });
 
-      await openWorkbench(page);
-      await waitForRouteReady(page, route);
+      await openWorkbenchRoute(page, route);
       await assertNoBlockingModal(page);
 
       const mainText = ((await page.locator("main").textContent()) || "").trim();

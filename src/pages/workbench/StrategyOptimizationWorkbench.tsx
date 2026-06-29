@@ -718,7 +718,15 @@ function buildOptimizationDecision(
   };
 }
 
-export function StrategyOptimizationWorkbench() {
+type StrategyOptimizationWorkbenchProps = {
+  evolutionSnapshot?: EvolutionLoopSnapshot;
+  deferAuxiliaryLoadMs?: number;
+};
+
+export function StrategyOptimizationWorkbench({
+  evolutionSnapshot: providedEvolutionSnapshot,
+  deferAuxiliaryLoadMs = 600,
+}: StrategyOptimizationWorkbenchProps) {
   const navigate = useNavigate();
   const canRefresh = hasActionPermission("workflow.batchRerun") || hasActionPermission("workflow.rerun");
   const canOffline = hasActionPermission("live.offline");
@@ -727,7 +735,9 @@ export function StrategyOptimizationWorkbench() {
   const summaryDays = 90;
 
   const [overview, setOverview] = useState<OptimizationOverview>(emptyOverview);
-  const [evolutionSnapshot, setEvolutionSnapshot] = useState<EvolutionLoopSnapshot>(emptyEvolutionSnapshot);
+  const [evolutionSnapshot, setEvolutionSnapshot] = useState<EvolutionLoopSnapshot>(
+    providedEvolutionSnapshot ?? emptyEvolutionSnapshot,
+  );
   const [reviewAiSnapshot, setReviewAiSnapshot] = useState<ReviewAiSnapshot>(emptyReviewAiSnapshot);
   const [detail, setDetail] = useState<OptimizationDetail>(emptyDetail);
   const [loading, setLoading] = useState(true);
@@ -754,32 +764,14 @@ export function StrategyOptimizationWorkbench() {
       setError("");
     }
     try {
-      const today = new Date();
-      const dateTo = today.toISOString().slice(0, 10);
-      const dateFrom = new Date(today.getTime() - 29 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-      const [optimizationRaw, evolutionRaw] = await Promise.all([
-        fetchStrategyOptimizationOverview({
-          text: "15m",
-          requiredActiveCount,
-          summaryDays,
-        }),
-        fetchWorkflowOverview({
-          mode: "evolution",
-          inventoryMode: "problem",
-          batchId: "",
-          batchLimit: 8,
-          taskLimit: 80,
-          taskPage: 1,
-          taskPageSize: 80,
-          dateFrom,
-          dateTo,
-        }).catch(() => null),
-      ]);
+      const optimizationRaw = await fetchStrategyOptimizationOverview({
+        text: "15m",
+        requiredActiveCount,
+        summaryDays,
+      });
       setOverview(normalizeOverview(optimizationRaw));
-      setEvolutionSnapshot(evolutionRaw ? normalizeEvolutionSnapshot(evolutionRaw) : emptyEvolutionSnapshot);
     } catch (err: any) {
       setOverview(emptyOverview);
-      setEvolutionSnapshot(emptyEvolutionSnapshot);
       if (!showError) {
         return;
       }
@@ -792,26 +784,22 @@ export function StrategyOptimizationWorkbench() {
   const loadReviewAiSnapshot = useCallback(async () => {
     setReviewAiLoading(true);
     try {
-      const listRaw = await fetchQuantDailyReviewList({ days: 7, limit: 6 });
-      const rows = Array.isArray(listRaw?.items) ? listRaw.items.slice(0, 3) : [];
+      const listRaw = await fetchQuantDailyReviewList({ days: 7, limit: 1 });
+      const rows = Array.isArray(listRaw?.items) ? listRaw.items.slice(0, 1) : [];
       if (!rows.length) {
         setReviewAiSnapshot(emptyReviewAiSnapshot);
         return;
       }
-      const details = await Promise.all(
-        rows.map(async (row: any) => {
-          try {
-            const reviewRaw = await fetchQuantDailyReview({
-              quantId: String(row?.quantId ?? "").trim(),
-              tradeDate: String(row?.tradeDate ?? "").trim(),
-            });
-            return parseReviewAiInsight(row, reviewRaw);
-          } catch {
-            return null;
-          }
-        }),
-      );
-      setReviewAiSnapshot(normalizeReviewAiSnapshot(details));
+      const row = rows[0];
+      try {
+        const reviewRaw = await fetchQuantDailyReview({
+          quantId: String(row?.quantId ?? "").trim(),
+          tradeDate: String(row?.tradeDate ?? "").trim(),
+        });
+        setReviewAiSnapshot(normalizeReviewAiSnapshot([parseReviewAiInsight(row, reviewRaw)]));
+      } catch {
+        setReviewAiSnapshot(emptyReviewAiSnapshot);
+      }
     } catch {
       setReviewAiSnapshot(emptyReviewAiSnapshot);
     } finally {
@@ -844,10 +832,45 @@ export function StrategyOptimizationWorkbench() {
     }
   }, []);
 
+  const loadEvolutionSnapshot = useCallback(async () => {
+    const today = new Date();
+    const dateTo = today.toISOString().slice(0, 10);
+    const dateFrom = new Date(today.getTime() - 29 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    try {
+      const raw = await fetchWorkflowOverview({
+        mode: "evolution",
+        inventoryMode: "problem",
+        batchId: "",
+        batchLimit: 8,
+        taskLimit: 80,
+        taskPage: 1,
+        taskPageSize: 80,
+        dateFrom,
+        dateTo,
+      });
+      setEvolutionSnapshot(normalizeEvolutionSnapshot(raw));
+    } catch {
+      setEvolutionSnapshot((current) => current);
+    }
+  }, []);
+
   useEffect(() => {
     void loadOverview(true, false);
-    void loadReviewAiSnapshot();
-  }, [loadOverview, loadReviewAiSnapshot]);
+  }, [loadOverview]);
+
+  useEffect(() => {
+    setEvolutionSnapshot(providedEvolutionSnapshot ?? emptyEvolutionSnapshot);
+  }, [providedEvolutionSnapshot]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      if (!providedEvolutionSnapshot) {
+        void loadEvolutionSnapshot();
+      }
+      void loadReviewAiSnapshot();
+    }, deferAuxiliaryLoadMs);
+    return () => window.clearTimeout(timer);
+  }, [deferAuxiliaryLoadMs, loadEvolutionSnapshot, loadReviewAiSnapshot, providedEvolutionSnapshot]);
 
   const filteredItems = useMemo(() => {
     const wantedSymbol = symbolFilter.trim().toUpperCase();
@@ -995,8 +1018,18 @@ export function StrategyOptimizationWorkbench() {
       setDetail(emptyDetail);
       return;
     }
-    void loadDetail(selectedItem.symbol, selectedItem.scene);
-  }, [loadDetail, selectedItem?.scene, selectedItem?.symbol]);
+    const timer = window.setTimeout(() => {
+      void loadDetail(selectedItem.symbol, selectedItem.scene);
+    }, deferAuxiliaryLoadMs);
+    return () => window.clearTimeout(timer);
+  }, [deferAuxiliaryLoadMs, loadDetail, selectedItem?.scene, selectedItem?.symbol]);
+
+  const handleReloadOverview = async () => {
+    await loadOverview(false, true);
+    if (!providedEvolutionSnapshot) {
+      await loadEvolutionSnapshot();
+    }
+  };
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -1012,6 +1045,9 @@ export function StrategyOptimizationWorkbench() {
         `系统经验已刷新，新增事件 ${Number(data?.insertedEvents ?? 0) || 0}，更新摘要 ${Number(data?.refreshedSummaryCount ?? 0) || 0}`,
       );
       await loadOverview(false, false);
+      if (!providedEvolutionSnapshot) {
+        await loadEvolutionSnapshot();
+      }
       await loadReviewAiSnapshot();
       if (selectedItem) {
         await loadDetail(selectedItem.symbol, selectedItem.scene);
@@ -1141,6 +1177,9 @@ export function StrategyOptimizationWorkbench() {
         : `处理完成：场景成功 ${sceneSuccessCount} 个，下线 ${offlineCount} 条，已提交生成回测 ${generateCount} 条。`;
     setNotice(summary);
     await loadOverview(false, false);
+    if (!providedEvolutionSnapshot) {
+      await loadEvolutionSnapshot();
+    }
     await loadReviewAiSnapshot();
     if (selectedItem) {
       await loadDetail(selectedItem.symbol, selectedItem.scene);
@@ -1329,7 +1368,7 @@ export function StrategyOptimizationWorkbench() {
           </label>
 
           <div className="field field-actions">
-            <button type="button" className="btn light" onClick={() => void loadOverview(false, true)} disabled={loading}>
+            <button type="button" className="btn light" onClick={() => void handleReloadOverview()} disabled={loading}>
               刷新页面
             </button>
             <button
