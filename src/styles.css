@@ -1024,6 +1024,37 @@
   align-items: center;
 }
 
+.opt-selected-summary {
+  border: 1px solid #e8eef6;
+  border-radius: 14px;
+  background: #f8fafc;
+  padding: 14px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.opt-selected-summary-text {
+  display: grid;
+  gap: 6px;
+  min-width: min(100%, 320px);
+}
+
+.opt-selected-summary-text strong {
+  color: #101828;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.opt-selected-summary-text p {
+  margin: 0;
+  color: #667085;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
 .opt-queue-toolbar {
   display: flex;
   gap: 10px;
@@ -1078,6 +1109,11 @@
 .opt-queue-list {
   display: grid;
   gap: 12px;
+}
+
+.opt-list-toggle {
+  display: flex;
+  justify-content: center;
 }
 
 .opt-queue-card {

@@ -752,6 +752,8 @@ export function StrategyOptimizationWorkbench({
   const [detailTargetKey, setDetailTargetKey] = useState("");
   const [selectedStageKey, setSelectedStageKey] = useState<LoopStage["key"]>("monitor");
   const [queueView, setQueueView] = useState<"manual" | "auto">("manual");
+  const [showAllQueue, setShowAllQueue] = useState(false);
+  const [showSelectedInsight, setShowSelectedInsight] = useState(false);
   const [busyKeys, setBusyKeys] = useState<string[]>([]);
   const [manualActionConfirm, setManualActionConfirm] = useState<PendingManualAction | null>(null);
   const [manualActionSubmitting, setManualActionSubmitting] = useState(false);
@@ -1019,6 +1021,7 @@ export function StrategyOptimizationWorkbench({
   }, [autoQueue.length, manualQueue.length, queueView]);
 
   const displayedQueue = queueView === "manual" ? manualQueue : autoQueue;
+  const visibleQueue = showAllQueue ? displayedQueue : displayedQueue.slice(0, 3);
 
   useEffect(() => {
     if (!selectedItem) {
@@ -1037,6 +1040,10 @@ export function StrategyOptimizationWorkbench({
     }, deferAuxiliaryLoadMs);
     return () => window.clearTimeout(timer);
   }, [deferAuxiliaryLoadMs, detailRequestedForSelection, loadDetail, selectedItem]);
+
+  useEffect(() => {
+    setShowAllQueue(false);
+  }, [queueView, sceneFilter, symbolFilter]);
 
   const handleReloadOverview = async () => {
     await loadOverview(false, true);
@@ -1655,7 +1662,7 @@ export function StrategyOptimizationWorkbench({
         </div>
 
         <div className="opt-queue-list">
-          {displayedQueue.map(({ key, item, decision }) => (
+          {visibleQueue.map(({ key, item, decision }) => (
             <article key={key} className="opt-queue-card">
               <div className="opt-queue-card-top">
                 <strong>
@@ -1695,6 +1702,14 @@ export function StrategyOptimizationWorkbench({
             </article>
           ))}
 
+          {displayedQueue.length > 3 ? (
+            <div className="opt-list-toggle">
+              <button type="button" className="btn light" onClick={() => setShowAllQueue((current) => !current)}>
+                {showAllQueue ? "鏀惰捣澶勭悊闃熷垪" : `灞曞紑鍏ㄩ儴澶勭悊闃熷垪锛?${displayedQueue.length}锛?`}
+              </button>
+            </div>
+          ) : null}
+
           {!loading && !displayedQueue.length ? (
             <div className="workflow-board-empty">当前筛选条件下没有需要展示的策略。</div>
           ) : null}
@@ -1711,6 +1726,37 @@ export function StrategyOptimizationWorkbench({
         </div>
 
         {selectedItem && selectedDecision ? (
+          <>
+            <div className="opt-selected-summary">
+              <div className="opt-selected-summary-text">
+                <strong>{selectedDecision.summary}</strong>
+                <p>{selectedDecision.reason}</p>
+              </div>
+              <div className="opt-action-row">
+                <button
+                  type="button"
+                  className="btn light"
+                  onClick={() => setShowSelectedInsight((current) => !current)}
+                >
+                  {showSelectedInsight ? "鏀惰捣绛栫暐璇存槑" : "灞曞紑绛栫暐璇存槑"}
+                </button>
+                {!detailRequestedForSelection ? (
+                  <button
+                    type="button"
+                    className="btn light"
+                    onClick={() => {
+                      if (selectedDetailKey) {
+                        focusItem(selectedDetailKey, true);
+                      }
+                    }}
+                  >
+                    鍔犺浇鏈€杩戠粨鏋?
+                  </button>
+                ) : null}
+              </div>
+            </div>
+
+            {showSelectedInsight ? (
           <div className="opt-action-card-grid">
             <article className="opt-action-card">
               <h4>为什么关注它</h4>
@@ -1790,6 +1836,8 @@ export function StrategyOptimizationWorkbench({
               {!detailLoading && !detailLoadFailed && !compactRecentEvents.length ? <p>当前没有最近事件记录。</p> : null}
             </article>
           </div>
+            ) : null}
+          </>
         ) : (
           <div className="workflow-board-empty">{loading ? "总览加载中..." : "请先从上面的策略列表里选一个场景。"}</div>
         )}
