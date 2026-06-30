@@ -234,3 +234,43 @@ Verification after these changes:
   - sampled public assets: `15/15`
 
 At the same time, local-to-production browser replay from this workstation still reproduced intermittent cold-start transport failures, so the public-path browser issue should be considered improved but not yet conclusively eliminated until the new web bundle is deployed and replayed on production.
+
+## 2026-06-30 Final Verification
+
+Final root-cause confirmation on production:
+
+1. The remaining transport failure was caused by overly aggressive nginx static-delivery settings
+   - previous production config used:
+     - `sendfile off`
+     - `keepalive_timeout 0`
+     - `keepalive_requests 1`
+     - `etag off`
+   - under Windows browser / Node / `curl.exe` replay, this produced reproducible truncation:
+     - `curl: (18) transfer closed with ... bytes remaining to read`
+     - `ERR_CONTENT_LENGTH_MISMATCH`
+     - `TypeError: terminated`
+
+2. After restoring safer delivery settings, the issue cleared
+   - final effective production config:
+     - `sendfile on`
+     - `keepalive_timeout 65`
+     - `keepalive_requests 1000`
+     - `etag on`
+
+3. Production verification after the config change
+   - Windows `curl.exe`
+     - `/web/`: `20/20`
+     - `/web/assets/index-BJNL6ZGa.js`: `20/20`
+     - `/web/assets/style-BPpshJh0.css`: `20/20`
+   - Node fetch replay
+     - `/web/`, `/web/generate`, `/web/backtest`, `/web/workflow`: `20/20`
+     - both first-screen assets: `20/20`
+   - Playwright against `http://14.0.47.20/web/`
+     - full suite: `11/11 passed`
+
+Final judgment:
+
+- backtest date mismatch: fixed
+- workflow blocking first-screen overlay: removed
+- web static delivery: closed in the current production replay
+- current status: production browser entry is stable enough for normal use and automated smoke replay
