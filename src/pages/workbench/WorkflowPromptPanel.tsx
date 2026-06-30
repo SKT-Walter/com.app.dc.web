@@ -165,11 +165,9 @@ export function WorkflowPromptPanel({ canEdit }: WorkflowPromptPanelProps) {
       <div className="workflow-section-head">
         <div>
           <h3>规则调优</h3>
-          <p>默认先收起规则，只有需要调整提示词时再打开弹窗查看和编辑。</p>
+          <p>默认收起，需要改提示词时再打开。</p>
         </div>
         <div className="workflow-toolbar-group">
-          <span className="workflow-status-pill blue">保存后新请求生效</span>
-          <span className="workflow-status-pill purple">{canEdit ? "当前可编辑" : "当前仅可查看"}</span>
           <button
             type="button"
             className="btn light sm"
@@ -183,10 +181,6 @@ export function WorkflowPromptPanel({ canEdit }: WorkflowPromptPanelProps) {
           </button>
         </div>
       </div>
-
-      {!canEdit ? (
-        <div className="workflow-inline-hint">当前账号只有查看权限，不能保存规则文本。</div>
-      ) : null}
 
       <WorkbenchModal
         open={editorOpen}

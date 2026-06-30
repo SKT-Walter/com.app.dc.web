@@ -155,12 +155,6 @@ type ReviewAiSnapshot = {
   total: number;
 };
 
-type MemoryCard = {
-  key: string;
-  title: string;
-  highlights: string[];
-};
-
 type OptimizationQueueEntry = {
   key: string;
   item: OptimizationItem;
@@ -535,14 +529,6 @@ function automationTone(status: AutomationStatus): LoopTone {
   if (state === "failed") return "red";
   if (state === "idle" || state === "stopped") return "orange";
   return "blue";
-}
-
-function parseMemoryHighlights(text: string, limit = 4) {
-  return String(text ?? "")
-    .split(/\r?\n/)
-    .map((line) => line.replace(/^[\-\*\d\.\s]+/, "").trim())
-    .filter(Boolean)
-    .slice(0, limit);
 }
 
 function localDateText(date = new Date()) {
@@ -971,28 +957,6 @@ export function StrategyOptimizationWorkbench({
     };
   }, [autoProcessingCount, manualAttentionCount, overview.shortageSceneCount]);
 
-  const memoryCards = useMemo(() => {
-    const sections = [
-      { key: "generation", title: "生成经验", text: detail.generationMemorySummary || selectedItem?.generationMemorySummary || "" },
-      { key: "scene", title: "场景提醒", text: detail.sceneMemorySummary || selectedItem?.sceneMemorySummary || "" },
-      { key: "selection", title: "选择提醒", text: detail.selectionMemorySummary || selectedItem?.selectionMemorySummary || "" },
-    ];
-    return sections
-      .map((section) => ({
-        key: section.key,
-        title: section.title,
-        highlights: parseMemoryHighlights(section.text, 4),
-      }))
-      .filter((section) => section.highlights.length) as MemoryCard[];
-  }, [
-    detail.generationMemorySummary,
-    detail.sceneMemorySummary,
-    detail.selectionMemorySummary,
-    selectedItem?.generationMemorySummary,
-    selectedItem?.sceneMemorySummary,
-    selectedItem?.selectionMemorySummary,
-  ]);
-
   const compactRecentEvents = useMemo(() => detail.recentEvents.slice(0, 4), [detail.recentEvents]);
   const selectedDetailKey = selectedItem ? `${selectedItem.symbol}|${selectedItem.scene}` : "";
   const detailMatchesSelection =
@@ -1370,7 +1334,6 @@ export function StrategyOptimizationWorkbench({
       <div className="workflow-band-head">
         <div>
           <h2>策略优化工作台</h2>
-          <p>保留自我闭环流程，只展示你能看懂、能判断、能操作的内容。</p>
         </div>
         <div className="workflow-toolbar-group">
           <span className={`tag ${toneClassName(overallDecision.tone)}`}>{overallDecision.label}</span>
@@ -1716,8 +1679,8 @@ export function StrategyOptimizationWorkbench({
       <section className="opt-simple-panel">
         <div className="workflow-section-head">
           <div>
-            <h3>当前选中策略说明</h3>
-            <p>按需展开详情，不常驻占满首屏。</p>
+            <h3>当前策略怎么处理</h3>
+            <p>只保留你现在要判断和要操作的内容。</p>
           </div>
           {selectedItem ? <span className="tag blue">{selectedItem.symbol} / {sceneLabel(selectedItem.scene)}</span> : null}
         </div>
@@ -1754,9 +1717,9 @@ export function StrategyOptimizationWorkbench({
             </div>
 
             {showSelectedInsight ? (
-          <div className="opt-action-card-grid">
+          <div className="opt-action-card-grid opt-action-card-grid-selected">
             <article className="opt-action-card">
-              <h4>为什么关注它</h4>
+              <h4>为什么现在看它</h4>
               <p>{selectedDecision.summary}</p>
               <p>{selectedDecision.reason}</p>
               <div className="opt-loop-metric-grid">
@@ -1780,26 +1743,12 @@ export function StrategyOptimizationWorkbench({
             </article>
 
             <article className="opt-action-card">
-              <h4>系统已经学到了什么</h4>
-              {memoryCards.length ? (
-                <div className="opt-manual-hints">
-                  {memoryCards.flatMap((memory) => memory.highlights.slice(0, 2)).slice(0, 4).map((line, index) => (
-                    <div key={`${line}-${index}`} className="opt-manual-hint">
-                      {line}
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p>这个场景暂时还没有足够清晰的经验摘要，系统会继续积累。</p>
-              )}
-            </article>
-
-            <article className="opt-action-card">
-              <h4>最近结果</h4>
+              <h4>现在建议怎么做</h4>
+              <p>{selectedDecision.manualAction}</p>
               {detailLoading ? <p>详情加载中...</p> : null}
               {!detailLoading && !detailLoadFailed && !detailRequestedForSelection ? (
                 <div className="opt-detail-state">
-                  <p>最近结果默认按需加载，避免首屏查询过重。需要时再点一下查看。</p>
+                  <p>需要确认最近一次结果时，再点按钮加载，不让首屏变重。</p>
                   <button
                     type="button"
                     className="btn light"
@@ -1815,7 +1764,7 @@ export function StrategyOptimizationWorkbench({
               ) : null}
               {!detailLoading && detailLoadFailed ? (
                 <div className="opt-detail-state">
-                  <p>最近结果暂时加载失败，可以重试。</p>
+                  <p>最近结果暂时没拿到，可以重试。</p>
                   <button type="button" className="btn light" onClick={handleRetryDetail}>
                     重试
                   </button>
@@ -1830,7 +1779,7 @@ export function StrategyOptimizationWorkbench({
                   ))}
                 </div>
               ) : null}
-              {!detailLoading && !detailLoadFailed && !compactRecentEvents.length ? <p>当前没有最近事件记录。</p> : null}
+              {!detailLoading && !detailLoadFailed && detailRequestedForSelection && !compactRecentEvents.length ? <p>当前没有最近事件记录。</p> : null}
             </article>
           </div>
             ) : null}

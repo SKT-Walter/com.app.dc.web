@@ -998,6 +998,10 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.opt-action-card-grid-selected {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .opt-action-card {
   border: 1px solid #e8eef6;
   border-radius: 14px;
@@ -2063,6 +2067,7 @@
   .opt-filter-grid,
   .opt-detail-summary,
   .opt-action-card-grid,
+  .opt-action-card-grid-selected,
   .opt-ai-metric-grid,
   .opt-ai-grid,
   .opt-status-grid {

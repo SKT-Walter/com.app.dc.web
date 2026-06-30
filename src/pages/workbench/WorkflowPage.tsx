@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { WorkbenchModal } from "../../components/WorkbenchModal";
 import { fetchWorkflowOverview } from "../../lib/workbenchApi";
 import { StrategyOptimizationWorkbench } from "./StrategyOptimizationWorkbench";
 import { WorkflowPromptPanel } from "./WorkflowPromptPanel";
@@ -330,6 +331,7 @@ export function WorkbenchWorkflowPage() {
   const [stageCode, setStageCode] = useState("");
   const [selectedTaskId, setSelectedTaskId] = useState("");
   const [loading, setLoading] = useState(true);
+  const [showDiagnostics, setShowDiagnostics] = useState(false);
   const firstOverviewLoadedRef = useRef(false);
   const taskPageSize = 80;
 
@@ -425,7 +427,11 @@ export function WorkbenchWorkflowPage() {
         <div className="workflow-workbench-top">
           <div>
             <h2>策略优化工作台</h2>
-            <p>这里专门看当前批次的流转、卡点和下一步动作，只保留用户真正看得懂、用得上的信息。</p>
+          </div>
+          <div className="workflow-toolbar-group">
+            <button type="button" className="btn light sm" onClick={() => setShowDiagnostics(true)}>
+              查看批次追踪
+            </button>
           </div>
         </div>
 
@@ -633,59 +639,66 @@ export function WorkbenchWorkflowPage() {
         </aside>
       </div>
 
-      <div className="workflow-bottom-grid">
-        <div className="workflow-funnel-card">
-          <div className="workflow-section-head">
-            <div>
-              <h3>全链路追踪</h3>
-              <p>把信号、订单、成交、持仓和盈亏闭环放在一个视角里看。</p>
-            </div>
-            <span className="tag blue">真实统计</span>
-          </div>
-          <div className="workflow-trace-list">
-            {overview.trace.map((item) => (
-              <div key={`${item.step}-${item.value}`} className="workflow-trace-row">
-                <div className="workflow-trace-head">
-                  <span className={`workflow-status-pill ${toneClass(item.tone)}`}>{item.step}</span>
-                  <strong>{item.value}</strong>
-                </div>
-                <div className="workflow-funnel-track">
-                  <div className={`workflow-funnel-fill ${toneClass(item.tone)}`} style={{ width: item.rate || "0%" }} />
-                </div>
-                <div className="workflow-trace-foot">
-                  <span>转化率 {item.rate}</span>
-                  <span>{item.note}</span>
-                </div>
+      <WorkbenchModal
+        open={showDiagnostics}
+        title="批次追踪"
+        width="xlarge"
+        onClose={() => setShowDiagnostics(false)}
+      >
+        <div className="workflow-bottom-grid">
+          <div className="workflow-funnel-card">
+            <div className="workflow-section-head">
+              <div>
+                <h3>全链路追踪</h3>
+                <p>按批次查看从信号到成交的大盘结果。</p>
               </div>
-            ))}
-            {!overview.trace.length && !loading ? <div className="workflow-board-empty">当前批次暂无链路追踪数据</div> : null}
-          </div>
-        </div>
-
-        <div className="workflow-timeline-card">
-          <div className="workflow-section-head">
-            <div>
-              <h3>事件时间线</h3>
-              <p>按时间顺序看本批次策略如何流动、哪里回流、哪里卡住。</p>
+              <span className="tag blue">真实统计</span>
+            </div>
+            <div className="workflow-trace-list">
+              {overview.trace.map((item) => (
+                <div key={`${item.step}-${item.value}`} className="workflow-trace-row">
+                  <div className="workflow-trace-head">
+                    <span className={`workflow-status-pill ${toneClass(item.tone)}`}>{item.step}</span>
+                    <strong>{item.value}</strong>
+                  </div>
+                  <div className="workflow-funnel-track">
+                    <div className={`workflow-funnel-fill ${toneClass(item.tone)}`} style={{ width: item.rate || "0%" }} />
+                  </div>
+                  <div className="workflow-trace-foot">
+                    <span>转化率 {item.rate}</span>
+                    <span>{item.note}</span>
+                  </div>
+                </div>
+              ))}
+              {!overview.trace.length && !loading ? <div className="workflow-board-empty">当前批次暂无链路追踪数据</div> : null}
             </div>
           </div>
-          <div className="workflow-timeline-list">
-            {overview.timeline.map((item) => (
-              <article key={`${item.time}-${item.title}`} className="workflow-timeline-row">
-                <div className="workflow-timeline-time">{item.time || "-"}</div>
-                <div className="workflow-timeline-body">
-                  <div className="workflow-detail-head">
-                    <strong>{item.title || "-"}</strong>
-                    <span className={`workflow-status-pill ${toneClass(item.tone)}`}>{item.tone}</span>
+
+          <div className="workflow-timeline-card">
+            <div className="workflow-section-head">
+              <div>
+                <h3>事件时间线</h3>
+                <p>按时间顺序看这一批任务推进到了哪里。</p>
+              </div>
+            </div>
+            <div className="workflow-timeline-list">
+              {overview.timeline.map((item) => (
+                <article key={`${item.time}-${item.title}`} className="workflow-timeline-row">
+                  <div className="workflow-timeline-time">{item.time || "-"}</div>
+                  <div className="workflow-timeline-body">
+                    <div className="workflow-detail-head">
+                      <strong>{item.title || "-"}</strong>
+                      <span className={`workflow-status-pill ${toneClass(item.tone)}`}>{item.tone}</span>
+                    </div>
+                    <p>{item.detail || "-"}</p>
                   </div>
-                  <p>{item.detail || "-"}</p>
-                </div>
-              </article>
-            ))}
-            {!overview.timeline.length && !loading ? <div className="workflow-board-empty">当前批次暂无事件时间线</div> : null}
+                </article>
+              ))}
+              {!overview.timeline.length && !loading ? <div className="workflow-board-empty">当前批次暂无事件时间线</div> : null}
+            </div>
           </div>
         </div>
-      </div>
+      </WorkbenchModal>
     </section>
   );
 }
