@@ -754,6 +754,7 @@ export function StrategyOptimizationWorkbench({
   const [queueView, setQueueView] = useState<"manual" | "auto">("manual");
   const [showAllQueue, setShowAllQueue] = useState(false);
   const [showSelectedInsight, setShowSelectedInsight] = useState(false);
+  const [showOpsBriefing, setShowOpsBriefing] = useState(false);
   const [busyKeys, setBusyKeys] = useState<string[]>([]);
   const [manualActionConfirm, setManualActionConfirm] = useState<PendingManualAction | null>(null);
   const [manualActionSubmitting, setManualActionSubmitting] = useState(false);
@@ -1559,17 +1560,33 @@ export function StrategyOptimizationWorkbench({
             <h3>现在你能做什么</h3>
             <p>默认让系统自动跑。只有这里明确提示时，才需要你人工介入。</p>
           </div>
-          <span className={`tag ${toneClassName(overallDecision.tone)}`}>{overallDecision.label}</span>
+          <div className="opt-head-actions">
+            <span className={`tag ${toneClassName(overallDecision.tone)}`}>{overallDecision.label}</span>
+            <button type="button" className="btn light sm" onClick={() => setShowOpsBriefing(true)}>
+              查看辅助说明
+            </button>
+          </div>
         </div>
 
-        <div className="opt-action-card-grid">
-          <article className="opt-action-card">
-            <h4>系统当前结论</h4>
-            <p>{overallDecision.summary}</p>
+        <div className="opt-ops-summary">
+          <div className="opt-ops-summary-text">
+            <strong>{overallDecision.summary}</strong>
             <p>
               自动进化：{automationStateLabel(overview.autoEvolutionStatus)}；经验刷新：
               {automationStateLabel(overview.memoryRefreshStatus)}。
             </p>
+          </div>
+          <div className="opt-ops-summary-tags">
+            <span className={`tag ${toneClassName(overallDecision.tone)}`}>{overallDecision.label}</span>
+            {latestReviewAdvice ? <span className={`tag ${toneClassName(reviewAdviceTone(latestReviewAdvice))}`}>有最新复盘建议</span> : null}
+          </div>
+        </div>
+
+        <div className="opt-action-card-grid opt-action-card-grid-compact">
+          <article className="opt-action-card">
+            <h4>系统当前结论</h4>
+            <p>{overallDecision.summary}</p>
+            <p>{selectedDecision?.reason || "当前没有需要额外解释的异常，系统会继续监控与复盘。"}</p>
           </article>
 
           <article className="opt-action-card">
@@ -1602,20 +1619,6 @@ export function StrategyOptimizationWorkbench({
             </div>
           </article>
 
-          <article className="opt-action-card">
-            <h4>最新复盘建议</h4>
-            <p>{latestReviewAdvice?.summary || "最近还没有新的 AI 复盘建议。"}</p>
-            <div className="opt-manual-hints">
-              {(latestReviewAdvice?.operationSuggestions.length
-                ? latestReviewAdvice.operationSuggestions.slice(0, 2)
-                : ["如果策略持续亏损且系统提示需人工关注，优先去实盘运行页下线，再让系统按改进意见重生一版。"]
-              ).map((suggestion) => (
-                <div key={suggestion} className="opt-manual-hint">
-                  {suggestion}
-                </div>
-              ))}
-            </div>
-          </article>
         </div>
       </section>
 
@@ -1887,6 +1890,46 @@ export function StrategyOptimizationWorkbench({
             </div>
           </div>
         ) : null}
+      </WorkbenchModal>
+      <WorkbenchModal
+        open={showOpsBriefing}
+        title="辅助说明"
+        width="large"
+        onClose={() => setShowOpsBriefing(false)}
+      >
+        <div className="opt-briefing-stack">
+          <section className="opt-briefing-section">
+            <h4>系统自动化状态</h4>
+            <div className="opt-manual-hints">
+              <div className="opt-manual-hint">自动进化：{automationStateLabel(overview.autoEvolutionStatus)}</div>
+              <div className="opt-manual-hint">经验刷新：{automationStateLabel(overview.memoryRefreshStatus)}</div>
+            </div>
+          </section>
+
+          <section className="opt-briefing-section">
+            <h4>最新复盘建议</h4>
+            <p>{latestReviewAdvice?.summary || "最近还没有新的 AI 复盘建议。"}</p>
+            <div className="opt-manual-hints">
+              {(latestReviewAdvice?.operationSuggestions.length
+                ? latestReviewAdvice.operationSuggestions.slice(0, 3)
+                : ["如果策略持续亏损且系统提示需人工关注，优先去实盘运行页下线，再让系统按改进意见重新生成回测。"]
+              ).map((suggestion) => (
+                <div key={suggestion} className="opt-manual-hint">
+                  {suggestion}
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section className="opt-briefing-section">
+            <h4>默认操作原则</h4>
+            <div className="opt-manual-hints">
+              <div className="opt-manual-hint">首屏如果没有明确红色提示，默认先让系统自动跑，不需要手动干预。</div>
+              <div className="opt-manual-hint">只有进入人工队列的策略，才建议使用“下线并生成回测”或“批量处理”按钮。</div>
+              <div className="opt-manual-hint">更深的经验摘要和最近事件，按需点开单条策略再看即可，不占首屏。</div>
+            </div>
+          </section>
+        </div>
       </WorkbenchModal>
     </div>
   );
