@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { PageLoadingOverlay } from "../../components/PageLoadingOverlay";
 import { fetchWorkflowOverview } from "../../lib/workbenchApi";
 import { StrategyOptimizationWorkbench } from "./StrategyOptimizationWorkbench";
 import { WorkflowPromptPanel } from "./WorkflowPromptPanel";
@@ -422,7 +421,6 @@ export function WorkbenchWorkflowPage() {
 
   return (
     <section className="workflow-page">
-      <PageLoadingOverlay visible={loading} text="正在加载策略优化工作流..." />
       <div className="workflow-workbench-card">
         <div className="workflow-workbench-top">
           <div>

@@ -5,36 +5,11 @@ export default defineConfig({
   base: "/web/",
   plugins: [react()],
   build: {
+    modulePreload: false,
     cssCodeSplit: false,
     rollupOptions: {
       output: {
-        manualChunks(id) {
-          if (!id.includes("node_modules")) {
-            return undefined;
-          }
-          if (
-            id.includes("@tanstack/react-query")
-            || id.includes("zustand")
-            || id.includes("zod")
-          ) {
-            return "state-vendor";
-          }
-          if (
-            id.includes("echarts")
-            || id.includes("html-to-image")
-            || id.includes("pako")
-          ) {
-            return "chart-vendor";
-          }
-          if (
-            id.includes("@xyflow/react")
-            || id.includes("@dnd-kit/")
-            || id.includes("dagre")
-          ) {
-            return "workflow-vendor";
-          }
-          return "vendor";
-        },
+        inlineDynamicImports: true,
       },
     },
   },

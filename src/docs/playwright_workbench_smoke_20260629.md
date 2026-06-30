@@ -201,3 +201,36 @@ Current judgment after this follow-up:
 - next required step:
   - release the compose/restart/deploy hardening
   - then rerun production Playwright and public asset replay to confirm whether the residual truncation rate drops
+
+## 2026-06-30 Second Follow-up
+
+Additional hardening completed after the first June 30 replay:
+
+1. Reduced first-screen static asset concurrency again
+   - removed manual vendor chunk splitting in `vite.config.ts`
+   - disabled module preload generation
+   - forced a single JS application bundle plus one CSS file
+   - goal: lower the chance of browser cold-start transport truncation on `14.0.47.20`
+
+2. Removed the blocking workflow full-page loading overlay
+   - `WorkflowPage` now relies on inline loading states instead of a page-covering overlay
+   - this avoids the route looking "stuck" while overview data is still arriving
+
+3. Fixed `restart-service.sh` web validation cleanup
+   - the new asset-validation logic worked, but the script could still end with:
+     - `tmp_dir: unbound variable`
+   - cleanup was hardened so the restart result is not falsely reported as failed after a successful `dc-web` recreate
+
+Verification after these changes:
+
+- local preview smoke on `http://127.0.0.1:4173/web/`: `11/11 passed`
+- production container after manual `web` recreate:
+  - `dc-web` health: `healthy`
+  - `nofile` ulimit: `65535`
+  - nginx runtime `ulimit -n`: `65535`
+- server-local curl replay:
+  - `127.0.0.1/web/`: `15/15`
+  - `14.0.47.20/web/`: `15/15`
+  - sampled public assets: `15/15`
+
+At the same time, local-to-production browser replay from this workstation still reproduced intermittent cold-start transport failures, so the public-path browser issue should be considered improved but not yet conclusively eliminated until the new web bundle is deployed and replayed on production.
