@@ -1211,9 +1211,11 @@ export function StrategyOptimizationWorkbench({
   function focusItem(key: string, loadDetailNow = false) {
     setSelectedKey(key);
     if (!loadDetailNow) {
+      setShowSelectedInsight(false);
       setDetailTargetKey("");
       return;
     }
+    setShowSelectedInsight(true);
     setDetailTargetKey(key);
   }
 
@@ -1626,11 +1628,7 @@ export function StrategyOptimizationWorkbench({
         <div className="workflow-section-head">
           <div>
             <h3>处理队列</h3>
-            <p>
-              {queueView === "manual"
-                ? "这里放需要你明确判断和执行的策略。"
-                : "这里放系统已经在自动推进的策略。"}
-            </p>
+            <p>{queueView === "manual" ? "这里只放需要你处理的策略。" : "这里只放系统自动推进中的策略。"}</p>
           </div>
           <div className="opt-queue-toolbar">
             <div className="opt-queue-switch" role="tablist" aria-label="处理队列视图">
@@ -1680,18 +1678,14 @@ export function StrategyOptimizationWorkbench({
                   {decision.reason}
                 </p>
                 <p>
-                  <strong>系统会做什么：</strong>
-                  {decision.systemAction}
-                </p>
-                <p>
-                  <strong>你可以做什么：</strong>
+                  <strong>现在怎么做：</strong>
                   {decision.manualAction}
                 </p>
               </div>
 
               <div className="opt-queue-card-actions">
                 <button type="button" className="btn light" onClick={() => focusItem(key, true)}>
-                  看本页详情
+                  展开详情
                 </button>
                 <button
                   type="button"
@@ -1723,7 +1717,7 @@ export function StrategyOptimizationWorkbench({
         <div className="workflow-section-head">
           <div>
             <h3>当前选中策略说明</h3>
-            <p>这里只保留三个问题：为什么关注、系统学到了什么、最近结果如何。</p>
+            <p>按需展开详情，不常驻占满首屏。</p>
           </div>
           {selectedItem ? <span className="tag blue">{selectedItem.symbol} / {sceneLabel(selectedItem.scene)}</span> : null}
         </div>
