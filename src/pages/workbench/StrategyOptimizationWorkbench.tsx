@@ -514,6 +514,8 @@ function buildLoopGradient(stages: LoopStage[]) {
 }
 
 function automationStateLabel(status: AutomationStatus) {
+  const decisionLabel = firstNonBlankValue(status.data?.decisionLabel);
+  if (decisionLabel) return decisionLabel;
   if (status.running) return "运行中";
   const state = String(status.state ?? "").trim().toLowerCase();
   if (state === "success") return "最近成功";
@@ -523,6 +525,10 @@ function automationStateLabel(status: AutomationStatus) {
 }
 
 function automationTone(status: AutomationStatus): LoopTone {
+  const decisionState = String(status.data?.decisionState ?? "").trim().toUpperCase();
+  if (decisionState === "MANUAL_REVIEW") return "red";
+  if (decisionState === "WAITING") return "orange";
+  if (decisionState === "AUTO_READY" || decisionState === "AUTO_RUNNING") return "blue";
   if (status.running) return "blue";
   const state = String(status.state ?? "").trim().toLowerCase();
   if (state === "success") return "green";
@@ -927,6 +933,19 @@ export function StrategyOptimizationWorkbench({
   );
 
   const latestReviewAdvice = reviewAiSnapshot.latest?.advice ?? null;
+  const autoEvolutionSummary = useMemo(() => {
+    const data = overview.autoEvolutionStatus.data ?? {};
+    const manualRequiredCount = Number(data.manualRequiredCount ?? 0) || 0;
+    const waitingCount = Number(data.waitingCount ?? 0) || 0;
+    const autoRunningCount = Number(data.autoRunningCount ?? 0) || 0;
+    const autoReadyCount = Number(data.autoReadyCount ?? 0) || 0;
+    const parts: string[] = [];
+    if (manualRequiredCount > 0) parts.push(`人工 ${manualRequiredCount}`);
+    if (waitingCount > 0) parts.push(`等待 ${waitingCount}`);
+    if (autoRunningCount > 0) parts.push(`处理中 ${autoRunningCount}`);
+    if (autoReadyCount > 0) parts.push(`可自动 ${autoReadyCount}`);
+    return parts.join(" / ");
+  }, [overview.autoEvolutionStatus.data]);
 
   const overallDecision = useMemo(() => {
     if (manualAttentionCount > 0) {
@@ -1537,8 +1556,9 @@ export function StrategyOptimizationWorkbench({
           <div className="opt-ops-summary-text">
             <strong>{overallDecision.summary}</strong>
             <p>
-              自动进化：{automationStateLabel(overview.autoEvolutionStatus)}；经验刷新：
-              {automationStateLabel(overview.memoryRefreshStatus)}。
+              自动进化：{automationStateLabel(overview.autoEvolutionStatus)}
+              {autoEvolutionSummary ? `（${autoEvolutionSummary}）` : ""}
+              ；经验刷新：{automationStateLabel(overview.memoryRefreshStatus)}。
             </p>
           </div>
           <div className="opt-ops-summary-tags">
@@ -1844,7 +1864,10 @@ export function StrategyOptimizationWorkbench({
           <section className="opt-briefing-section">
             <h4>系统自动化状态</h4>
             <div className="opt-manual-hints">
-              <div className="opt-manual-hint">自动进化：{automationStateLabel(overview.autoEvolutionStatus)}</div>
+              <div className="opt-manual-hint">
+                自动进化：{automationStateLabel(overview.autoEvolutionStatus)}
+                {autoEvolutionSummary ? `（${autoEvolutionSummary}）` : ""}
+              </div>
               <div className="opt-manual-hint">经验刷新：{automationStateLabel(overview.memoryRefreshStatus)}</div>
             </div>
           </section>

@@ -71,7 +71,32 @@ npm run test:e2e
 
 $env:PLAYWRIGHT_BASE_URL='http://14.0.47.20/web/'
 npm run test:e2e
+
+$env:PLAYWRIGHT_BASE_URL='http://14.0.47.20/web/'
+$env:PLAYWRIGHT_REPEAT_COUNT='10'
+$env:PLAYWRIGHT_REPEAT_DELAY_MS='3000'
+npm run test:e2e:repeat
 ```
+
+## Continuous Validation
+
+For release and post-release observation, use the repeat runner:
+
+- script: [scripts/workbench-smoke-repeat.mjs](/E:/sourcecode/stc/com.app.dc.web/scripts/workbench-smoke-repeat.mjs)
+- npm command: `npm run test:e2e:repeat`
+- summary output: `playwright-report/repeat-summary.json`
+
+Recommended production replay windows:
+
+1. `10` cold-load repeats right after deploy
+2. `10` repeats after the service has been stable for `30` to `60` minutes
+3. optional scheduled replay every `6` to `12` hours during observation
+
+Recommended gates:
+
+- `0/10` failures for the immediate post-deploy replay
+- no `Failed to fetch`, `ERR_CONTENT_LENGTH_MISMATCH`, or dynamic import failures
+- if failures reappear, keep the summary JSON with timestamp and compare by route
 
 ## Latest Result
 
