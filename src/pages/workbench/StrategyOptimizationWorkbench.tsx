@@ -710,6 +710,43 @@ function buildOptimizationDecision(
   };
 }
 
+function buildAutoResultSummary(overview: OptimizationOverview) {
+  const conversion = overview.gapFillConversion;
+  const parts: string[] = [];
+  if (conversion.submittedCount > 0) {
+    parts.push(`已提交 ${conversion.submittedCount}`);
+  }
+  if (conversion.backtestSuccessCount > 0 || conversion.backtestFailedCount > 0) {
+    parts.push(`回测成功 ${conversion.backtestSuccessCount} / 失败 ${conversion.backtestFailedCount}`);
+  }
+  if (conversion.livePublishedCount > 0) {
+    parts.push(`真实发布 ${conversion.livePublishedCount}`);
+  }
+  if (!parts.length) {
+    return "最近还没有新的自动升级结果。";
+  }
+  return parts.join("，");
+}
+
+function buildItemResultSummary(item: OptimizationItem) {
+  const conversion = item.gapFillConversion;
+  const parts: string[] = [];
+  if (conversion.livePublishedCount > 0) {
+    parts.push(`已发布 ${conversion.livePublishedCount}`);
+  } else if (conversion.backtestSuccessCount > 0 || conversion.backtestFailedCount > 0) {
+    parts.push(`回测成功 ${conversion.backtestSuccessCount} / 失败 ${conversion.backtestFailedCount}`);
+  } else if (conversion.submittedCount > 0) {
+    parts.push(`已提交升级 ${conversion.submittedCount}`);
+  }
+  if (item.qualityFailureCount > 0) {
+    parts.push(`失败事件 ${item.qualityFailureCount}`);
+  }
+  if (!parts.length) {
+    return "最近没有新的处理结果。";
+  }
+  return parts.join("，");
+}
+
 type StrategyOptimizationWorkbenchProps = {
   evolutionSnapshot?: EvolutionLoopSnapshot;
   deferAuxiliaryLoadMs?: number;
@@ -738,6 +775,7 @@ export function StrategyOptimizationWorkbench({
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [lastManualActionResult, setLastManualActionResult] = useState("");
   const [sceneFilter, setSceneFilter] = useState("");
   const [symbolFilter, setSymbolFilter] = useState("");
   const [selectedKey, setSelectedKey] = useState("");
@@ -1180,6 +1218,7 @@ export function StrategyOptimizationWorkbench({
       failures.length > 0
         ? `本次处理部分完成：场景成功 ${sceneSuccessCount} 个，下线 ${offlineCount} 条，已提交生成回测 ${generateCount} 条；失败 ${failures.length} 个场景。${failures.slice(0, 3).join("；")}`
         : `处理完成：场景成功 ${sceneSuccessCount} 个，下线 ${offlineCount} 条，已提交生成回测 ${generateCount} 条。`;
+    setLastManualActionResult(summary);
     setNotice(summary);
     await loadOverview(false, false);
     if (!providedEvolutionSnapshot) {
@@ -1457,6 +1496,63 @@ export function StrategyOptimizationWorkbench({
         <article className="opt-loop-detail-card">
           <div className="workflow-section-head">
             <div>
+              <h3>操作总览</h3>
+              <p>只看手动按钮、系统自动状态，以及最近结果。</p>
+            </div>
+            <span className={`tag ${toneClassName(overallDecision.tone)}`}>{overallDecision.label}</span>
+          </div>
+
+          <div className="opt-action-card-grid opt-action-card-grid-compact">
+            <article className="opt-action-card">
+              <h4>需要你手动</h4>
+              <p>{manualAttentionCount > 0 ? `当前有 ${manualAttentionCount} 个场景需要你处理。` : "当前没有必须你手动处理的场景。"}</p>
+              <p>{manualQueue[0]?.decision.manualAction || "默认让系统自动跑即可。"}</p>
+              <div className="opt-action-row">
+                <button
+                  type="button"
+                  className="btn danger"
+                  onClick={() => openManualActionConfirm(manualQueue, "batch")}
+                  disabled={!manualQueue.length || !canOffline || !canGenerate || manualActionSubmitting}
+                >
+                  批量下线并生成回测{manualQueue.length ? `（${manualQueue.length}）` : ""}
+                </button>
+              </div>
+            </article>
+
+            <article className="opt-action-card">
+              <h4>系统自动处理</h4>
+              <p>{autoProcessingCount > 0 ? `当前有 ${autoProcessingCount} 个场景在自动升级。` : "当前没有自动升级中的场景。"}</p>
+              <p>
+                自动进化：{automationStateLabel(overview.autoEvolutionStatus)}
+                {autoEvolutionSummary ? `，${autoEvolutionSummary}` : ""}
+              </p>
+              <div className="opt-action-row">
+                <button
+                  type="button"
+                  className="btn light"
+                  onClick={() => void handleRefresh()}
+                  disabled={refreshing || !canRefresh}
+                >
+                  {refreshing ? "刷新中..." : "刷新系统经验"}
+                </button>
+              </div>
+            </article>
+
+            <article className="opt-action-card">
+              <h4>手动结果</h4>
+              <p>{lastManualActionResult || "本次会话还没有新的手动处理结果。"}</p>
+            </article>
+
+            <article className="opt-action-card">
+              <h4>自动结果</h4>
+              <p>{buildAutoResultSummary(overview)}</p>
+              <p>真实发布到实盘：{overview.gapFillConversion.livePublishedCount}</p>
+            </article>
+          </div>
+
+          <div style={{ display: "none" }}>
+          <div className="workflow-section-head">
+            <div>
               <h3>当前阶段说明</h3>
               <p>这一块只回答两件事：系统现在在做什么，你接下来能怎么做。</p>
             </div>
@@ -1535,10 +1631,11 @@ export function StrategyOptimizationWorkbench({
           ) : (
             <div className="workflow-board-empty">当前没有可展示的闭环阶段。</div>
           )}
+          </div>
         </article>
       </section>
 
-      <section className="opt-simple-panel">
+      <section className="opt-simple-panel" style={{ display: "none" }}>
         <div className="workflow-section-head">
           <div>
             <h3>现在你能做什么</h3>
@@ -1608,6 +1705,75 @@ export function StrategyOptimizationWorkbench({
       </section>
 
       <section className="opt-simple-panel">
+        <div className="workflow-section-head">
+          <div>
+            <h3>手动 / 自动队列</h3>
+            <p>只展示你能处理的按钮，以及系统自动推进后的结果。</p>
+          </div>
+        </div>
+
+        <div className="opt-action-card-grid opt-action-card-grid-compact">
+          <article className="opt-action-card">
+            <h4>需要你手动处理</h4>
+            {manualQueue.length ? (
+              <div className="opt-confirm-list">
+                {manualQueue.slice(0, 3).map(({ key, item, decision }) => (
+                  <div key={`manual-${key}`} className="opt-confirm-item">
+                    <strong>
+                      {item.symbol} / {sceneLabel(item.scene)}
+                    </strong>
+                    <span>{decision.reason}</span>
+                    <span>{buildItemResultSummary(item)}</span>
+                    <button
+                      type="button"
+                      className="btn danger sm"
+                      onClick={() => openManualActionConfirm([{ key, item, decision }], "single")}
+                      disabled={!canOffline || !canGenerate || busyKeys.includes(key)}
+                    >
+                      {busyKeys.includes(key) ? "处理中..." : "下线并生成回测"}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p>当前没有必须你手动处理的场景。</p>
+            )}
+            {manualQueue.length > 1 ? (
+              <div className="opt-action-row">
+                <button
+                  type="button"
+                  className="btn danger"
+                  onClick={() => openManualActionConfirm(manualQueue, "batch")}
+                  disabled={!canOffline || !canGenerate || manualActionSubmitting}
+                >
+                  批量下线并生成回测（{manualQueue.length}）
+                </button>
+              </div>
+            ) : null}
+          </article>
+
+          <article className="opt-action-card">
+            <h4>系统自动处理中的</h4>
+            {autoQueue.length ? (
+              <div className="opt-confirm-list">
+                {autoQueue.slice(0, 3).map(({ key, item, decision }) => (
+                  <div key={`auto-${key}`} className="opt-confirm-item">
+                    <strong>
+                      {item.symbol} / {sceneLabel(item.scene)}
+                    </strong>
+                    <span>{decision.systemAction}</span>
+                    <span>{buildItemResultSummary(item)}</span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p>当前没有自动升级中的场景。</p>
+            )}
+          </article>
+        </div>
+      </section>
+
+      <section className="opt-simple-panel" style={{ display: "none" }}>
         <div className="workflow-section-head">
           <div>
             <h3>处理队列</h3>
@@ -1696,7 +1862,7 @@ export function StrategyOptimizationWorkbench({
         </div>
       </section>
 
-      <section className="opt-simple-panel">
+      <section className="opt-simple-panel" style={{ display: "none" }}>
         <div className="workflow-section-head">
           <div>
             <h3>当前策略怎么处理</h3>
@@ -1855,7 +2021,7 @@ export function StrategyOptimizationWorkbench({
         ) : null}
       </WorkbenchModal>
       <WorkbenchModal
-        open={showOpsBriefing}
+        open={false && showOpsBriefing}
         title="辅助说明"
         width="large"
         onClose={() => setShowOpsBriefing(false)}
