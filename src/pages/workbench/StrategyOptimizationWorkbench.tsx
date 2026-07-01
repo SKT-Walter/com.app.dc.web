@@ -62,6 +62,17 @@ type OptimizationItem = {
   gapFillConversion: GapFillConversion;
   latestQualityReasonCode: string;
   qualityMaxSeverity: number;
+  latestAutoDecisionCode: string;
+  latestAutoDecisionLabel: string;
+  latestAutoDecisionReason: string;
+  latestAutoManualRequired: boolean;
+  latestAutoAutoRunnable: boolean;
+  latestAutoOfflineTriggered: boolean;
+  latestAutoOfflineMessage: string;
+  latestAutoTaskStatus: string;
+  latestAutoTaskId: string;
+  latestAutoResultMessage: string;
+  latestAutoIssueCode: string;
 };
 
 type OptimizationOverview = {
@@ -341,6 +352,17 @@ function normalizeOverview(raw: any): OptimizationOverview {
       gapFillConversion: normalizeGapFillConversion(item?.gapFillConversion),
       latestQualityReasonCode: String(item?.latestQualityReasonCode ?? "").trim(),
       qualityMaxSeverity: Number(item?.qualityMaxSeverity ?? 0) || 0,
+      latestAutoDecisionCode: String(item?.latestAutoDecisionCode ?? "").trim().toUpperCase(),
+      latestAutoDecisionLabel: String(item?.latestAutoDecisionLabel ?? "").trim(),
+      latestAutoDecisionReason: String(item?.latestAutoDecisionReason ?? "").trim(),
+      latestAutoManualRequired: Boolean(item?.latestAutoManualRequired),
+      latestAutoAutoRunnable: Boolean(item?.latestAutoAutoRunnable),
+      latestAutoOfflineTriggered: Boolean(item?.latestAutoOfflineTriggered),
+      latestAutoOfflineMessage: String(item?.latestAutoOfflineMessage ?? "").trim(),
+      latestAutoTaskStatus: String(item?.latestAutoTaskStatus ?? "").trim().toUpperCase(),
+      latestAutoTaskId: String(item?.latestAutoTaskId ?? "").trim(),
+      latestAutoResultMessage: String(item?.latestAutoResultMessage ?? "").trim(),
+      latestAutoIssueCode: String(item?.latestAutoIssueCode ?? "").trim(),
     })),
   };
 }
@@ -637,6 +659,7 @@ function buildOptimizationDecision(
   evolutionTasks: EvolutionTask[],
 ): OptimizationDecision {
   const latestReason = formatReasonCode(latestReasonCode);
+  const autoReason = formatReasonCode(item.latestAutoIssueCode || latestReasonCode);
   const autoRunning = evolutionTasks.some((task) => task.status === "RUNNING" || task.status === "PENDING");
   const repeatedFailure =
     item.qualityFailureCount >= 3 ||
@@ -644,6 +667,88 @@ function buildOptimizationDecision(
     item.gapFillConversion.generationFailedCount >= 3;
   const publishBlocked = item.gapFillSubmittedCount >= 3 && item.gapFillPublishedCount <= 0;
   const noReserve = item.shortageCount > 0 && item.reserveCandidateCount <= 0;
+  const autoDecisionCode = item.latestAutoDecisionCode;
+  const autoDecisionLabel = item.latestAutoDecisionLabel || "系统自动处理中";
+  const autoMessage = item.latestAutoResultMessage || item.latestAutoDecisionReason || item.latestAutoOfflineMessage;
+
+  if (autoDecisionCode === "REVIEW_PENDING_OFFLINE") {
+    return {
+      label: autoDecisionLabel || "等待下线完成",
+      tone: "red",
+      summary: "系统已经判断这条实盘策略要先下线，才能进入下一轮自动重建。",
+      reason: autoMessage || autoReason || "复盘建议已要求暂停，但当前实盘策略还没下线。",
+      systemAction: "系统会等待下线动作完成，再继续生成、回测和自动发布。",
+      manualAction: "现在只需要下线当前实盘策略，之后让系统自动继续即可。",
+      manualNeeded: true,
+      autoRunning: false,
+      attentionScore: 1200 + item.shortageCount * 100 + item.qualityFailureCount * 20,
+    };
+  }
+
+  if (autoDecisionCode === "MANUAL_REVIEW" || autoDecisionCode === "ATTEMPT_LIMIT") {
+    return {
+      label: autoDecisionLabel || "需要人工关注",
+      tone: "red",
+      summary: "这条策略已经超出系统放心自动重试的范围，需要你先确认方向。",
+      reason: autoMessage || autoReason || latestReason || "最近多轮结果没有收敛。",
+      systemAction: "系统会先保留失败经验，不会盲目继续自动重试。",
+      manualAction:
+        item.activeCount > 0
+          ? "建议先下线当前实盘策略，再让系统按改进意见重新生成回测。"
+          : "建议人工确认场景方向和策略方向，再继续生成回测。",
+      manualNeeded: true,
+      autoRunning: false,
+      attentionScore: 1100 + item.shortageCount * 100 + item.qualityFailureCount * 20,
+    };
+  }
+
+  if (autoDecisionCode === "AUTO_RUNNING") {
+    return {
+      label: autoDecisionLabel || "系统自动处理中",
+      tone: "blue",
+      summary: "系统已经接手这条策略，正在走生成、回测或发布链路。",
+      reason: autoMessage || autoReason || "当前自动进化任务仍在运行。",
+      systemAction: "等这一轮自动任务结束，系统会根据回测结果决定是否继续发布到实盘。",
+      manualAction: "当前不用重复操作，先看这一轮自动结果即可。",
+      manualNeeded: false,
+      autoRunning: true,
+      attentionScore: 850 + item.shortageCount * 50,
+    };
+  }
+
+  if (autoDecisionCode === "REVIEW_AUTO_READY" || autoDecisionCode === "AUTO_READY") {
+    return {
+      label: autoDecisionLabel || "可自动进化",
+      tone: "blue",
+      summary:
+        autoDecisionCode === "REVIEW_AUTO_READY"
+          ? "旧实盘策略已下线，系统下一轮可以直接重建。"
+          : "系统已经判断这条策略可以继续自动升级。",
+      reason: autoMessage || autoReason || "当前条件满足自动生成、回测和自动发布。",
+      systemAction:
+        autoDecisionCode === "REVIEW_AUTO_READY"
+          ? "系统会在下一轮直接发起重建。"
+          : "系统会继续按计划自动升级，不需要人工改方向。",
+      manualAction: "当前无需人工操作，只需要观察结果。",
+      manualNeeded: false,
+      autoRunning: true,
+      attentionScore: 760 + item.shortageCount * 40,
+    };
+  }
+
+  if (autoDecisionCode === "COOLDOWN" || autoDecisionCode === "LIMIT_DEFERRED") {
+    return {
+      label: autoDecisionLabel || "等待下一轮",
+      tone: "orange",
+      summary: "系统知道这里要继续处理，但当前在冷却或排队中。",
+      reason: autoMessage || autoReason || "当前轮次先观察，不做重复触发。",
+      systemAction: "系统会在冷却结束或下一轮自动任务里继续处理。",
+      manualAction: "现在先不要重复发起，等系统进入下一轮。",
+      manualNeeded: false,
+      autoRunning: true,
+      attentionScore: 650 + item.shortageCount * 30,
+    };
+  }
 
   if (isSevereReason(latestReasonCode) || repeatedFailure || publishBlocked) {
     return {
@@ -711,10 +816,27 @@ function buildOptimizationDecision(
 }
 
 function buildAutoResultSummary(overview: OptimizationOverview) {
+  const autoData = overview.autoEvolutionStatus.data ?? {};
   const conversion = overview.gapFillConversion;
   const parts: string[] = [];
+  const autoOfflinedCount = Number(autoData.autoOfflinedCount ?? 0) || 0;
+  const submittedCount = Number(autoData.submittedCount ?? 0) || 0;
+  const manualRequiredCount = Number(autoData.manualRequiredCount ?? 0) || 0;
+  const waitingCount = Number(autoData.waitingCount ?? 0) || 0;
+  if (autoOfflinedCount > 0) {
+    parts.push(`已自动下线 ${autoOfflinedCount}`);
+  }
+  if (submittedCount > 0) {
+    parts.push(`已发起升级 ${submittedCount}`);
+  }
+  if (manualRequiredCount > 0) {
+    parts.push(`转人工 ${manualRequiredCount}`);
+  }
+  if (waitingCount > 0) {
+    parts.push(`等待下一轮 ${waitingCount}`);
+  }
   if (conversion.submittedCount > 0) {
-    parts.push(`已提交 ${conversion.submittedCount}`);
+    parts.push(`累计提交 ${conversion.submittedCount}`);
   }
   if (conversion.backtestSuccessCount > 0 || conversion.backtestFailedCount > 0) {
     parts.push(`回测成功 ${conversion.backtestSuccessCount} / 失败 ${conversion.backtestFailedCount}`);
@@ -731,6 +853,14 @@ function buildAutoResultSummary(overview: OptimizationOverview) {
 function buildItemResultSummary(item: OptimizationItem) {
   const conversion = item.gapFillConversion;
   const parts: string[] = [];
+  if (item.latestAutoOfflineTriggered) {
+    parts.push("已自动下线");
+  }
+  if (item.latestAutoTaskStatus === "RUNNING" || item.latestAutoTaskStatus === "PENDING") {
+    parts.push(`自动任务 ${item.latestAutoTaskStatus === "RUNNING" ? "运行中" : "已提交"}`);
+  } else if (item.latestAutoDecisionLabel) {
+    parts.push(item.latestAutoDecisionLabel);
+  }
   if (conversion.livePublishedCount > 0) {
     parts.push(`已发布 ${conversion.livePublishedCount}`);
   } else if (conversion.backtestSuccessCount > 0 || conversion.backtestFailedCount > 0) {
@@ -1519,12 +1649,12 @@ export function StrategyOptimizationWorkbench({
               </div>
             </article>
 
-            <article className="opt-action-card">
-              <h4>系统自动处理</h4>
-              <p>{autoProcessingCount > 0 ? `当前有 ${autoProcessingCount} 个场景在自动升级。` : "当前没有自动升级中的场景。"}</p>
-              <p>
-                自动进化：{automationStateLabel(overview.autoEvolutionStatus)}
-                {autoEvolutionSummary ? `，${autoEvolutionSummary}` : ""}
+          <article className="opt-action-card">
+            <h4>系统自动处理</h4>
+            <p>{autoProcessingCount > 0 ? `当前有 ${autoProcessingCount} 个场景由系统自动推进。` : "当前没有系统自动推进中的场景。"}</p>
+            <p>
+              自动进化：{automationStateLabel(overview.autoEvolutionStatus)}
+              {autoEvolutionSummary ? `，${autoEvolutionSummary}` : ""}
               </p>
               <div className="opt-action-row">
                 <button
@@ -1707,8 +1837,8 @@ export function StrategyOptimizationWorkbench({
       <section className="opt-simple-panel">
         <div className="workflow-section-head">
           <div>
-            <h3>手动 / 自动队列</h3>
-            <p>只展示你能处理的按钮，以及系统自动推进后的结果。</p>
+            <h3>你现在能操作的</h3>
+            <p>只保留需要你点的按钮，以及系统已经自动处理到哪一步。</p>
           </div>
         </div>
 
@@ -1767,7 +1897,7 @@ export function StrategyOptimizationWorkbench({
                 ))}
               </div>
             ) : (
-              <p>当前没有自动升级中的场景。</p>
+              <p>当前没有需要你额外关注的自动处理场景。</p>
             )}
           </article>
         </div>
