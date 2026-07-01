@@ -23,6 +23,39 @@ type TelegramSettings = {
   restartRequired: boolean;
 };
 
+type StrategyBackupSummary = {
+  fileName: string;
+  fileSizeText: string;
+  downloadMode: string;
+  serverFilePath: string;
+  registryCount: number;
+  activeCount: number;
+  offlineCount: number;
+  candidateCount: number;
+  releaseEventCount: number;
+  embeddedSourceCount: number;
+  embeddedJarCount: number;
+};
+
+type StrategyRestoreSummary = {
+  packageVersion: string;
+  packageType: string;
+  packageRegistryCount: number;
+  packageCandidateCount: number;
+  packageReleaseEventCount: number;
+  packageEmbeddedSourceCount: number;
+  packageEmbeddedJarCount: number;
+  insertedRegistryCount: number;
+  skippedRegistryCount: number;
+  replacedActiveCount: number;
+  insertedCandidateCount: number;
+  skippedCandidateCount: number;
+  insertedReleaseEventCount: number;
+  skippedReleaseEventCount: number;
+  restoredArtifactCount: number;
+  failureCount: number;
+};
+
 const defaultDeepSeekSettings: DeepSeekSettings = {
   apiKey: "",
   restartRequired: true,
@@ -62,6 +95,66 @@ function formatSize(bytes: unknown) {
   return `${(value / 1024 / 1024).toFixed(2)} MB`;
 }
 
+function toNumber(value: unknown) {
+  const num = Number(value ?? 0);
+  return Number.isFinite(num) ? num : 0;
+}
+
+function readBackupSummary(source: any, fallback: Partial<StrategyBackupSummary> = {}): StrategyBackupSummary {
+  const summary = source?.summary ?? {};
+  return {
+    fileName: String(fallback.fileName ?? source?.fileName ?? "").trim(),
+    fileSizeText: String(fallback.fileSizeText ?? "").trim(),
+    downloadMode: String(fallback.downloadMode ?? source?.downloadMode ?? "").trim(),
+    serverFilePath: String(fallback.serverFilePath ?? source?.serverFilePath ?? "").trim(),
+    registryCount: toNumber(summary?.registryCount),
+    activeCount: toNumber(summary?.activeCount),
+    offlineCount: toNumber(summary?.offlineCount),
+    candidateCount: toNumber(summary?.candidateCount),
+    releaseEventCount: toNumber(summary?.releaseEventCount),
+    embeddedSourceCount: toNumber(summary?.embeddedSourceCount),
+    embeddedJarCount: toNumber(summary?.embeddedJarCount),
+  };
+}
+
+function readRestoreSummary(packageData: any, response: any): StrategyRestoreSummary {
+  const summary = packageData?.summary ?? {};
+  return {
+    packageVersion: String(response?.packageVersion ?? packageData?.packageVersion ?? "").trim(),
+    packageType: String(response?.packageType ?? packageData?.packageType ?? "").trim(),
+    packageRegistryCount: toNumber(summary?.registryCount),
+    packageCandidateCount: toNumber(summary?.candidateCount),
+    packageReleaseEventCount: toNumber(summary?.releaseEventCount),
+    packageEmbeddedSourceCount: toNumber(summary?.embeddedSourceCount),
+    packageEmbeddedJarCount: toNumber(summary?.embeddedJarCount),
+    insertedRegistryCount: toNumber(response?.insertedRegistryCount),
+    skippedRegistryCount: toNumber(response?.skippedRegistryCount),
+    replacedActiveCount: toNumber(response?.replacedActiveCount),
+    insertedCandidateCount: toNumber(response?.insertedCandidateCount),
+    skippedCandidateCount: toNumber(response?.skippedCandidateCount),
+    insertedReleaseEventCount: toNumber(response?.insertedReleaseEventCount),
+    skippedReleaseEventCount: toNumber(response?.skippedReleaseEventCount),
+    restoredArtifactCount: toNumber(response?.restoredArtifactCount),
+    failureCount: toNumber(response?.failureCount),
+  };
+}
+
+function backupIntegrityText(summary: StrategyBackupSummary | null) {
+  if (!summary) {
+    return "导出后会在这里显示这份策略包是否足够迁移到新环境。";
+  }
+  if (summary.activeCount <= 0) {
+    return "这份策略包里没有 active 实盘策略。";
+  }
+  if (summary.embeddedJarCount >= summary.activeCount) {
+    return "这份策略包已覆盖全部 active 实盘策略的 jar，适合作为新环境迁移底包。";
+  }
+  if (summary.embeddedSourceCount >= summary.activeCount) {
+    return "源码覆盖已达到 active 实盘策略数量，但 jar 未全量覆盖，新环境恢复后还需要补校验。";
+  }
+  return "这份策略包只覆盖了部分策略资产，建议继续补齐 jar/source 后再作为正式灾备包。";
+}
+
 export function WorkbenchSettingsPage() {
   const canSaveConfig = hasActionPermission("system.configSave");
   const canTestConfig = hasActionPermission("system.configTest");
@@ -77,6 +170,8 @@ export function WorkbenchSettingsPage() {
   const [sendBusy, setSendBusy] = useState(false);
   const [backupBusy, setBackupBusy] = useState(false);
   const [restoreBusy, setRestoreBusy] = useState(false);
+  const [lastBackupSummary, setLastBackupSummary] = useState<StrategyBackupSummary | null>(null);
+  const [lastRestoreSummary, setLastRestoreSummary] = useState<StrategyRestoreSummary | null>(null);
   const [statusText, setStatusText] = useState("正在加载当前生产配置...");
 
   useEffect(() => {
@@ -196,6 +291,14 @@ export function WorkbenchSettingsPage() {
       const packageData = response?.packageData;
       const downloadMode = String(response?.downloadMode ?? "");
       const fileSizeText = formatSize(response?.fileSizeBytes);
+      setLastBackupSummary(
+        readBackupSummary(response, {
+          fileName,
+          fileSizeText,
+          downloadMode,
+          serverFilePath: String(response?.serverFilePath ?? "").trim(),
+        }),
+      );
       if (downloadMode === "server_file" || !packageData) {
         const serverFilePath = String(response?.serverFilePath ?? "").trim();
         setStatusText(
@@ -233,10 +336,11 @@ export function WorkbenchSettingsPage() {
         restoreTarget: "live_registry",
         replaceActiveConflict: true,
         restoreCandidates: true,
-        restoreReleaseEvents: false,
+        restoreReleaseEvents: true,
       });
+      setLastRestoreSummary(readRestoreSummary(packageData, response));
       setStatusText(
-        `策略包恢复完成：registry 新增 ${Number(response?.insertedRegistryCount ?? 0)}，candidate 新增 ${Number(response?.insertedCandidateCount ?? 0)}，恢复文件 ${Number(response?.restoredArtifactCount ?? 0)}，失败 ${Number(response?.failureCount ?? 0)}。`,
+        `策略包恢复完成：registry 新增 ${Number(response?.insertedRegistryCount ?? 0)}，candidate 新增 ${Number(response?.insertedCandidateCount ?? 0)}，release event 新增 ${Number(response?.insertedReleaseEventCount ?? 0)}，替换 active ${Number(response?.replacedActiveCount ?? 0)}，恢复文件 ${Number(response?.restoredArtifactCount ?? 0)}，失败 ${Number(response?.failureCount ?? 0)}。`,
       );
     } catch (error) {
       setStatusText(`恢复策略包失败：${error instanceof Error ? error.message : "未知错误"}`);
@@ -365,6 +469,44 @@ export function WorkbenchSettingsPage() {
               {restoreBusy ? "恢复中..." : "恢复策略包"}
             </button>
             <input ref={backupFileInputRef} type="file" accept="application/json" className="settings-hidden-input" onChange={handleRestoreBackup} />
+          </div>
+        </div>
+        <div className="settings-backup-grid">
+          <div className="settings-backup-card">
+            <strong>备份完整性</strong>
+            <p>{backupIntegrityText(lastBackupSummary)}</p>
+            <div className="opt-manual-hints">
+              <div className="opt-manual-hint">live registry：{lastBackupSummary?.registryCount ?? 0}</div>
+              <div className="opt-manual-hint">active live：{lastBackupSummary?.activeCount ?? 0}</div>
+              <div className="opt-manual-hint">candidate：{lastBackupSummary?.candidateCount ?? 0}</div>
+              <div className="opt-manual-hint">release event：{lastBackupSummary?.releaseEventCount ?? 0}</div>
+              <div className="opt-manual-hint">embedded source：{lastBackupSummary?.embeddedSourceCount ?? 0}</div>
+              <div className="opt-manual-hint">embedded jar：{lastBackupSummary?.embeddedJarCount ?? 0}</div>
+              <div className="opt-manual-hint">file：{lastBackupSummary?.fileName || "-"}</div>
+              <div className="opt-manual-hint">size：{lastBackupSummary?.fileSizeText || "-"}</div>
+              <div className="opt-manual-hint">download mode：{lastBackupSummary?.downloadMode || "-"}</div>
+              <div className="opt-manual-hint">server path：{lastBackupSummary?.serverFilePath || "-"}</div>
+            </div>
+          </div>
+
+          <div className="settings-backup-card">
+            <strong>最近恢复结果</strong>
+            <p>恢复后先看插入数量、替换数量和资产恢复数量，确认新环境已拿到可用策略资产。</p>
+            <div className="opt-manual-hints">
+              <div className="opt-manual-hint">package version：{lastRestoreSummary?.packageVersion || "-"}</div>
+              <div className="opt-manual-hint">package type：{lastRestoreSummary?.packageType || "-"}</div>
+              <div className="opt-manual-hint">package registry：{lastRestoreSummary?.packageRegistryCount ?? 0}</div>
+              <div className="opt-manual-hint">package candidate：{lastRestoreSummary?.packageCandidateCount ?? 0}</div>
+              <div className="opt-manual-hint">package release event：{lastRestoreSummary?.packageReleaseEventCount ?? 0}</div>
+              <div className="opt-manual-hint">package source：{lastRestoreSummary?.packageEmbeddedSourceCount ?? 0}</div>
+              <div className="opt-manual-hint">package jar：{lastRestoreSummary?.packageEmbeddedJarCount ?? 0}</div>
+              <div className="opt-manual-hint">inserted registry：{lastRestoreSummary?.insertedRegistryCount ?? 0}</div>
+              <div className="opt-manual-hint">inserted candidate：{lastRestoreSummary?.insertedCandidateCount ?? 0}</div>
+              <div className="opt-manual-hint">inserted release event：{lastRestoreSummary?.insertedReleaseEventCount ?? 0}</div>
+              <div className="opt-manual-hint">replaced active：{lastRestoreSummary?.replacedActiveCount ?? 0}</div>
+              <div className="opt-manual-hint">restored artifacts：{lastRestoreSummary?.restoredArtifactCount ?? 0}</div>
+              <div className="opt-manual-hint">failure：{lastRestoreSummary?.failureCount ?? 0}</div>
+            </div>
           </div>
         </div>
       </article>
