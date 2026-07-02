@@ -28,6 +28,8 @@ type BacktestTaskRow = {
   status: string;
   statusCode: string;
   publishLiveStatus: string;
+  publishLiveTone: "green" | "blue" | "orange" | "light";
+  publishLiveDetail: string;
   statusDetail: string;
   resultCount: string;
   runningProgress: string;
@@ -254,6 +256,59 @@ function isSuccessStatus(code?: string) {
   return String(code || "").toUpperCase().includes("SUCCESS");
 }
 
+function humanPublishReason(value?: unknown) {
+  const text = String(value ?? "").trim();
+  if (!text) return "-";
+  const normalized = text.toLowerCase();
+  const reasonMap: Record<string, string> = {
+    published_to_live: "已真实发布到实盘",
+    same_version_active: "当前实盘已是同版本，保留旧版",
+    oos_failed: "样本外校验未通过",
+    forward_negative: "forward 收益为负",
+    cost_not_covered: "手续费后收益不成立",
+    too_few_trades: "有效成交过少",
+    validate_unstable: "验证结果不稳定",
+    live_eligible_pending_publish: "候选版本合格，但本次没有触发替换",
+    evolution_triggered: "已进入进化流程，尚未发布",
+    summary_missing: "缺少回测汇总结果",
+  };
+  return reasonMap[normalized] || text;
+}
+
+function resolvePublishLiveState(
+  publish: Record<string, any> | null | undefined,
+  statusCode?: string,
+): { label: string; tone: "green" | "blue" | "orange" | "light"; detail: string } {
+  if (!isSuccessStatus(statusCode)) {
+    return { label: "", tone: "light", detail: "-" };
+  }
+  const source = publish ?? {};
+  const published =
+    Boolean(source?.publishedToLive)
+    || String(source?.releaseEventType ?? "").trim() !== ""
+    || String(source?.releaseEventTime ?? "").trim() !== "";
+  const decision = String(source?.publishDecision ?? "").trim().toLowerCase();
+  const eligibility = String(source?.liveEligibility ?? "").trim().toLowerCase();
+  const detail = humanPublishReason(source?.publishReason);
+
+  if (published) {
+    return { label: "已发布实盘", tone: "green", detail };
+  }
+  if (decision === "keep_old" && eligibility === "live_eligible") {
+    return { label: "保留旧版", tone: "blue", detail };
+  }
+  if (decision === "keep_old" && eligibility === "watch_only") {
+    return { label: "观察中", tone: "orange", detail };
+  }
+  if (eligibility === "live_eligible" || eligibility === "publish_ready") {
+    return { label: "可发布", tone: "blue", detail };
+  }
+  if (eligibility === "watch_only") {
+    return { label: "观察中", tone: "orange", detail };
+  }
+  return { label: "未发布", tone: "light", detail };
+}
+
 function buildRunningProgress(progress?: Record<string, any>) {
   if (!progress || typeof progress !== "object") {
     return { display: "-", detail: "-" };
@@ -335,6 +390,7 @@ function normalizeTaskRow(item: any, serverTime?: string): BacktestTaskRow {
   const payloadSummary = item?.payloadSummary ?? {};
   const statusCode = String(item.statusCode ?? item.status ?? "");
   const publish = item?.publish ?? {};
+  const publishState = resolvePublishLiveState(publish, statusCode);
   const runningProgress = buildRunningProgress(payloadSummary?.runningProgress);
   const recoveryProgress = buildRecoveryProgress(payloadSummary?.recoveryPlan);
   const normalizedProgress = isSuccessStatus(statusCode) && runningProgress.display === "-"
@@ -362,15 +418,9 @@ function normalizeTaskRow(item: any, serverTime?: string): BacktestTaskRow {
     ),
     status: String(item.status ?? ""),
     statusCode,
-    publishLiveStatus:
-      isSuccessStatus(statusCode) &&
-      (
-        Boolean(publish?.publishedToLive)
-        || String(publish?.releaseEventType ?? "").trim() !== ""
-        || String(publish?.releaseEventTime ?? "").trim() !== ""
-      )
-        ? "已发布"
-        : "",
+    publishLiveStatus: publishState.label,
+    publishLiveTone: publishState.tone,
+    publishLiveDetail: publishState.detail,
     statusDetail: String(item.statusDetail ?? ""),
     resultCount: String(item.report?.resultCount ?? item.summary?.resultCount ?? "-"),
     runningProgress: normalizedProgress.display,
@@ -917,9 +967,9 @@ export function WorkbenchBacktestPage() {
                   </td>
                   <td title={row.runningProgressDetail}>{row.runningProgress}</td>
                   <td title={row.elapsed}>{row.elapsed}</td>
-                  <td title={row.publishLiveStatus}>
+                  <td title={row.publishLiveDetail}>
                     {row.publishLiveStatus ? (
-                      <span className="tag green">{row.publishLiveStatus}</span>
+                      <span className={`tag ${row.publishLiveTone}`}>{row.publishLiveStatus}</span>
                     ) : null}
                   </td>
 <td>

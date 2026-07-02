@@ -25,6 +25,16 @@ type SelectionRow = {
   symbol: string;
   text: string;
   scene: string;
+  tradeDecision: string;
+  marketStructure: string;
+  volatilityState: string;
+  frictionRisk: string;
+  signalStyleHint: string;
+  sceneConfidence: string;
+  maxTradeAggressiveness: string;
+  tradeDecisionReason: string;
+  actionDecision: string;
+  actionReason: string;
   structure: string;
   confirmation: string;
   risk: string;
@@ -69,6 +79,9 @@ type LiveStrategyRow = {
   latestEvolutionPauseSuggested: boolean;
   latestEvolutionOfflineTriggered: boolean;
   latestEvolutionOfflineMessage: string;
+  tradeDecision: string;
+  actionDecision: string;
+  actionReason: string;
   regenerateText: string;
   regenerateSymbol: string;
 };
@@ -399,6 +412,7 @@ function humanDecision(value: string) {
   if (text === "NO_TRADE") return "暂不交易";
   if (text === "WATCH") return "继续观察";
   if (text === "SELECT") return "已选中";
+  if (text === "TRADABLE") return "可交易";
   return value;
 }
 
@@ -480,6 +494,55 @@ function humanStructure(value: string) {
   return value;
 }
 
+function humanVolatilityState(value: string) {
+  const text = String(value ?? "").trim().toUpperCase();
+  if (!text || text === "-") return "-";
+  if (text === "LOW_VOL") return "低波动";
+  if (text === "NORMAL_VOL") return "正常波动";
+  if (text === "HIGH_VOL") return "高波动";
+  if (text === "UNSTABLE_VOL") return "波动不稳";
+  return value;
+}
+
+function humanFrictionRisk(value: string) {
+  const text = String(value ?? "").trim().toUpperCase();
+  if (!text || text === "-") return "-";
+  if (text === "LOW") return "低";
+  if (text === "MEDIUM") return "中";
+  if (text === "HIGH") return "高";
+  return value;
+}
+
+function humanSignalStyleHint(value: string) {
+  const text = String(value ?? "").trim().toUpperCase();
+  if (!text || text === "-") return "-";
+  if (text === "TREND_FOLLOW") return "偏趋势跟随";
+  if (text === "MEAN_REVERT") return "偏均值回归";
+  if (text === "CHANNEL_REVERSAL") return "偏通道反转";
+  if (text === "NO_TRADE") return "暂不出手";
+  return value;
+}
+
+function humanAggressiveness(value: string) {
+  const text = String(value ?? "").trim().toUpperCase();
+  if (!text || text === "-") return "-";
+  if (text === "LOW") return "低";
+  if (text === "MEDIUM") return "中";
+  if (text === "HIGH") return "高";
+  return value;
+}
+
+function humanActionDecision(value: string) {
+  const text = String(value ?? "").trim().toUpperCase();
+  if (!text || text === "-") return "-";
+  if (text === "KEEP") return "继续运行";
+  if (text === "WATCH") return "继续观察";
+  if (text === "UPGRADE") return "升级回测";
+  if (text === "OFFLINE") return "先下线";
+  if (text === "NO_TRADE") return "当前不交易";
+  return value;
+}
+
 function humanConfirmation(value: string) {
   const text = String(value ?? "").trim().toUpperCase();
   if (!text || text === "-") return "-";
@@ -518,6 +581,16 @@ function normalizeSelectionRow(item: any): SelectionRow {
     symbol: textOrDash(item?.symbol ?? sceneAnalysis?.symbol),
     text: textOrDash(item?.text ?? sceneAnalysis?.text),
     scene: String(item?.scene ?? sceneAnalysis?.scene ?? ""),
+    tradeDecision: String(item?.tradeDecision ?? sceneAnalysis?.tradeDecision ?? ""),
+    marketStructure: textOrDash(item?.marketStructure ?? sceneAnalysis?.marketStructure),
+    volatilityState: textOrDash(item?.volatilityState ?? sceneAnalysis?.volatilityState),
+    frictionRisk: textOrDash(item?.frictionRisk ?? sceneAnalysis?.frictionRisk),
+    signalStyleHint: textOrDash(item?.signalStyleHint ?? sceneAnalysis?.signalStyleHint),
+    sceneConfidence: formatCompactNumber(item?.sceneConfidence ?? sceneAnalysis?.sceneConfidence ?? 0),
+    maxTradeAggressiveness: textOrDash(item?.maxTradeAggressiveness ?? sceneAnalysis?.maxTradeAggressiveness),
+    tradeDecisionReason: textOrDash(item?.tradeDecisionReason ?? sceneAnalysis?.tradeDecisionReason),
+    actionDecision: String(item?.actionDecision ?? selection?.actionDecision ?? ""),
+    actionReason: textOrDash(item?.actionReason ?? selection?.actionReason),
     structure: textOrDash(sceneAnalysis?.h1Structure ?? sceneAnalysis?.structure ?? sceneAnalysis?.marketStructure),
     confirmation: textOrDash(sceneAnalysis?.m15Confirmation ?? sceneAnalysis?.confirmation),
     risk: textOrDash(selection?.risk ?? selection?.riskLevel),
@@ -594,6 +667,9 @@ function normalizeStrategyRow(item: any): LiveStrategyRow {
     latestEvolutionPauseSuggested: Boolean(item?.latestEvolutionPauseSuggested),
     latestEvolutionOfflineTriggered: Boolean(item?.latestEvolutionOfflineTriggered),
     latestEvolutionOfflineMessage: textOrDash(item?.latestEvolutionOfflineMessage),
+    tradeDecision: String(item?.tradeDecision ?? ""),
+    actionDecision: String(item?.actionDecision ?? ""),
+    actionReason: textOrDash(item?.actionReason),
     regenerateText: String(item?.regenerateText ?? ""),
     regenerateSymbol: String(item?.regenerateSymbol ?? ""),
   };
@@ -1189,13 +1265,20 @@ export function WorkbenchLivePage() {
 
   async function handleOffline(row: LiveStrategyRow) {
     try {
-      await offlineLiveStrategy({
+      const data = await offlineLiveStrategy({
         strategyName: row.strategyName,
         strategyVersion: row.strategyVersion,
         symbol: row.symbolScope,
         text: row.textScope,
       });
-      setMessage(`策略已下线：${row.strategyName}`);
+      const closeSignalCount = Number(data?.closeSignalCount ?? 0) || 0;
+      const offlineExecutionStatus = String(data?.offlineExecutionStatus ?? "").trim();
+      const suffix = closeSignalCount > 0
+        ? `；平仓信号 ${closeSignalCount} 条`
+        : offlineExecutionStatus
+          ? `；状态 ${offlineExecutionStatus}`
+          : "";
+      setMessage(`策略已下线：${row.strategyName}${suffix}`);
       setStrategyReloadTick((current) => current + 1);
     } catch (error: any) {
       setMessage(`下线失败：${error?.message || "unknown error"}`);
@@ -1709,10 +1792,12 @@ export function WorkbenchLivePage() {
 
                   <div className="live-grid live-grid-four">
                     <div className="live-block">
-                      <h4>场景选择</h4>
+                      <h4>场景引擎</h4>
                       <div className="kv"><span>场景</span><b>{humanScene(row.scene)}</b></div>
-                      <div className="kv"><span>结构</span><b>{humanStructure(row.structure)}</b></div>
-                      <div className="kv"><span>确认</span><b>{humanConfirmation(row.confirmation)}</b></div>
+                      <div className="kv"><span>交易判断</span><b>{humanDecision(row.tradeDecision)}</b></div>
+                      <div className="kv"><span>市场结构</span><b>{humanStructure(row.marketStructure || row.structure)}</b></div>
+                      <div className="kv"><span>波动状态</span><b>{humanVolatilityState(row.volatilityState)}</b></div>
+                      <div className="kv"><span>出手强度</span><b>{humanAggressiveness(row.maxTradeAggressiveness)}</b></div>
                       <div className="kv"><span>时间</span><b>{textOrDash(row.sceneTime)}</b></div>
                       <div className="actions compact">
                         <button className="btn light" onClick={() => openSelectionDetail(row, "scene")}>查看内容</button>
@@ -1723,7 +1808,9 @@ export function WorkbenchLivePage() {
                       <h4>策略选择</h4>
                       <div className="kv"><span>策略名称</span><b>{row.strategyName}</b></div>
                       <div className="kv"><span>动作</span><b>{humanDecision(row.decision)}</b></div>
-                      <div className="kv"><span>风险</span><b>{humanRisk(row.risk)}</b></div>
+                      <div className="kv"><span>系统动作</span><b>{humanActionDecision(row.actionDecision)}</b></div>
+                      <div className="kv"><span>信号风格</span><b>{humanSignalStyleHint(row.signalStyleHint)}</b></div>
+                      <div className="kv"><span>摩擦风险</span><b>{humanFrictionRisk(row.frictionRisk)}</b></div>
                       <div className="kv"><span>时间</span><b>{textOrDash(row.selectionTime)}</b></div>
                       <div className="actions compact">
                         <button className="btn light" onClick={() => openSelectionDetail(row, "selection")}>查看内容</button>
@@ -1731,8 +1818,11 @@ export function WorkbenchLivePage() {
                     </div>
 
                     <div className="live-block">
-                      <h4>选择原因</h4>
-                      <div className="reason">{humanSelectionReason(row.reason)}</div>
+                      <h4>为什么这么做</h4>
+                      <div className="reason">
+                        {row.tradeDecisionReason !== "-" ? row.tradeDecisionReason : humanSelectionReason(row.reason)}
+                        {row.actionReason !== "-" ? ` / ${humanActionDecision(row.actionDecision)}：${row.actionReason}` : ""}
+                      </div>
                     </div>
 
                     <div className="live-block">
@@ -1806,6 +1896,9 @@ export function WorkbenchLivePage() {
                         const todaySummary = `信号 ${row.todaySignalCount} / 订单 ${row.todayOrderCount} / 成交 ${row.todayTradeCount} / 盈亏 ${row.todayPnl}`;
                         const latestSignal = [sanitizeDisplayTime(row.latestSignalTime), row.latestSignalAction !== "-" ? row.latestSignalAction : "", row.latestSignalSummary !== "-" ? row.latestSignalSummary : ""].filter(Boolean).join(" / ");
                         const latestEvolution = evolutionSummary(row);
+                        const actionSummary = [humanDecision(row.tradeDecision), humanActionDecision(row.actionDecision), row.actionReason !== "-" ? row.actionReason : ""]
+                          .filter(Boolean)
+                          .join(" / ");
                         return (
                           <tr key={row.id}>
                             <td className="strategy-action-cell">
@@ -1833,6 +1926,7 @@ export function WorkbenchLivePage() {
                             <td title={latestEvolution}>
                               <span className={`tag ${evolutionTagClass(row)}`}>{evolutionLabel(row)}</span>
                               <div>{latestEvolution}</div>
+                              <div>{actionSummary || "-"}</div>
                             </td>
                             <td title={todaySummary}>{todaySummary}</td>
                             <td title={latestSignal || "-"}>{latestSignal || "-"}</td>

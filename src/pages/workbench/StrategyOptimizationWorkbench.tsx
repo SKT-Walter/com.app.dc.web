@@ -43,6 +43,14 @@ type OptimizationItem = {
   symbol: string;
   scene: string;
   text: string;
+  tradeDecision: string;
+  marketStructure: string;
+  volatilityState: string;
+  frictionRisk: string;
+  signalStyleHint: string;
+  sceneConfidence: number;
+  maxTradeAggressiveness: string;
+  tradeDecisionReason: string;
   requiredActiveCount: number;
   activeCount: number;
   shortageCount: number;
@@ -73,6 +81,10 @@ type OptimizationItem = {
   latestAutoTaskId: string;
   latestAutoResultMessage: string;
   latestAutoIssueCode: string;
+  actionDecision: string;
+  actionReason: string;
+  actionManualRequired: boolean;
+  actionAutoRunnable: boolean;
 };
 
 type OptimizationOverview = {
@@ -333,6 +345,14 @@ function normalizeOverview(raw: any): OptimizationOverview {
       symbol: String(item?.symbol ?? "").trim().toUpperCase(),
       scene: String(item?.scene ?? "").trim().toLowerCase(),
       text: String(item?.text ?? "").trim(),
+      tradeDecision: String(item?.tradeDecision ?? "").trim().toLowerCase(),
+      marketStructure: String(item?.marketStructure ?? "").trim().toLowerCase(),
+      volatilityState: String(item?.volatilityState ?? "").trim().toLowerCase(),
+      frictionRisk: String(item?.frictionRisk ?? "").trim().toLowerCase(),
+      signalStyleHint: String(item?.signalStyleHint ?? "").trim().toLowerCase(),
+      sceneConfidence: Number(item?.sceneConfidence ?? 0) || 0,
+      maxTradeAggressiveness: String(item?.maxTradeAggressiveness ?? "").trim().toLowerCase(),
+      tradeDecisionReason: String(item?.tradeDecisionReason ?? "").trim(),
       requiredActiveCount: Number(item?.requiredActiveCount ?? 0) || 0,
       activeCount: Number(item?.activeCount ?? 0) || 0,
       shortageCount: Number(item?.shortageCount ?? 0) || 0,
@@ -363,6 +383,10 @@ function normalizeOverview(raw: any): OptimizationOverview {
       latestAutoTaskId: String(item?.latestAutoTaskId ?? "").trim(),
       latestAutoResultMessage: String(item?.latestAutoResultMessage ?? "").trim(),
       latestAutoIssueCode: String(item?.latestAutoIssueCode ?? "").trim(),
+      actionDecision: String(item?.actionDecision ?? "").trim().toLowerCase(),
+      actionReason: String(item?.actionReason ?? "").trim(),
+      actionManualRequired: Boolean(item?.actionManualRequired),
+      actionAutoRunnable: Boolean(item?.actionAutoRunnable),
     })),
   };
 }
@@ -635,7 +659,64 @@ function formatReasonCode(reasonCode: string) {
   if (code.includes("drift")) return "实盘与回测偏差过大";
   if (code.includes("reserve_shortage")) return "候选储备不足";
   if (code.includes("no_candidate")) return "没有可用候选";
+  if (code.includes("scene_inventory_shortage")) return "当前场景库存不足";
+  if (code.includes("scene_watch_only")) return "当前场景仍需继续观察";
+  if (code.includes("scene_no_trade")) return "当前场景不适合开新仓";
+  if (code.includes("healthy_or_sufficient")) return "当前运行健康且库存充足";
+  if (code.includes("auto_evolution_ready")) return "系统已准备自动升级";
+  if (code.includes("review_pending_offline")) return "系统已判定要先下线";
   return code.replace(/[_\-]+/g, " ").replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+function humanMarketStructure(value: string) {
+  const code = String(value ?? "").trim().toLowerCase();
+  if (!code) return "-";
+  if (code === "trend_up") return "上升趋势";
+  if (code === "trend_down") return "下降趋势";
+  if (code === "range") return "震荡/箱体";
+  if (code === "breakout_ready") return "等待突破";
+  if (code === "chaotic") return "杂乱不稳";
+  return value;
+}
+
+function humanVolatilityState(value: string) {
+  const code = String(value ?? "").trim().toLowerCase();
+  if (!code) return "-";
+  if (code === "low_vol") return "低波动";
+  if (code === "normal_vol") return "正常波动";
+  if (code === "high_vol") return "高波动";
+  if (code === "unstable_vol") return "波动不稳";
+  return value;
+}
+
+function humanSignalStyleHint(value: string) {
+  const code = String(value ?? "").trim().toLowerCase();
+  if (!code) return "-";
+  if (code === "trend_follow") return "偏趋势跟随";
+  if (code === "mean_revert") return "偏均值回归";
+  if (code === "channel_reversal") return "偏通道反转";
+  if (code === "no_trade") return "暂不出手";
+  return value;
+}
+
+function humanAggressiveness(value: string) {
+  const code = String(value ?? "").trim().toLowerCase();
+  if (!code) return "-";
+  if (code === "low") return "低";
+  if (code === "medium") return "中";
+  if (code === "high") return "高";
+  return value;
+}
+
+function humanActionDecision(value: string) {
+  const code = String(value ?? "").trim().toLowerCase();
+  if (!code) return "-";
+  if (code === "keep") return "继续运行";
+  if (code === "watch") return "继续观察";
+  if (code === "upgrade") return "升级回测";
+  if (code === "offline") return "先下线";
+  if (code === "no_trade") return "当前不交易";
+  return value;
 }
 
 function isSevereReason(reasonCode: string) {
@@ -815,6 +896,197 @@ function buildOptimizationDecision(
   };
 }
 
+function buildOptimizationDecisionV2(
+  item: OptimizationItem,
+  latestReasonCode: string,
+  evolutionTasks: EvolutionTask[],
+): OptimizationDecision {
+  const latestReason = formatReasonCode(latestReasonCode);
+  const actionReason = formatReasonCode(item.actionReason || item.latestAutoIssueCode || latestReasonCode);
+  const sceneReason = item.tradeDecisionReason || latestReason || "当前没有新的异常说明";
+  const autoRunning = evolutionTasks.some((task) => task.status === "RUNNING" || task.status === "PENDING");
+  const repeatedFailure =
+    item.qualityFailureCount >= 3 ||
+    item.gapFillConversion.backtestFailedCount >= 3 ||
+    item.gapFillConversion.generationFailedCount >= 3;
+  const publishBlocked = item.gapFillSubmittedCount >= 3 && item.gapFillPublishedCount <= 0;
+  const noReserve = item.shortageCount > 0 && item.reserveCandidateCount <= 0;
+  const autoDecisionCode = item.latestAutoDecisionCode;
+  const autoDecisionLabel = item.latestAutoDecisionLabel || "系统自动处理中";
+  const autoMessage = item.latestAutoResultMessage || item.latestAutoDecisionReason || item.latestAutoOfflineMessage;
+
+  if (item.actionDecision === "offline") {
+    return {
+      label: autoDecisionLabel || "等待下线完成",
+      tone: "red",
+      summary: "系统已经判断这条实盘策略要先下线，才能进入下一轮自动重建。",
+      reason: autoMessage || actionReason || sceneReason,
+      systemAction: "系统会等待下线动作完成，再继续生成、回测和自动发布。",
+      manualAction: "现在只需要下线当前实盘策略，之后让系统自动继续即可。",
+      manualNeeded: true,
+      autoRunning: false,
+      attentionScore: 1200 + item.shortageCount * 100 + item.qualityFailureCount * 20,
+    };
+  }
+
+  if (item.actionManualRequired || autoDecisionCode === "MANUAL_REVIEW" || autoDecisionCode === "ATTEMPT_LIMIT") {
+    return {
+      label: autoDecisionLabel || "需要人工关注",
+      tone: "red",
+      summary: "这条策略已经超出系统放心自动重试的范围，需要你先确认方向。",
+      reason: autoMessage || actionReason || sceneReason || "最近多轮结果没有收敛。",
+      systemAction: "系统会先保留失败经验，不会盲目继续自动重试。",
+      manualAction:
+        item.activeCount > 0
+          ? "建议先下线当前实盘策略，再让系统按改进意见重新生成回测。"
+          : "建议人工确认场景方向和策略方向，再继续生成回测。",
+      manualNeeded: true,
+      autoRunning: false,
+      attentionScore: 1100 + item.shortageCount * 100 + item.qualityFailureCount * 20,
+    };
+  }
+
+  if (autoDecisionCode === "AUTO_RUNNING") {
+    return {
+      label: autoDecisionLabel || "系统自动处理中",
+      tone: "blue",
+      summary: "系统已经接手这条策略，正在走生成、回测或发布链路。",
+      reason: autoMessage || actionReason || sceneReason || "当前自动进化任务仍在运行。",
+      systemAction: "等这一轮自动任务结束，系统会根据回测结果决定是否继续发布到实盘。",
+      manualAction: "当前不用重复操作，先看这一轮自动结果即可。",
+      manualNeeded: false,
+      autoRunning: true,
+      attentionScore: 850 + item.shortageCount * 50,
+    };
+  }
+
+  if (item.actionAutoRunnable || autoDecisionCode === "REVIEW_AUTO_READY" || autoDecisionCode === "AUTO_READY") {
+    return {
+      label: autoDecisionLabel || "可自动推进",
+      tone: "blue",
+      summary:
+        autoDecisionCode === "REVIEW_AUTO_READY"
+          ? "旧实盘策略已下线，系统下一轮可以直接重建。"
+          : "系统已经判断这条策略可以继续自动升级。",
+      reason: autoMessage || actionReason || sceneReason || "当前条件满足自动生成、回测和自动发布。",
+      systemAction:
+        autoDecisionCode === "REVIEW_AUTO_READY"
+          ? "系统会在下一轮直接发起重建。"
+          : "系统会继续按计划自动升级，不需要人工改方向。",
+      manualAction: "当前无需人工操作，只需要观察结果。",
+      manualNeeded: false,
+      autoRunning: true,
+      attentionScore: 760 + item.shortageCount * 40,
+    };
+  }
+
+  if (autoDecisionCode === "COOLDOWN" || autoDecisionCode === "LIMIT_DEFERRED") {
+    return {
+      label: autoDecisionLabel || "等待下一轮",
+      tone: "orange",
+      summary: "系统知道这里要继续处理，但当前在冷却或排队中。",
+      reason: autoMessage || actionReason || sceneReason || "当前轮次先观察，不做重复触发。",
+      systemAction: "系统会在冷却结束或下一轮自动任务里继续处理。",
+      manualAction: "现在先不要重复发起，等系统进入下一轮。",
+      manualNeeded: false,
+      autoRunning: true,
+      attentionScore: 650 + item.shortageCount * 30,
+    };
+  }
+
+  if (item.actionDecision === "watch" && item.tradeDecision === "watch") {
+    return {
+      label: "继续观察",
+      tone: "orange",
+      summary: "场景引擎当前更倾向先观察，不建议在这里强行推进。",
+      reason: actionReason || sceneReason,
+      systemAction: "系统会继续看下一轮场景与实盘结果，再决定是否升级。",
+      manualAction: "当前先不动，等系统下一轮判断即可。",
+      manualNeeded: false,
+      autoRunning,
+      attentionScore: 520 + item.shortageCount * 20,
+    };
+  }
+
+  if (item.actionDecision === "no_trade" || item.tradeDecision === "no_trade") {
+    return {
+      label: "当前不交易",
+      tone: "orange",
+      summary: "场景引擎判断现在不适合开新仓，这里不是优先升级点。",
+      reason: sceneReason,
+      systemAction: "系统会维持观望，等市场结构重新变得可交易。",
+      manualAction: "当前不需要人工干预。",
+      manualNeeded: false,
+      autoRunning: false,
+      attentionScore: 300,
+    };
+  }
+
+  if (isSevereReason(latestReasonCode) || repeatedFailure || publishBlocked) {
+    return {
+      label: "需要人工关注",
+      tone: "red",
+      summary: "这里已经不是简单补缺口的问题，最近结果显示质量或稳定性存在明显风险。",
+      reason: actionReason || latestReason || sceneReason || "最近失败次数偏多，自动链路暂时没有把质量拉回来。",
+      systemAction: autoRunning
+        ? "系统还会继续执行当前这轮生成或回测，但短期内不建议只靠自动重试。"
+        : "系统会继续把失败经验沉淀进优化记忆，用于约束下一轮生成。",
+      manualAction:
+        item.activeCount > 0
+          ? "建议去实盘运行页复核；如果这条策略已经持续拖累结果，优先下线，再让系统按改进意见重新生成。"
+          : "建议人工确认场景方向和策略方向，判断是不是提示词或样本本身已经偏了。",
+      manualNeeded: true,
+      autoRunning,
+      attentionScore: 1000 + item.shortageCount * 100 + item.qualityFailureCount * 20,
+    };
+  }
+
+  if (autoRunning) {
+    return {
+      label: "系统自动处理中",
+      tone: "blue",
+      summary: "系统已经识别到问题，并且正在走生成、回测或发布链路。",
+      reason: actionReason || latestReason || sceneReason || "这个场景已有自动进化任务在跑。",
+      systemAction: "等当前这轮自动升级完成，系统会根据结果决定是否真的发布到实盘。",
+      manualAction: "当前不用重复发起，先观察这一轮自动任务的结果即可。",
+      manualNeeded: false,
+      autoRunning: true,
+      attentionScore: 700 + item.shortageCount * 50,
+    };
+  }
+
+  if (item.shortageCount > 0) {
+    return {
+      label: noReserve ? "需要补强" : "等待补齐",
+      tone: "orange",
+      summary: "当前活跃策略数量不够，系统会继续补齐这个场景的储备。",
+      reason: actionReason || latestReason || `当前活跃 ${item.activeCount}/${item.requiredActiveCount}，仍然存在缺口。`,
+      systemAction:
+        item.reserveCandidateCount > 0
+          ? "系统会优先从已有候选继续回测和发布。"
+          : "系统会在后续轮次继续生成新候选来补这个缺口。",
+      manualAction: noReserve
+        ? "如果这个场景长期没有候选补上来，建议人工确认它是否还值得保留，或补充更明确的策略方向。"
+        : "当前先让系统自动补齐，通常不需要人工介入。",
+      manualNeeded: noReserve,
+      autoRunning: false,
+      attentionScore: 400 + item.shortageCount * 80 + item.reserveShortageCount * 20,
+    };
+  }
+
+  return {
+    label: "运行正常",
+    tone: "green",
+    summary: "当前没有明显缺口，系统会继续监控、复盘并择优升级实盘策略。",
+    reason: actionReason || sceneReason || "最近没有出现需要优先处理的异常信号。",
+    systemAction: "系统当前以监控、复盘和退化时自动触发升级为主。",
+    manualAction: "当前无需人工操作。",
+    manualNeeded: false,
+    autoRunning: false,
+    attentionScore: item.qualityFailureCount * 10 + item.shortageCount * 10,
+  };
+}
+
 function buildAutoResultSummary(overview: OptimizationOverview) {
   const autoData = overview.autoEvolutionStatus.data ?? {};
   const conversion = overview.gapFillConversion;
@@ -853,6 +1125,9 @@ function buildAutoResultSummary(overview: OptimizationOverview) {
 function buildItemResultSummary(item: OptimizationItem) {
   const conversion = item.gapFillConversion;
   const parts: string[] = [];
+  if (item.actionDecision) {
+    parts.push(humanActionDecision(item.actionDecision));
+  }
   if (item.latestAutoOfflineTriggered) {
     parts.push("已自动下线");
   }
@@ -881,6 +1156,26 @@ type StrategyOptimizationWorkbenchProps = {
   evolutionSnapshot?: EvolutionLoopSnapshot;
   deferAuxiliaryLoadMs?: number;
 };
+
+function buildSceneEngineSummary(item: OptimizationItem) {
+  const parts: string[] = [];
+  if (item.tradeDecision) {
+    parts.push(`场景判断 ${item.tradeDecision === "tradable" ? "可交易" : humanActionDecision(item.tradeDecision)}`);
+  }
+  if (item.marketStructure) {
+    parts.push(humanMarketStructure(item.marketStructure));
+  }
+  if (item.volatilityState) {
+    parts.push(humanVolatilityState(item.volatilityState));
+  }
+  if (item.signalStyleHint) {
+    parts.push(humanSignalStyleHint(item.signalStyleHint));
+  }
+  if (item.maxTradeAggressiveness) {
+    parts.push(`出手强度 ${humanAggressiveness(item.maxTradeAggressiveness)}`);
+  }
+  return parts.join(" / ") || "当前没有场景引擎摘要";
+}
 
 export function StrategyOptimizationWorkbench({
   evolutionSnapshot: providedEvolutionSnapshot,
@@ -1066,7 +1361,7 @@ export function StrategyOptimizationWorkbench({
         return {
           key: `${item.symbol}|${item.scene}`,
           item,
-          decision: buildOptimizationDecision(item, item.latestQualityReasonCode, relatedTasks),
+          decision: buildOptimizationDecisionV2(item, item.latestQualityReasonCode, relatedTasks),
         };
       })
       .sort((left, right) => {
@@ -1087,7 +1382,7 @@ export function StrategyOptimizationWorkbench({
 
   const selectedDecision = useMemo(() => {
     if (!selectedItem) return null;
-    return buildOptimizationDecision(selectedItem, fallbackLatestIssue(selectedItem, detail), selectedEvolutionTasks);
+    return buildOptimizationDecisionV2(selectedItem, fallbackLatestIssue(selectedItem, detail), selectedEvolutionTasks);
   }, [detail, selectedEvolutionTasks, selectedItem]);
 
   const manualAttentionCount = useMemo(
@@ -1310,13 +1605,18 @@ export function StrategyOptimizationWorkbench({
         for (const row of liveRows) {
           if (row.status === "ACTIVE") {
             try {
-              await offlineLiveStrategy({
+              const offlineResult = await offlineLiveStrategy({
                 strategyName: row.strategyName,
                 strategyVersion: row.strategyVersion,
                 symbol: row.symbolScope,
                 text: row.textScope,
               });
               offlineCount += 1;
+              const closeSignalCount = Number(offlineResult?.closeSignalCount ?? 0) || 0;
+              const offlineExecutionStatus = String(offlineResult?.offlineExecutionStatus ?? "").trim();
+              if (closeSignalCount <= 0 || (offlineExecutionStatus && offlineExecutionStatus !== "signal_sent")) {
+                itemFailures.push(`${row.strategyName} 下线后平仓信号状态异常`);
+              }
             } catch (error: any) {
               itemFailures.push(`${row.strategyName} 下线失败：${error?.message || "unknown error"}`);
               continue;
@@ -1853,6 +2153,7 @@ export function StrategyOptimizationWorkbench({
                       {item.symbol} / {sceneLabel(item.scene)}
                     </strong>
                     <span>{decision.reason}</span>
+                    <span>{buildSceneEngineSummary(item)}</span>
                     <span>{buildItemResultSummary(item)}</span>
                     <button
                       type="button"
@@ -1892,6 +2193,7 @@ export function StrategyOptimizationWorkbench({
                       {item.symbol} / {sceneLabel(item.scene)}
                     </strong>
                     <span>{decision.systemAction}</span>
+                    <span>{buildSceneEngineSummary(item)}</span>
                     <span>{buildItemResultSummary(item)}</span>
                   </div>
                 ))}
