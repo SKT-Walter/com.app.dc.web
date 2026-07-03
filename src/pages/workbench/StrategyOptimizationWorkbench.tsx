@@ -65,8 +65,14 @@ type OptimizationItem = {
   reserveCandidateCount: number;
   reserveShortageCount: number;
   gapFillSubmittedCount: number;
+  gapFillGenerationSuccessCount: number;
+  gapFillGenerationFailedCount: number;
+  gapFillBacktestCreatedCount: number;
   gapFillPublishedCount: number;
+  gapFillBacktestFailedCount: number;
+  gapFillActivePublishedCount: number;
   gapFillPublishRate: number;
+  gapFillLatestUpdateTime: string;
   gapFillConversion: GapFillConversion;
   latestQualityReasonCode: string;
   qualityMaxSeverity: number;
@@ -85,6 +91,9 @@ type OptimizationItem = {
   actionReason: string;
   actionManualRequired: boolean;
   actionAutoRunnable: boolean;
+  candidateLifecycleStage: string;
+  candidateLifecycleLabel: string;
+  candidateLifecycleReason: string;
 };
 
 type OptimizationOverview = {
@@ -101,6 +110,8 @@ type OptimizationOverview = {
   gapFillConversion: GapFillConversion;
   memoryRefreshStatus: AutomationStatus;
   autoEvolutionStatus: AutomationStatus;
+  actionSummary: Record<string, number>;
+  candidateLifecycleSummary: Record<string, number>;
   items: OptimizationItem[];
 };
 
@@ -270,8 +281,23 @@ const emptyOverview: OptimizationOverview = {
   gapFillConversion: emptyGapFillConversion,
   memoryRefreshStatus: emptyAutomationStatus,
   autoEvolutionStatus: emptyAutomationStatus,
+  actionSummary: {},
+  candidateLifecycleSummary: {},
   items: [],
 };
+
+function normalizeCountMap(raw: any): Record<string, number> {
+  if (!raw || typeof raw !== "object") {
+    return {};
+  }
+  const result: Record<string, number> = {};
+  Object.entries(raw).forEach(([key, value]) => {
+    const normalizedKey = String(key ?? "").trim().toLowerCase();
+    if (!normalizedKey) return;
+    result[normalizedKey] = Number(value ?? 0) || 0;
+  });
+  return result;
+}
 
 const emptyDetail: OptimizationDetail = {
   symbol: "",
@@ -341,6 +367,8 @@ function normalizeOverview(raw: any): OptimizationOverview {
     gapFillConversion: normalizeGapFillConversion(raw?.gapFillConversion),
     memoryRefreshStatus: normalizeAutomationStatus(raw?.memoryRefreshStatus),
     autoEvolutionStatus: normalizeAutomationStatus(raw?.autoEvolutionStatus),
+    actionSummary: normalizeCountMap(raw?.actionSummary),
+    candidateLifecycleSummary: normalizeCountMap(raw?.candidateLifecycleSummary),
     items: items.map((item: any) => ({
       symbol: String(item?.symbol ?? "").trim().toUpperCase(),
       scene: String(item?.scene ?? "").trim().toLowerCase(),
@@ -367,8 +395,14 @@ function normalizeOverview(raw: any): OptimizationOverview {
       reserveCandidateCount: Number(item?.reserveCandidateCount ?? 0) || 0,
       reserveShortageCount: Number(item?.reserveShortageCount ?? 0) || 0,
       gapFillSubmittedCount: Number(item?.gapFillSubmittedCount ?? 0) || 0,
+      gapFillGenerationSuccessCount: Number(item?.gapFillGenerationSuccessCount ?? 0) || 0,
+      gapFillGenerationFailedCount: Number(item?.gapFillGenerationFailedCount ?? 0) || 0,
+      gapFillBacktestCreatedCount: Number(item?.gapFillBacktestCreatedCount ?? 0) || 0,
       gapFillPublishedCount: Number(item?.gapFillPublishedCount ?? 0) || 0,
+      gapFillBacktestFailedCount: Number(item?.gapFillBacktestFailedCount ?? 0) || 0,
+      gapFillActivePublishedCount: Number(item?.gapFillActivePublishedCount ?? 0) || 0,
       gapFillPublishRate: Number(item?.gapFillPublishRate ?? 0) || 0,
+      gapFillLatestUpdateTime: String(item?.gapFillLatestUpdateTime ?? "").trim(),
       gapFillConversion: normalizeGapFillConversion(item?.gapFillConversion),
       latestQualityReasonCode: String(item?.latestQualityReasonCode ?? "").trim(),
       qualityMaxSeverity: Number(item?.qualityMaxSeverity ?? 0) || 0,
@@ -387,6 +421,9 @@ function normalizeOverview(raw: any): OptimizationOverview {
       actionReason: String(item?.actionReason ?? "").trim(),
       actionManualRequired: Boolean(item?.actionManualRequired),
       actionAutoRunnable: Boolean(item?.actionAutoRunnable),
+      candidateLifecycleStage: String(item?.candidateLifecycleStage ?? "").trim().toLowerCase(),
+      candidateLifecycleLabel: String(item?.candidateLifecycleLabel ?? "").trim(),
+      candidateLifecycleReason: String(item?.candidateLifecycleReason ?? "").trim(),
     })),
   };
 }
@@ -717,6 +754,23 @@ function humanActionDecision(value: string) {
   if (code === "offline") return "先下线";
   if (code === "no_trade") return "当前不交易";
   return value;
+}
+
+function humanLifecycleLabel(stage: string, fallbackLabel?: string) {
+  const code = String(stage ?? "").trim().toLowerCase();
+  if (code === "upgrade_running") return "升级处理中";
+  if (code === "live_eligible") return "已接管实盘";
+  if (code === "published_live") return "已发布待观察";
+  if (code === "forward_passed") return "回测通过";
+  if (code === "backtest_failed") return "回测未通过";
+  if (code === "backtest_created") return "已进回测";
+  if (code === "candidate_ready") return "已生成候选";
+  if (code === "generation_failed") return "生成失败";
+  if (code === "generation_submitted") return "已提交生成";
+  if (code === "watch") return "继续观察";
+  if (code === "no_trade") return "当前不交易";
+  if (code === "none") return fallbackLabel || "暂无升级结果";
+  return fallbackLabel || "暂无升级结果";
 }
 
 function isSevereReason(reasonCode: string) {
@@ -1090,11 +1144,17 @@ function buildOptimizationDecisionV2(
 function buildAutoResultSummary(overview: OptimizationOverview) {
   const autoData = overview.autoEvolutionStatus.data ?? {};
   const conversion = overview.gapFillConversion;
+  const lifecycleSummary = overview.candidateLifecycleSummary;
   const parts: string[] = [];
   const autoOfflinedCount = Number(autoData.autoOfflinedCount ?? 0) || 0;
   const submittedCount = Number(autoData.submittedCount ?? 0) || 0;
   const manualRequiredCount = Number(autoData.manualRequiredCount ?? 0) || 0;
   const waitingCount = Number(autoData.waitingCount ?? 0) || 0;
+  const candidateReadyCount = Number(lifecycleSummary.candidate_ready ?? 0) || 0;
+  const backtestQueueCount = Number(lifecycleSummary.backtest_created ?? 0) || 0;
+  const forwardPassedCount = Number(lifecycleSummary.forward_passed ?? 0) || 0;
+  const publishedPendingCount = Number(lifecycleSummary.published_live ?? 0) || 0;
+  const activePublishedCount = Number(lifecycleSummary.live_eligible ?? 0) || 0;
   if (autoOfflinedCount > 0) {
     parts.push(`已自动下线 ${autoOfflinedCount}`);
   }
@@ -1110,11 +1170,23 @@ function buildAutoResultSummary(overview: OptimizationOverview) {
   if (conversion.submittedCount > 0) {
     parts.push(`累计提交 ${conversion.submittedCount}`);
   }
+  if (candidateReadyCount > 0) {
+    parts.push(`已生成候选 ${candidateReadyCount}`);
+  }
+  if (backtestQueueCount > 0) {
+    parts.push(`已进回测 ${backtestQueueCount}`);
+  }
+  if (forwardPassedCount > 0) {
+    parts.push(`回测通过 ${forwardPassedCount}`);
+  }
+  if (publishedPendingCount > 0) {
+    parts.push(`已发布待观察 ${publishedPendingCount}`);
+  }
   if (conversion.backtestSuccessCount > 0 || conversion.backtestFailedCount > 0) {
     parts.push(`回测成功 ${conversion.backtestSuccessCount} / 失败 ${conversion.backtestFailedCount}`);
   }
-  if (conversion.livePublishedCount > 0) {
-    parts.push(`真实发布 ${conversion.livePublishedCount}`);
+  if (activePublishedCount > 0) {
+    parts.push(`已接管实盘 ${activePublishedCount}`);
   }
   if (!parts.length) {
     return "最近还没有新的自动升级结果。";
@@ -1125,6 +1197,9 @@ function buildAutoResultSummary(overview: OptimizationOverview) {
 function buildItemResultSummary(item: OptimizationItem) {
   const conversion = item.gapFillConversion;
   const parts: string[] = [];
+  if (item.candidateLifecycleLabel) {
+    parts.push(humanLifecycleLabel(item.candidateLifecycleStage, item.candidateLifecycleLabel));
+  }
   if (item.actionDecision) {
     parts.push(humanActionDecision(item.actionDecision));
   }
@@ -1395,6 +1470,16 @@ export function StrategyOptimizationWorkbench({
     [prioritizedItems],
   );
 
+  const liveTakeoverCount = useMemo(
+    () => Number(overview.candidateLifecycleSummary.live_eligible ?? 0) || 0,
+    [overview.candidateLifecycleSummary],
+  );
+
+  const publishedPendingCount = useMemo(
+    () => Number(overview.candidateLifecycleSummary.published_live ?? 0) || 0,
+    [overview.candidateLifecycleSummary],
+  );
+
   const latestReviewAdvice = reviewAiSnapshot.latest?.advice ?? null;
   const autoEvolutionSummary = useMemo(() => {
     const data = overview.autoEvolutionStatus.data ?? {};
@@ -1432,12 +1517,19 @@ export function StrategyOptimizationWorkbench({
         summary: `当前还有 ${overview.shortageSceneCount} 个场景没补齐，但闭环链路是通的。`,
       };
     }
+    if (liveTakeoverCount > 0 || publishedPendingCount > 0) {
+      return {
+        label: "闭环运行正常",
+        tone: "green" as LoopTone,
+        summary: `最近有 ${publishedPendingCount} 个场景处于发布观察，${liveTakeoverCount} 个场景已经由新版本接管实盘。`,
+      };
+    }
     return {
       label: "闭环运行正常",
       tone: "green" as LoopTone,
       summary: "当前没有明显缺口，系统会继续监控、复盘并择优升级实盘策略。",
     };
-  }, [autoProcessingCount, manualAttentionCount, overview.shortageSceneCount]);
+  }, [autoProcessingCount, liveTakeoverCount, manualAttentionCount, overview.shortageSceneCount, publishedPendingCount]);
 
   const compactRecentEvents = useMemo(() => detail.recentEvents.slice(0, 4), [detail.recentEvents]);
   const selectedDetailKey = selectedItem ? `${selectedItem.symbol}|${selectedItem.scene}` : "";
@@ -1453,7 +1545,22 @@ export function StrategyOptimizationWorkbench({
   );
 
   const autoQueue = useMemo<OptimizationQueueEntry[]>(
-    () => prioritizedItems.filter((entry) => entry.decision.autoRunning).slice(0, 6),
+    () =>
+      prioritizedItems
+        .filter((entry) => {
+          if (entry.decision.manualNeeded) {
+            return false;
+          }
+          if (entry.decision.autoRunning || entry.item.actionAutoRunnable) {
+            return true;
+          }
+          return (
+            entry.item.actionDecision === "watch" ||
+            entry.item.actionDecision === "no_trade" ||
+            entry.item.shortageCount > 0
+          );
+        })
+        .slice(0, 6),
     [prioritizedItems],
   );
 
@@ -1778,11 +1885,13 @@ export function StrategyOptimizationWorkbench({
       {
         key: "publish",
         title: "自动发布",
-        metric: `${conversion.livePublishedCount} 次`,
-        tone: conversion.livePublishedCount > 0 ? "green" : autoProcessingCount > 0 ? "blue" : "orange",
+        metric: `${liveTakeoverCount}/${publishedPendingCount + liveTakeoverCount}`,
+        tone: liveTakeoverCount > 0 ? "green" : autoProcessingCount > 0 ? "blue" : "orange",
         description:
-          conversion.livePublishedCount > 0
-            ? "只有真正发布到实盘的升级，才算闭环完成。"
+          liveTakeoverCount > 0
+            ? "最近已经有升级版本真正接管实盘，说明生成、回测、发布链路已经走通。"
+            : publishedPendingCount > 0
+              ? "最近已有版本发布到实盘，但还在观察期，尚未形成稳定接管结论。"
             : "当前还没有新的升级真正发布到实盘。",
         actionLabel: "去回测发布页",
         actionKind: "navigate",
@@ -1800,6 +1909,8 @@ export function StrategyOptimizationWorkbench({
     overview.selectionMemoryReadyCount,
     overview.shortageSceneCount,
     overview.trackedSymbolCount,
+    liveTakeoverCount,
+    publishedPendingCount,
   ]);
 
   const selectedStage = useMemo(
@@ -1825,6 +1936,8 @@ export function StrategyOptimizationWorkbench({
         </div>
         <div className="workflow-toolbar-group">
           <span className={`tag ${toneClassName(overallDecision.tone)}`}>{overallDecision.label}</span>
+          {liveTakeoverCount > 0 ? <span className="tag green">已接管实盘 {liveTakeoverCount}</span> : null}
+          {publishedPendingCount > 0 ? <span className="tag blue">发布观察 {publishedPendingCount}</span> : null}
           <span className="tag blue">自动处理中 {autoProcessingCount}</span>
           <span className="tag orange">待人工关注 {manualAttentionCount}</span>
         </div>
@@ -1976,7 +2089,8 @@ export function StrategyOptimizationWorkbench({
             <article className="opt-action-card">
               <h4>自动结果</h4>
               <p>{buildAutoResultSummary(overview)}</p>
-              <p>真实发布到实盘：{overview.gapFillConversion.livePublishedCount}</p>
+              <p>已发布待观察：{publishedPendingCount}</p>
+              <p>已接管实盘：{liveTakeoverCount}</p>
             </article>
           </div>
 
