@@ -190,6 +190,7 @@ type LiveLlmOverview = {
   selectionCallTotal: number;
   selectionSuccessTotal: number;
   selectionFailTotal: number;
+  selectionRefreshTotal: number;
 };
 
 type PaginationState = {
@@ -790,6 +791,7 @@ function normalizeLlmOverview(value: any): LiveLlmOverview {
     selectionCallTotal: Number(value?.selectionCallTotal ?? 0),
     selectionSuccessTotal: Number(value?.selectionSuccessTotal ?? 0),
     selectionFailTotal: Number(value?.selectionFailTotal ?? 0),
+    selectionRefreshTotal: Number(value?.selectionRefreshTotal ?? 0),
   };
 }
 
@@ -1754,9 +1756,10 @@ export function WorkbenchLivePage() {
           <div className="live-block">
             <h4>策略选择</h4>
             <div className="kv"><span>状态</span><b>正常</b></div>
-            <div className="kv"><span>今日调用</span><b>{llmOverview?.selectionCallTotal ?? 0}</b></div>
+            <div className="kv"><span>今日模型调用</span><b>{llmOverview?.selectionCallTotal ?? 0}</b></div>
             <div className="kv"><span>成功</span><b>{llmOverview?.selectionSuccessTotal ?? 0}</b></div>
             <div className="kv"><span>失败</span><b>{llmOverview?.selectionFailTotal ?? 0}</b></div>
+            <div className="kv"><span>今日结果刷新</span><b>{llmOverview?.selectionRefreshTotal ?? 0}</b></div>
           </div>
         </div>
 
