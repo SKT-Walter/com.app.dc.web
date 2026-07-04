@@ -46,6 +46,8 @@ type TaskItem = {
   summary: string;
   issues: string[];
   nextAction: string;
+  nextActionCode?: string;
+  nextActionLabel?: string;
   primaryIssueCode?: string;
   issueReason?: string;
   mode?: WorkflowMode | string;
@@ -251,6 +253,8 @@ function normalizeOverview(raw: any): WorkflowOverview {
       summary: String(item?.summary ?? "").trim(),
       issues: safeArray<string>(item?.issues).map((value) => String(value ?? "").trim()).filter(Boolean),
       nextAction: String(item?.nextAction ?? "").trim(),
+      nextActionCode: String(item?.nextActionCode ?? "").trim(),
+      nextActionLabel: String(item?.nextActionLabel ?? "").trim(),
       primaryIssueCode: String(item?.primaryIssueCode ?? "").trim(),
       issueReason: String(item?.issueReason ?? "").trim(),
       mode: item?.mode,
@@ -546,7 +550,7 @@ export function WorkbenchWorkflowPage() {
                               <span>{item.symbol || "-"}</span>
                               <span>{sceneCodeLabel(item.scene || "-")}</span>
                             </div>
-                            <p>{item.summary || item.issueReason || item.nextAction || "-"}</p>
+                            <p>{item.summary || item.issueReason || item.nextActionLabel || item.nextAction || "-"}</p>
                           </button>
                         ))
                       ) : (
@@ -614,7 +618,7 @@ export function WorkbenchWorkflowPage() {
 
               <div className="workflow-detail-block">
                 <h4>下一步动作</h4>
-                <p>{selectedTask.nextAction || "-"}</p>
+                <p>{selectedTask.nextActionLabel || selectedTask.nextAction || "-"}</p>
               </div>
 
               <div className="workflow-detail-block">

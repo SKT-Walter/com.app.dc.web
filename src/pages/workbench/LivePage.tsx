@@ -34,6 +34,8 @@ type SelectionRow = {
   maxTradeAggressiveness: string;
   tradeDecisionReason: string;
   actionDecision: string;
+  actionDecisionCode?: string;
+  actionDecisionLabel?: string;
   actionReason: string;
   structure: string;
   confirmation: string;
@@ -81,6 +83,8 @@ type LiveStrategyRow = {
   latestEvolutionOfflineMessage: string;
   tradeDecision: string;
   actionDecision: string;
+  actionDecisionCode?: string;
+  actionDecisionLabel?: string;
   actionReason: string;
   regenerateText: string;
   regenerateSymbol: string;
@@ -544,6 +548,12 @@ function humanActionDecision(value: string) {
   return value;
 }
 
+function actionDecisionText(value: string, label?: string) {
+  const normalizedLabel = String(label ?? "").trim();
+  if (normalizedLabel) return normalizedLabel;
+  return humanActionDecision(value);
+}
+
 function humanConfirmation(value: string) {
   const text = String(value ?? "").trim().toUpperCase();
   if (!text || text === "-") return "-";
@@ -591,6 +601,8 @@ function normalizeSelectionRow(item: any): SelectionRow {
     maxTradeAggressiveness: textOrDash(item?.maxTradeAggressiveness ?? sceneAnalysis?.maxTradeAggressiveness),
     tradeDecisionReason: textOrDash(item?.tradeDecisionReason ?? sceneAnalysis?.tradeDecisionReason),
     actionDecision: String(item?.actionDecision ?? selection?.actionDecision ?? ""),
+    actionDecisionCode: String(item?.actionDecisionCode ?? selection?.actionDecisionCode ?? ""),
+    actionDecisionLabel: textOrDash(item?.actionDecisionLabel ?? selection?.actionDecisionLabel),
     actionReason: textOrDash(item?.actionReason ?? selection?.actionReason),
     structure: textOrDash(sceneAnalysis?.h1Structure ?? sceneAnalysis?.structure ?? sceneAnalysis?.marketStructure),
     confirmation: textOrDash(sceneAnalysis?.m15Confirmation ?? sceneAnalysis?.confirmation),
@@ -670,6 +682,8 @@ function normalizeStrategyRow(item: any): LiveStrategyRow {
     latestEvolutionOfflineMessage: textOrDash(item?.latestEvolutionOfflineMessage),
     tradeDecision: String(item?.tradeDecision ?? ""),
     actionDecision: String(item?.actionDecision ?? ""),
+    actionDecisionCode: String(item?.actionDecisionCode ?? ""),
+    actionDecisionLabel: textOrDash(item?.actionDecisionLabel),
     actionReason: textOrDash(item?.actionReason),
     regenerateText: String(item?.regenerateText ?? ""),
     regenerateSymbol: String(item?.regenerateSymbol ?? ""),
@@ -1811,7 +1825,7 @@ export function WorkbenchLivePage() {
                       <h4>策略选择</h4>
                       <div className="kv"><span>策略名称</span><b>{row.strategyName}</b></div>
                       <div className="kv"><span>动作</span><b>{humanDecision(row.decision)}</b></div>
-                      <div className="kv"><span>系统动作</span><b>{humanActionDecision(row.actionDecision)}</b></div>
+                      <div className="kv"><span>系统动作</span><b>{actionDecisionText(row.actionDecision, row.actionDecisionLabel)}</b></div>
                       <div className="kv"><span>信号风格</span><b>{humanSignalStyleHint(row.signalStyleHint)}</b></div>
                       <div className="kv"><span>摩擦风险</span><b>{humanFrictionRisk(row.frictionRisk)}</b></div>
                       <div className="kv"><span>时间</span><b>{textOrDash(row.selectionTime)}</b></div>
@@ -1824,7 +1838,7 @@ export function WorkbenchLivePage() {
                       <h4>为什么这么做</h4>
                       <div className="reason">
                         {row.tradeDecisionReason !== "-" ? row.tradeDecisionReason : humanSelectionReason(row.reason)}
-                        {row.actionReason !== "-" ? ` / ${humanActionDecision(row.actionDecision)}：${row.actionReason}` : ""}
+                        {row.actionReason !== "-" ? ` / ${actionDecisionText(row.actionDecision, row.actionDecisionLabel)}：${row.actionReason}` : ""}
                       </div>
                     </div>
 
@@ -1899,7 +1913,7 @@ export function WorkbenchLivePage() {
                         const todaySummary = `信号 ${row.todaySignalCount} / 订单 ${row.todayOrderCount} / 成交 ${row.todayTradeCount} / 盈亏 ${row.todayPnl}`;
                         const latestSignal = [sanitizeDisplayTime(row.latestSignalTime), row.latestSignalAction !== "-" ? row.latestSignalAction : "", row.latestSignalSummary !== "-" ? row.latestSignalSummary : ""].filter(Boolean).join(" / ");
                         const latestEvolution = evolutionSummary(row);
-                        const actionSummary = [humanDecision(row.tradeDecision), humanActionDecision(row.actionDecision), row.actionReason !== "-" ? row.actionReason : ""]
+                        const actionSummary = [humanDecision(row.tradeDecision), actionDecisionText(row.actionDecision, row.actionDecisionLabel), row.actionReason !== "-" ? row.actionReason : ""]
                           .filter(Boolean)
                           .join(" / ");
                         return (

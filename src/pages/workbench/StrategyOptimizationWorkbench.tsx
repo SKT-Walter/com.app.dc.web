@@ -88,6 +88,8 @@ type OptimizationItem = {
   latestAutoResultMessage: string;
   latestAutoIssueCode: string;
   actionDecision: string;
+  actionDecisionCode: string;
+  actionDecisionLabel: string;
   actionReason: string;
   actionManualRequired: boolean;
   actionAutoRunnable: boolean;
@@ -418,6 +420,8 @@ function normalizeOverview(raw: any): OptimizationOverview {
       latestAutoResultMessage: String(item?.latestAutoResultMessage ?? "").trim(),
       latestAutoIssueCode: String(item?.latestAutoIssueCode ?? "").trim(),
       actionDecision: String(item?.actionDecision ?? "").trim().toLowerCase(),
+      actionDecisionCode: String(item?.actionDecisionCode ?? "").trim().toUpperCase(),
+      actionDecisionLabel: String(item?.actionDecisionLabel ?? "").trim(),
       actionReason: String(item?.actionReason ?? "").trim(),
       actionManualRequired: Boolean(item?.actionManualRequired),
       actionAutoRunnable: Boolean(item?.actionAutoRunnable),
@@ -754,6 +758,12 @@ function humanActionDecision(value: string) {
   if (code === "offline") return "先下线";
   if (code === "no_trade") return "当前不交易";
   return value;
+}
+
+function actionDecisionText(value: string, label?: string) {
+  const normalizedLabel = String(label ?? "").trim();
+  if (normalizedLabel) return normalizedLabel;
+  return humanActionDecision(value);
 }
 
 function humanLifecycleLabel(stage: string, fallbackLabel?: string) {
@@ -1201,7 +1211,7 @@ function buildItemResultSummary(item: OptimizationItem) {
     parts.push(humanLifecycleLabel(item.candidateLifecycleStage, item.candidateLifecycleLabel));
   }
   if (item.actionDecision) {
-    parts.push(humanActionDecision(item.actionDecision));
+    parts.push(actionDecisionText(item.actionDecision, item.actionDecisionLabel));
   }
   if (item.latestAutoOfflineTriggered) {
     parts.push("已自动下线");
