@@ -989,7 +989,6 @@ export function WorkbenchSystemPage() {
             <div className="monitor-chart-grid">
                 <LineTrendChart title="最近 10 天 CPU 使用率" points={toServerPoints(serverHistory, "cpuUsagePct")} />
                 <LineTrendChart title="最近 10 天内存使用率" points={toServerPoints(serverHistory, "memoryUsagePct")} color="#16a34a" />
-                <LineTrendChart title="最近 10 天内存使用率" points={toServerPoints(serverHistory, "memoryUsagePct")} color="#16a34a" />
             </div>
           </div>
         ) : null}
@@ -1044,7 +1043,6 @@ export function WorkbenchSystemPage() {
             </div>
             <div className="monitor-chart-grid">
                 <LineTrendChart title={`${selectedService} 最近 10 天 CPU 使用率`} points={toServerPoints(processHistorySeries, "cpuUsagePct")} />
-                <LineTrendChart title={`${selectedService} 最近 10 天内存使用率`} points={toServerPoints(processHistorySeries, "memoryUsagePct")} color="#f59e0b" />
                 <LineTrendChart title={`${selectedService} 最近 10 天内存使用率`} points={toServerPoints(processHistorySeries, "memoryUsagePct")} color="#f59e0b" />
             </div>
           </div>
