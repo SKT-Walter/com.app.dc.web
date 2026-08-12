@@ -6,6 +6,20 @@ const gatewayUrl = import.meta.env.VITE_GATEWAY_URL || "/gw/";
 const gatewayApiKey = "1";
 const gatewayRequestTimeoutMs = 30000;
 
+const gatewayServiceNames: Record<string, string> = {
+  LoginSvr: import.meta.env.VITE_SERVICE_LOGINSVR || "LoginSvr",
+  MDSvr: import.meta.env.VITE_SERVICE_MDSVR || "MDSvr",
+  APSSvr: import.meta.env.VITE_SERVICE_APSSVR || "APSSvr",
+  QuantSvr: import.meta.env.VITE_SERVICE_QUANTSVR || "QuantSvr",
+  INDSvr: import.meta.env.VITE_SERVICE_INDSVR || "INDSvr",
+  SIMSvr: import.meta.env.VITE_SERVICE_SIMSVR || "SIMSvr",
+  BatchSvr: import.meta.env.VITE_SERVICE_BATCHSVR || "BatchSvr",
+};
+
+function resolveGatewayServiceName(serverName: string) {
+  return gatewayServiceNames[serverName] || serverName;
+}
+
 type GatewayActivitySnapshot = {
   oldestStartedAt: number | null;
   pendingCount: number;
@@ -75,6 +89,7 @@ export async function postGateway<TReq, TResp>(
   const traceId = `gw_${requestStartedAt}_${Math.random().toString(36).slice(2, 8)}`;
   const pageTag = typeof window !== "undefined" ? (window.location.pathname || "-") : "-";
   const session = typeof window !== "undefined" ? readStoredAuthSession() : null;
+  const targetServerName = resolveGatewayServiceName(req.serverName);
   const headers = new Headers();
   headers.set("Content-Type", "application/json");
   headers.set("apikey", gatewayApiKey);
@@ -92,7 +107,7 @@ export async function postGateway<TReq, TResp>(
     url: gatewayUrl,
     method: "POST",
     apikey: gatewayApiKey,
-    serverName: req.serverName,
+    serverName: targetServerName,
     apiMethod: req.method,
   });
 
@@ -105,7 +120,7 @@ export async function postGateway<TReq, TResp>(
       const response = await fetch(gatewayUrl, {
         method: "POST",
         headers,
-        body: JSON.stringify(req),
+        body: JSON.stringify({ ...req, serverName: targetServerName }),
         signal: controller.signal,
       });
 
